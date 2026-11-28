@@ -1530,6 +1530,11 @@ public final class BookEditor {
         return t.isEmpty() ? p.without(key) : p.with(key, t);
     }
 
+    /** One criterion per line; the total keeps an edit message within its size limit. */
+    private static boolean validCriteria(String joined) {
+        return joined.length() <= 8000 && joined.lines().allMatch(line -> line.length() <= 200);
+    }
+
     public static String targetKey(String type) {
         return switch (type) {
             case "kill" -> "entity";
@@ -1678,10 +1683,10 @@ public final class BookEditor {
                     p = p.with(key, value);
                 }
                 case "criterion" -> {
-                    if (!t.type().equals("advancement") || value.length() > 200) {
+                    if (!t.type().equals("advancement") || !validCriteria(value)) {
                         return Result.INVALID;
                     }
-                    p = value.strip().isEmpty() ? p.without(key) : p.with(key, value.strip());
+                    p = Criteria.with(p, Criteria.split(value));
                 }
                 case "timer" -> {
                     int ticks;
@@ -1808,6 +1813,9 @@ public final class BookEditor {
                     if (pk == null || !v.matches("dimension".equals(pk) ? DIMENSION_VALUE : "[a-z0-9_.-]+:[a-z0-9_./-]+")) {
                         return Result.INVALID;
                     }
+                    if (pk.equals("advancement") && !v.equals(p.getString(pk, ""))) {
+                        p = Criteria.with(p, List.of());
+                    }
                     p = p.with(pk, v);
                 }
                 default -> {
@@ -1929,7 +1937,13 @@ public final class BookEditor {
                             }
                             p = p.with(key, (int) Math.min(n, Integer.MAX_VALUE));
                         }
-                        case "command", "description", "advancement", "criterion" -> {
+                        case "criterion" -> {
+                            if (!r.type().equals("advancement") || !validCriteria(value)) {
+                                return Result.INVALID;
+                            }
+                            p = Criteria.with(p, Criteria.split(value));
+                        }
+                        case "command", "description", "advancement" -> {
                             String need = key.equals("command") ? "command" : key.equals("description") ? "toast" : "advancement";
                             if (!r.type().equals(need)) {
                                 return Result.INVALID;
@@ -1937,6 +1951,9 @@ public final class BookEditor {
                             String v = value.strip();
                             if (key.equals("advancement") && !v.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
                                 return Result.INVALID;
+                            }
+                            if (key.equals("advancement") && !v.equals(p.getString(key, ""))) {
+                                p = Criteria.with(p, List.of());
                             }
                             p = withText(p, key, v, 500);
                         }

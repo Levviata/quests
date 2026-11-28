@@ -16,6 +16,8 @@ import net.minecraft.util.ResourceLocation;
 
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.io.Names;
+import com.levviata.reflibquests.io.Structures;
+import com.levviata.reflibquests.model.Criteria;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.QuestRules;
@@ -79,10 +81,7 @@ public final class TaskTracker {
                     net.minecraft.advancements.Advancement adv = server == null || id.isEmpty() ? null
                             : server.getAdvancementManager().getAdvancement(new ResourceLocation(id));
                     if (adv != null) {
-                        net.minecraft.advancements.AdvancementProgress progress = player.getAdvancements().getProgress(adv);
-                        String criterion = t.params().getString("criterion", "");
-                        net.minecraft.advancements.CriterionProgress cp = criterion.isEmpty() ? null : progress.getCriterionProgress(criterion);
-                        if (criterion.isEmpty() ? progress.isDone() : cp != null && cp.isObtained()) {
+                        if (obtained(player.getAdvancements().getProgress(adv), Criteria.of(t.params()))) {
                             quests.setTaskProgress(player, t, 1);
                         }
                     }
@@ -118,8 +117,10 @@ public final class TaskTracker {
                 }
                 case "structure": {
                     String name = structureName(t.params().getString("structure", ""));
+                    String piece = Structures.find(t.params().getString("structure", "")).map(Structures.Structure::templePiece).orElse("");
                     if (!name.isEmpty() && player.world instanceof net.minecraft.world.WorldServer ws
-                            && ws.getChunkProvider().isInsideStructure(ws, name, player.getPosition())) {
+                            && ws.getChunkProvider().isInsideStructure(ws, name, player.getPosition())
+                            && (piece.isEmpty() || insideTemplePiece(ws, piece, player.getPosition()))) {
                         quests.setTaskProgress(player, t, 1);
                     }
                     break;
@@ -244,6 +245,46 @@ public final class TaskTracker {
         quests.addTaskProgress(player, t, taken);
         player.inventoryContainer.detectAndSendChanges();
         return "Handed in " + taken + " mB.";
+    }
+
+    /** True when every wanted criterion is obtained; with none wanted, when the whole advancement is done. */
+    private static boolean obtained(net.minecraft.advancements.AdvancementProgress progress, List<String> wanted) {
+        if (wanted.isEmpty()) {
+            return progress.isDone();
+        }
+        for (String name : wanted) {
+            net.minecraft.advancements.CriterionProgress cp = progress.getCriterionProgress(name);
+            if (cp == null || !cp.isObtained()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The game checks desert pyramids, jungle temples, igloos and swamp huts as one structure, "Temple". This looks
+     * at the saved pieces to see which of them the position is in.
+     */
+    private static boolean insideTemplePiece(net.minecraft.world.World world, String piece, net.minecraft.util.math.BlockPos pos) {
+        if (!(world.getPerWorldStorage().getOrLoadData(net.minecraft.world.gen.structure.MapGenStructureData.class,
+                "Temple") instanceof net.minecraft.world.gen.structure.MapGenStructureData data)) {
+            return false;
+        }
+        net.minecraft.nbt.NBTTagCompound temples = data.getTagCompound();
+        for (String key : temples.getKeySet()) {
+            // 10 is the tag type of a compound.
+            net.minecraft.nbt.NBTTagList children = temples.getCompoundTag(key).getTagList("Children", 10);
+            for (int i = 0; i < children.tagCount(); i++) {
+                net.minecraft.nbt.NBTTagCompound child = children.getCompoundTagAt(i);
+                int[] box = child.getIntArray("BB");
+                if (child.getString("id").equals(piece) && box.length == 6
+                        && pos.getX() >= box[0] && pos.getY() >= box[1] && pos.getZ() >= box[2]
+                        && pos.getX() <= box[3] && pos.getY() <= box[4] && pos.getZ() <= box[5]) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     static String structureName(String id) {
@@ -531,7 +572,8 @@ public final class TaskTracker {
     public void onAdvancement(EntityPlayerMP player, ResourceLocation advancement) {
         TeamProgress team = quests.progressOf(player);
         for (Entry e : new ArrayList<>(entries)) {
-            if (e.task().type().equals("advancement") && open(team, e)
+            // Tasks limited to some criteria are left to the regular check, which looks at each of them.
+            if (e.task().type().equals("advancement") && open(team, e) && Criteria.of(e.task().params()).isEmpty()
                     && advancement.toString().equals(e.task().params().getString("advancement", ""))) {
                 quests.setTaskProgress(player, e.task(), 1);
             }

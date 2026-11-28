@@ -177,5 +177,6 @@ public final class ClientQuests {
         pins = java.util.List.of();
         canEdit = false;
         idMap = IdMap.withBuiltin(DataNode.Compound.empty());
+        ClientAdvancements.clear();
     }
 }

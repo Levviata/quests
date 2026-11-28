@@ -77,13 +77,15 @@ public final class RewardGranter {
                 if (adv == null) {
                     return Result.FAILED;
                 }
-                String criterion = p.getString("criterion", "");
-                if (criterion.isEmpty()) {
+                java.util.List<String> criteria = com.levviata.reflibquests.model.Criteria.of(p);
+                if (criteria.isEmpty()) {
                     for (String c : player.getAdvancements().getProgress(adv).getRemaningCriteria()) {
                         player.getAdvancements().grantCriterion(adv, c);
                     }
                 } else {
-                    player.getAdvancements().grantCriterion(adv, criterion);
+                    for (String c : criteria) {
+                        player.getAdvancements().grantCriterion(adv, c);
+                    }
                 }
                 return Result.GRANTED;
             }

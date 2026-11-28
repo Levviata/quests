@@ -204,6 +204,13 @@ public final class QuestServer {
         return player.canUseCommand(2, "rquests");
     }
 
+    /** Sends the advancement list the editor's selectors show. */
+    public void handleAdvancementRequest(EntityPlayerMP player) {
+        if (canEdit(player)) {
+            QuestNet.sendAdvancements(player, Gz.pack(com.levviata.reflibquests.io.AdvancementList.write(AdvancementCollector.collect(server))));
+        }
+    }
+
     public void handleEdit(EntityPlayerMP player, String op, String argsText) {
         if (!canEdit(player)) {
             player.sendMessage(new TextComponentString("[Quests] You need permission level 2 to edit quests."));

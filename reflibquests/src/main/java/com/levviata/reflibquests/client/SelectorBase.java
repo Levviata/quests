@@ -14,6 +14,8 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
@@ -111,6 +113,11 @@ abstract class SelectorBase<C> extends GuiScreen {
         return true;
     }
 
+    /** False for a selector that never has a preview: the controls move up and the grid grows into the space. */
+    protected boolean previewSpace() {
+        return true;
+    }
+
     /** Key for the cell cache; override when the cells depend on more than mode and search text. */
     protected String cacheKey() {
         return mode + "|" + search.text();
@@ -159,12 +166,25 @@ abstract class SelectorBase<C> extends GuiScreen {
         return BASE_COLS + extra() / CELL;
     }
 
+    /** How far the List Mode button, search bar and grid move up when there is no preview space. */
+    private int lift() {
+        return previewSpace() ? 0 : MODE.y() - PREVIEW.y();
+    }
+
+    private Rect modeR() {
+        return new Rect(MODE.x(), MODE.y() - lift(), MODE.width(), MODE.height());
+    }
+
+    private Rect searchR() {
+        return new Rect(SEARCH.x(), SEARCH.y() - lift(), SEARCH.width(), SEARCH.height());
+    }
+
     protected final Rect gridR() {
-        return new Rect(GRID0.x(), GRID0.y(), GRID0.width() + extra(), GRID0.height());
+        return new Rect(GRID0.x(), GRID0.y() - lift(), GRID0.width() + extra(), GRID0.height() + lift());
     }
 
     protected final Rect trackR() {
-        return new Rect(TRACK0.x() + extra(), TRACK0.y(), TRACK0.width(), TRACK0.height());
+        return new Rect(TRACK0.x() + extra(), TRACK0.y() - lift(), TRACK0.width(), TRACK0.height() + lift());
     }
 
     protected final Rect acceptR() {
@@ -184,7 +204,7 @@ abstract class SelectorBase<C> extends GuiScreen {
     }
 
     private int viewHeight() {
-        return GRID0.height() - 3;
+        return gridR().height() - 3;
     }
 
     private int maxScroll(List<C> list) {
@@ -204,6 +224,35 @@ abstract class SelectorBase<C> extends GuiScreen {
     }
 
     // ------------------------------------------------------------------ drawing helpers
+
+    /** The tooltip of a plain id: the id itself, and the game's name under vanilla ones. */
+    static List<String> idTooltip(String id) {
+        return id.startsWith("minecraft:") ? List.of(idTitle(id), "\u00a79\u00a7oMinecraft") : List.of(idTitle(id));
+    }
+
+    /** The item written {@code namespace:name[:damage]}, or a barrier when there is no such item. */
+    static ItemStack itemOf(String spec) {
+        String[] parts = spec.split(":");
+        Item item = Item.getByNameOrId(parts.length > 1 ? parts[0] + ":" + parts[1] : spec);
+        if (item == null) {
+            return new ItemStack(Blocks.BARRIER);
+        }
+        return new ItemStack(item, 1, parts.length > 2 ? Integer.parseInt(parts[2]) : 0);
+    }
+
+    /** A single letter in the middle of a cell, standing in for an icon. */
+    protected final void drawLetter(String letter, int cx, int cy) {
+        fontRenderer.drawStringWithShadow(letter, cx + (CELL - fontRenderer.getStringWidth(letter)) / 2 + 1, cy + 5, TEXT);
+    }
+
+    /** A single letter at double size in the middle of the preview box. */
+    protected final void drawLetterBig(Rect p, String letter) {
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(p.x() + p.width() / 2 - fontRenderer.getStringWidth(letter) + 1, p.y() + 9, 0);
+        GlStateManager.scale(2, 2, 1);
+        fontRenderer.drawStringWithShadow(letter, 0, 0, TEXT);
+        GlStateManager.popMatrix();
+    }
 
     static void box(int x, int y, int w, int h, int fill, int topLeft, int bottomRight) {
         Gui.drawRect(x, y, x + w, y + h, fill);
@@ -286,7 +335,8 @@ abstract class SelectorBase<C> extends GuiScreen {
 
     private int thumbHeight(List<C> list) {
         int content = (list.size() + cols() - 1) / cols() * CELL + 2;
-        return Math.max(7, Math.min(TRACK0.height() - 4, (TRACK0.height() - 4) * viewHeight() / Math.max(1, content)));
+        int room = trackR().height() - 4;
+        return Math.max(7, Math.min(room, room * viewHeight() / Math.max(1, content)));
     }
 
     private void drawScrollBar(Rect win, List<C> list) {
@@ -360,14 +410,15 @@ abstract class SelectorBase<C> extends GuiScreen {
 
         drawExtras(win, mouseX, mouseY);
 
-        Rect mb = at(win, MODE);
+        Rect mb = at(win, modeR());
         hoverMode = mb.contains(mouseX, mouseY);
         button(mb, hoverMode);
         drawModeIcon(mb);
-        field(at(win, SEARCH), search, searchFocused, "Search...");
+        field(at(win, searchR()), search, searchFocused, "Search...");
 
-        Gui.drawRect(wx + 2, wy + 79, wx + 183 + extra(), wy + 80, 0xFF282D38);
-        Gui.drawRect(wx + 2, wy + 80, wx + 183 + extra(), wy + 175, PANEL);
+        int top = wy + 79 - lift();
+        Gui.drawRect(wx + 2, top, wx + 183 + extra(), top + 1, 0xFF282D38);
+        Gui.drawRect(wx + 2, top + 1, wx + 183 + extra(), wy + 175, PANEL);
         Gui.drawRect(wx + 2, wy + 175, wx + 183 + extra(), wy + 176, 0xFF535864);
         Rect g = at(win, gridR());
         Gui.drawRect(g.x(), g.y(), g.x() + g.width(), g.y() + g.height(), 0xFF101010);
@@ -384,7 +435,7 @@ abstract class SelectorBase<C> extends GuiScreen {
                 }
                 C cell = list.get(index);
                 int cx = wx + 5 + c * CELL;
-                int cy = wy + 83 + r * CELL - scroll;
+                int cy = g.y() + 2 + r * CELL - scroll;
                 box(cx, cy, CELL, CELL, PANEL, DARK, LIGHT);
                 drawCell(cell, cx, cy);
                 if (view.contains(mouseX, mouseY) && mouseX >= cx && mouseX < cx + CELL && mouseY >= cy && mouseY < cy + CELL) {
@@ -436,12 +487,12 @@ abstract class SelectorBase<C> extends GuiScreen {
             mc.displayGuiScreen(parent);
         } else if (clickExtras(win, mouseX, mouseY)) {
             return;
-        } else if (at(win, MODE).contains(mouseX, mouseY)) {
+        } else if (at(win, modeR()).contains(mouseX, mouseY)) {
             if (modeCount() > 1) {
                 mode = (mode + 1) % modeCount();
                 scroll = 0;
             }
-        } else if (at(win, SEARCH).contains(mouseX, mouseY)) {
+        } else if (at(win, searchR()).contains(mouseX, mouseY)) {
             searchFocused = true;
         } else if (at(win, trackR()).contains(mouseX, mouseY)) {
             dragging = true;

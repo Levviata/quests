@@ -67,7 +67,14 @@ public final class QuestNet {
                 .register(ShowToast.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientBootstrap.showToast(m.title, m.text))
                 .register(SyncPerms.class, Side.CLIENT, (m, c) -> ClientQuests.onPerms(m.canEdit))
                 .register(SyncHistory.class, Side.CLIENT, (m, c) -> ClientQuests.onHistory(m.undo, m.redo, m.undoLabel, m.redoLabel))
-                .register(SyncDelta.class, Side.CLIENT, (m, c) -> ClientQuests.onDelta(m.data));
+                .register(SyncDelta.class, Side.CLIENT, (m, c) -> ClientQuests.onDelta(m.data))
+                .register(RequestAdvancements.class, Side.SERVER, (m, c) -> {
+                    QuestServer qs = QuestServer.get();
+                    if (qs != null && c.sender() != null) {
+                        qs.handleAdvancementRequest(c.sender());
+                    }
+                })
+                .register(SyncAdvancements.class, Side.CLIENT, (m, c) -> com.levviata.reflibquests.client.ClientAdvancements.onList(m.data));
     }
 
     public static void sendToast(EntityPlayerMP player, String title, String text) {
@@ -164,6 +171,14 @@ public final class QuestNet {
 
     public static void sendProgress(EntityPlayerMP player, byte[] packed) {
         channel.sendTo(new SyncProgress(packed), player);
+    }
+
+    public static void requestAdvancements() {
+        channel.sendToServer(new RequestAdvancements());
+    }
+
+    public static void sendAdvancements(EntityPlayerMP player, byte[] packed) {
+        channel.sendTo(new SyncAdvancements(packed), player);
     }
 
     public static void claim(String rewardId, int choice) {
@@ -399,6 +414,36 @@ public final class QuestNet {
 
         @Override
         public void read(PacketBuffer buf) {}
+    }
+
+    public static final class RequestAdvancements implements ReflibMessage {
+        public RequestAdvancements() {}
+
+        @Override
+        public void write(PacketBuffer buf) {}
+
+        @Override
+        public void read(PacketBuffer buf) {}
+    }
+
+    public static final class SyncAdvancements implements ReflibMessage {
+        byte[] data = new byte[0];
+
+        public SyncAdvancements() {}
+
+        SyncAdvancements(byte[] data) {
+            this.data = data;
+        }
+
+        @Override
+        public void write(PacketBuffer buf) {
+            writeBlob(buf, data);
+        }
+
+        @Override
+        public void read(PacketBuffer buf) {
+            data = readBlob(buf);
+        }
     }
 
     public static final class SubmitTask implements ReflibMessage {

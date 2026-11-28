@@ -220,7 +220,23 @@ final class TaskRewardScreen extends SettingsScreen {
                     : text(task.type().equals("kill") ? "Entity Type" : task.type().equals("biome") ? "Biome"
                     : task.type().equals("structure") ? "Structure" : "Advancement", () -> target, v -> target = v);
             targetRow.tip(dimensionTask ? "Dimension to visit. Click to choose one from the list."
+                    : task.type().equals("biome") ? "Biome to visit. Click to choose one from the list."
+                    : task.type().equals("structure") ? "Structure to find. Click to choose one from the list."
+                    : task.type().equals("advancement") ? "Advancement to earn. Click to choose one from the list."
                     : "Registry name, like minecraft:plains.");
+            if (task.type().equals("biome")) {
+                targetRow.plain = true;
+                targetRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
+                        BiomeSelectorScreen.create(net.minecraft.client.Minecraft.getMinecraft().currentScreen, target, done));
+            }
+            if (task.type().equals("structure")) {
+                targetRow.plain = true;
+                targetRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
+                        StructureSelectorScreen.create(net.minecraft.client.Minecraft.getMinecraft().currentScreen, target, done));
+            }
+            if (task.type().equals("advancement")) {
+                pickAdvancement(targetRow, () -> target);
+            }
             if (dimensionTask) {
                 targetRow.plain = true;
                 targetRow.formatted(com.levviata.reflibquests.io.Names::dimensionLabel);
@@ -323,9 +339,9 @@ final class TaskRewardScreen extends SettingsScreen {
                             }));
         }
         if (task != null && task.type().equals("advancement")) {
-            extra.put("criterion", p.getString("criterion", ""));
+            extra.put("criterion", com.levviata.reflibquests.model.Criteria.join(com.levviata.reflibquests.model.Criteria.of(p)));
             initialExtra.put("criterion", extra.get("criterion"));
-            text("Criterion", () -> extra.get("criterion"), v -> extra.put("criterion", v)).tip("One criterion of the advancement. Empty needs the whole advancement.");
+            criterionRow(() -> target).tip("Criteria that must be completed. Default needs the whole advancement.");
         }
         if (task != null && task.type().equals("observation")) {
             extra.put("timer", String.valueOf(p.getInt("timer", 0)));
@@ -448,9 +464,11 @@ final class TaskRewardScreen extends SettingsScreen {
                 text("Description", () -> extra.get("description"), v -> extra.put("description", v));
             } else if (rt.equals("advancement")) {
                 extra.put("advancement", p.getString("advancement", ""));
-                extra.put("criterion", p.getString("criterion", ""));
-                text("Advancement", () -> extra.get("advancement"), v -> extra.put("advancement", v)).tip("Registry name, like minecraft:story/mine_stone.");
-                text("Criterion", () -> extra.get("criterion"), v -> extra.put("criterion", v));
+                extra.put("criterion", com.levviata.reflibquests.model.Criteria.join(com.levviata.reflibquests.model.Criteria.of(p)));
+                Entry advancementRow = text("Advancement", () -> extra.get("advancement"), v -> extra.put("advancement", v))
+                        .tip("Advancement that is given. Click to choose one from the list.");
+                pickAdvancement(advancementRow, () -> extra.get("advancement"));
+                criterionRow(() -> extra.get("advancement")).tip("Criteria that are granted. Default grants the whole advancement.");
             }
             initialExtra.putAll(extra);
             choice("Auto-claim", AUTO_LABELS, () -> auto, v -> auto = v)
@@ -476,6 +494,29 @@ final class TaskRewardScreen extends SettingsScreen {
                 flag("Only One", "only_one", List.of("False", "True"), yesNo(p, "only_one"), "Skipped if the player already has the item. NBT isn't checked.");
             }
         }
+    }
+
+    /** Makes a row choose from the advancement list; another advancement also resets the Criterion row. */
+    private void pickAdvancement(Entry row, java.util.function.Supplier<String> current) {
+        row.plain = true;
+        row.companion(() -> extra.get("criterion"), v -> extra.put("criterion", v));
+        row.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
+                AdvancementSelectorScreen.create(net.minecraft.client.Minecraft.getMinecraft().currentScreen, current.get(), id -> {
+                    // The same advancement written without its namespace stays as stored, with its criteria.
+                    if (!id.equals(ClientAdvancements.fullId(current.get()))) {
+                        row.pendingAux = "";
+                        done.accept(id);
+                    }
+                }));
+    }
+
+    private Entry criterionRow(java.util.function.Supplier<String> advancement) {
+        Entry row = text("Criterion", () -> extra.get("criterion"), v -> extra.put("criterion", v));
+        row.plain = true;
+        row.formatted(v -> v.isEmpty() ? "Default Criterion" : v.replace("\n", ", "));
+        row.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
+                CriterionSelectorScreen.create(net.minecraft.client.Minecraft.getMinecraft().currentScreen, advancement.get(), extra.get("criterion"), done));
+        return row;
     }
 
     private static net.minecraft.item.ItemStack stackOfRow(String row) {
@@ -656,7 +697,9 @@ final class TaskRewardScreen extends SettingsScreen {
                 change("set_task_prop", task.id(), "target", target.strip());
             }
             for (java.util.Map.Entry<String, String> e : extra.entrySet()) {
-                if (!e.getValue().equals(initialExtra.get(e.getKey()))) {
+                // A new advancement clears the stored criteria, so these are sent again even if they read the same.
+                boolean resend = e.getKey().equals("criterion") && !target.equals(initialTarget);
+                if (resend || !e.getValue().equals(initialExtra.get(e.getKey()))) {
                     String ev = e.getValue().strip();
                     if (e.getKey().equals("stat")) {
                         for (String id : com.levviata.reflibquests.model.BookEditor.STATS) {
@@ -683,7 +726,9 @@ final class TaskRewardScreen extends SettingsScreen {
                 change("set_reward_prop", reward.id(), key, amount);
             }
             for (java.util.Map.Entry<String, String> e : extra.entrySet()) {
-                if (!e.getValue().equals(initialExtra.get(e.getKey()))) {
+                boolean resend = e.getKey().equals("criterion")
+                        && !java.util.Objects.equals(extra.get("advancement"), initialExtra.get("advancement"));
+                if (resend || !e.getValue().equals(initialExtra.get(e.getKey()))) {
                     String v = e.getKey().equals("silent") || e.getKey().equals("remove") ? e.getValue().toLowerCase(java.util.Locale.ROOT) : e.getValue().strip();
                     change("set_reward_prop", reward.id(), e.getKey(), v);
                 }
