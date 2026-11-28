@@ -29,6 +29,7 @@ import com.levviata.reflibquests.model.Definitions.RewardTable;
 import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.Definitions.Tristate;
 import com.levviata.reflibquests.model.Definitions.WeightedReward;
+import com.levviata.reflibquests.model.ImageDepth;
 import com.levviata.reflibquests.model.QuestBook;
 
 public final class UpstreamExporter {
@@ -123,7 +124,7 @@ public final class UpstreamExporter {
         }
         List<DataNode> images = new ArrayList<>();
         for (var i : c.images) {
-            images.add(i.raw().without("title").with("id", i.id()));
+            images.add(ImageDepth.forExport(i.raw().without("title").with("id", i.id())));
         }
         return o.with("quests", new DataNode.Lst(quests)).with("quest_links", new DataNode.Lst(links)).with("images", new DataNode.Lst(images));
     }

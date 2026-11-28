@@ -55,7 +55,10 @@ class BookEditorTest {
     void picturesCanBeMovedAndDeleted() {
         chapter.images.add(new Definitions.ChapterImage("img1", DataNode.Compound.empty().with("image", "a:b.png").with("x", 1.0).with("y", 2.0)));
         assertEquals(OK, ed.moveImage("img1", 3.13, -4.0));
-        assertEquals(3.25, chapter.images.get(0).raw().getDouble("x", 0), "positions snap to a quarter unit");
+        assertEquals(3.0, chapter.images.get(0).raw().getDouble("x", 0), "positions snap to the book's grid, half a unit by default");
+        assertEquals(OK, ed.setBookProp("grid_scale", "0.125"));
+        assertEquals(OK, ed.moveImage("img1", 3.13, -4.0));
+        assertEquals(3.125, chapter.images.get(0).raw().getDouble("x", 0), "a finer grid is followed too");
         assertEquals(-4.0, chapter.images.get(0).raw().getDouble("y", 0));
         assertEquals("a:b.png", chapter.images.get(0).raw().getString("image", ""), "the rest of the picture's data is kept");
         assertEquals(INVALID, ed.moveImage("img1", Double.NaN, 0));

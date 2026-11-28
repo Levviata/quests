@@ -855,7 +855,7 @@ public final class BookEditor {
                     if (img.raw().getBool("position_locked", false)) {
                         return Result.INVALID;
                     }
-                    c.images.set(i, new Definitions.ChapterImage(img.id(), img.raw().with("x", Math.round(x * 4.0) / 4.0).with("y", Math.round(y * 4.0) / 4.0)));
+                    c.images.set(i, new Definitions.ChapterImage(img.id(), img.raw().with("x", snap(x)).with("y", snap(y))));
                     return Result.OK;
                 }
             }
@@ -912,12 +912,12 @@ public final class BookEditor {
                                 }
                                 raw = raw.with(key, n);
                             }
-                            case "order" -> {
-                                int n = Integer.parseInt(v);
-                                if (Math.abs(n) > 1000) {
+                            case "z" -> {
+                                double d = Double.parseDouble(v);
+                                if (!(d >= -ImageDepth.LIMIT && d <= ImageDepth.LIMIT)) {
                                     return Result.INVALID;
                                 }
-                                raw = raw.with(key, n);
+                                raw = raw.with(key, d);
                             }
                             case "dev" -> {
                                 if (!v.equals("true") && !v.equals("false")) {
@@ -1042,7 +1042,8 @@ public final class BookEditor {
         }
         String id = newId();
         DataNode.Compound raw = DataNode.Compound.empty().with("x", snap(x)).with("y", snap(y))
-                .with("width", width).with("height", height).with("rotation", 0.0).with("image", name).with("id", id);
+                .with("width", width).with("height", height).with("rotation", 0.0).with("image", name).with("id", id)
+                .with("z", 0.0);
         c.images.add(new Definitions.ChapterImage(id, raw));
         return id;
     }

@@ -302,6 +302,9 @@ public final class LegacyModernizer {
         }
         out = out.with("image", path);
         out = out.with("order", raw.getInt("order", 0));
+        if (raw.has("z")) {
+            out = out.with("z", raw.getDouble("z", 0));
+        }
         List<String> hover = new ArrayList<>();
         for (DataNode h : raw.getList("hover")) {
             if (h instanceof DataNode.Str s) {

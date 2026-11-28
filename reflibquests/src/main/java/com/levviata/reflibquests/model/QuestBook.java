@@ -69,6 +69,7 @@ public final class QuestBook {
                 }
             }
         }
+        ImageDepth.upgrade(this);
     }
 
     public Quest quest(String id) {

@@ -51,7 +51,7 @@ final class ImagePropertiesScreen extends SettingsScreen {
         values.put("height", plain(r.getDouble("height", 1)));
         values.put("image", r.getString("image", ""));
         values.put("alpha", String.valueOf(r.getInt("alpha", 255)));
-        values.put("order", String.valueOf(r.getInt("order", 0)));
+        values.put("z", plain(r.getDouble("z", 0)));
         values.put("color", String.format(java.util.Locale.ROOT, "#%06X", r.has("color") ? r.getInt("color", 0xFFFFFF) & 0xFFFFFF : 0xFFFFFF));
         values.put("position_locked", String.valueOf(r.getBool("position_locked", false)));
         values.put("dev", String.valueOf(r.getBool("dev", false)));
@@ -87,8 +87,6 @@ final class ImagePropertiesScreen extends SettingsScreen {
         number("Height", false, () -> values.get("height"), v -> values.put("height", plain(Math.max(0.0625, Math.min(200, Double.parseDouble(v)))))).defaults("1");
         text("Image", () -> values.get("image"), v -> values.put("image", v)).plainText().defaults("");
         number("Image Alpha", true, () -> values.get("alpha"), v -> values.put("alpha", String.valueOf(Math.max(0, Math.min(255, Integer.parseInt(v)))))).defaults("255");
-        number("Image Ordering", true, () -> values.get("order"), v -> values.put("order", String.valueOf(Math.max(-1000, Math.min(1000, Integer.parseInt(v))))))
-                .tip("Draw order for images in the same chapter.\nHigher values draw on top.").defaults("0");
         text("Image Tint", () -> values.get("color"), v -> values.put("color", v.strip())).plainText().withSwatch().defaults("#FFFFFF");
         bool("Lock Position", () -> Boolean.parseBoolean(values.get("position_locked")), v -> values.put("position_locked", String.valueOf(v)))
                 .tip("Can't drag the image\nSaves you from moving it by accident when stuff overlaps").defaults("False");
@@ -98,6 +96,8 @@ final class ImagePropertiesScreen extends SettingsScreen {
         number("Width", false, () -> values.get("width"), v -> values.put("width", plain(Math.max(0.0625, Math.min(200, Double.parseDouble(v)))))).defaults("1");
         number("X", false, () -> values.get("x"), v -> values.put("x", plain(Double.parseDouble(v)))).defaults("0");
         number("Y", false, () -> values.get("y"), v -> values.put("y", plain(Double.parseDouble(v)))).defaults("0");
+        number("Z Position", false, () -> values.get("z"), v -> values.put("z", plain(Math.max(-1000.0, Math.min(1000.0, Double.parseDouble(v))))))
+                .tip("Shared with quests. Higher values draw on top; quests win ties.").defaults("0");
 
         section("Image → Image Text Properties");
         bool("Put Title on Image", () -> Boolean.parseBoolean(values.get("text_on_image")), v -> values.put("text_on_image", String.valueOf(v)))

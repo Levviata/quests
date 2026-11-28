@@ -29,7 +29,7 @@ import com.levviata.reflibquests.model.Criteria;
 @SideOnly(Side.CLIENT)
 final class CriterionSelectorScreen extends SelectorBase<String> {
 
-    private static final int RIM = 4;
+    private static final int RIM = 1;
     private static final int RIM_COLOR = 0xFFE8C220;
     private static final int RIM_LIGHT = 0xFFFFF29A;
 

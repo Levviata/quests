@@ -222,6 +222,44 @@ final class Ui {
         }
     }
 
+    private static final java.util.Map<String, java.awt.image.BufferedImage[]> SHAPE_PIXELS = new java.util.HashMap<>();
+
+    /** Whether a quest shape's art has a pixel at this point, given as fractions of the node's width and height. */
+    static boolean shapeCovers(String shape, double fx, double fy) {
+        if (fx < 0 || fx >= 1 || fy < 0 || fy >= 1) {
+            return false;
+        }
+        java.awt.image.BufferedImage[] layers = SHAPE_PIXELS.computeIfAbsent(shape, Ui::shapeLayers);
+        if (layers.length == 0) {
+            return Math.hypot(fx - 0.5, fy - 0.5) <= 0.5;
+        }
+        for (java.awt.image.BufferedImage layer : layers) {
+            if (layer.getRGB((int) (fx * layer.getWidth()), (int) (fy * layer.getHeight())) >>> 24 != 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static java.awt.image.BufferedImage[] shapeLayers(String shape) {
+        java.util.List<java.awt.image.BufferedImage> out = new java.util.ArrayList<>();
+        for (String layer : new String[] {"background", "outline"}) {
+            String path = "textures/shapes/" + shape + "/" + layer + ".png";
+            if (!has(QUESTS, path)) {
+                continue;
+            }
+            try {
+                java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(SuppliedAssets.read(QUESTS, path)));
+                if (image != null) {
+                    out.add(image);
+                }
+            } catch (java.io.IOException | RuntimeException ex) {
+                // An unreadable shape is treated as a circle.
+            }
+        }
+        return out.toArray(new java.awt.image.BufferedImage[0]);
+    }
+
     private static final ResourceLocation RECIPE_BOOK = new ResourceLocation("textures/gui/recipe_book.png");
 
     static void vanillaPageArrow(int x, int y, boolean hover, float alpha) {
