@@ -27,6 +27,7 @@ import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
 import com.levviata.reflib.gui.Rect;
+import com.levviata.reflibquests.model.CellSort;
 
 /**
  * Picks a block or an entity type. The List Mode is the kind of thing being picked (block, entity_type), the header
@@ -151,6 +152,16 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
             }
         }
         return out;
+    }
+
+    @Override
+    protected String sortName() {
+        return "blocks_entities";
+    }
+
+    @Override
+    protected CellSort.Key sortKey(Cell cell) {
+        return CellSort.Key.of(cell.label(), cell.id(), CellSort.modOf(cell.id()));
     }
 
     @Override

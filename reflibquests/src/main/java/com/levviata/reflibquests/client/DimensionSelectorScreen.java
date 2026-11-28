@@ -18,6 +18,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.io.Names;
+import com.levviata.reflibquests.model.CellSort;
 
 /**
  * Picks a dimension. Built like the image selector: choose a cell, confirm with Accept; the header shows the
@@ -32,6 +33,8 @@ final class DimensionSelectorScreen extends SelectorBase<DimensionSelectorScreen
     private final Consumer<String> picked;
     private final List<Cell> all = new ArrayList<>();
     private Cell selected;
+    /** The extra cell of a stored value that is not a registered dimension. */
+    private Cell unknown;
 
     private DimensionSelectorScreen(GuiScreen parent, Consumer<String> picked) {
         super(parent);
@@ -53,6 +56,7 @@ final class DimensionSelectorScreen extends SelectorBase<DimensionSelectorScreen
             }
             if (screen.selected == null) {
                 screen.selected = cellOf(current);
+                screen.unknown = screen.selected;
                 screen.all.add(screen.selected);
             }
         }
@@ -96,6 +100,16 @@ final class DimensionSelectorScreen extends SelectorBase<DimensionSelectorScreen
             }
         }
         return out;
+    }
+
+    @Override
+    protected String sortName() {
+        return "dimensions";
+    }
+
+    @Override
+    protected CellSort.Key sortKey(Cell cell) {
+        return cell == unknown ? CellSort.Key.LAST : CellSort.Key.of("", cell.label(), CellSort.modOf(cell.label()));
     }
 
     @Override

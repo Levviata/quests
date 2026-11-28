@@ -19,18 +19,19 @@ class AdvancementListTest {
     void theListSurvivesTheTripToTheClient() {
         List<AdvancementList.Info> list = List.of(
                 new AdvancementList.Info("minecraft:story/root", true, new AdvancementList.Item("minecraft:grass", 0, ""),
-                        List.of("crafting_table"), false, AdvancementList.Item.NONE),
+                        List.of("crafting_table"), false, AdvancementList.Item.NONE,
+                        "{\"translate\":\"advancements.story.root.title\"}"),
                 new AdvancementList.Info("mod:recipes/thing", false, AdvancementList.Item.NONE, List.of("a", "b"), true,
-                        new AdvancementList.Item("mod:thing", 3, "{x:\"y\"}")));
+                        new AdvancementList.Item("mod:thing", 3, "{x:\"y\"}"), ""));
         assertEquals(list, AdvancementList.read(Gz.unpack(Gz.pack(AdvancementList.write(list)))));
     }
 
     @Test
     void recipeUnlocksWithoutATitleStayOutOfTheFirstMode() {
         AdvancementList.Item none = AdvancementList.Item.NONE;
-        assertFalse(new AdvancementList.Info("a:b", false, none, List.of(), true, none).inAll());
-        assertTrue(new AdvancementList.Info("a:b", true, none, List.of(), true, none).inAll());
-        assertTrue(new AdvancementList.Info("a:b", false, none, List.of(), false, none).inAll());
+        assertFalse(new AdvancementList.Info("a:b", false, none, List.of(), true, none, "").inAll());
+        assertTrue(new AdvancementList.Info("a:b", true, none, List.of(), true, none, "").inAll());
+        assertTrue(new AdvancementList.Info("a:b", false, none, List.of(), false, none, "").inAll());
     }
 
     @Test

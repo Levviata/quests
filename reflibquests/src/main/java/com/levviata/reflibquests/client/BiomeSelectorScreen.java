@@ -21,17 +21,20 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.io.BiomeIcons;
+import com.levviata.reflibquests.model.CellSort;
 
 /** Picks a biome for the Visit Biome task. */
 @SideOnly(Side.CLIENT)
 final class BiomeSelectorScreen extends SelectorBase<BiomeSelectorScreen.Cell> {
 
-    /** {@code name} is the in-game name, only used by the search. */
+    /** {@code name} is the in-game name, used by the search and the sorting. */
     record Cell(String id, String name, ItemStack icon) {}
 
     private final Consumer<String> picked;
     private final List<Cell> all = new ArrayList<>();
     private Cell selected;
+    /** The extra cell of a stored value that is not a registered biome. */
+    private Cell unknown;
 
     private BiomeSelectorScreen(GuiScreen parent, Consumer<String> picked) {
         super(parent);
@@ -57,6 +60,7 @@ final class BiomeSelectorScreen extends SelectorBase<BiomeSelectorScreen.Cell> {
             }
             if (screen.selected == null) {
                 screen.selected = new Cell(current, "", itemOf(BiomeIcons.UNKNOWN));
+                screen.unknown = screen.selected;
                 screen.all.add(screen.selected);
             }
         }
@@ -77,6 +81,16 @@ final class BiomeSelectorScreen extends SelectorBase<BiomeSelectorScreen.Cell> {
             }
         }
         return out;
+    }
+
+    @Override
+    protected String sortName() {
+        return "biomes";
+    }
+
+    @Override
+    protected CellSort.Key sortKey(Cell cell) {
+        return cell == unknown ? CellSort.Key.LAST : CellSort.Key.of(cell.name(), cell.id(), CellSort.modOf(cell.id()));
     }
 
     @Override

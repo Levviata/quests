@@ -35,6 +35,7 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import com.levviata.reflib.gui.Rect;
+import com.levviata.reflibquests.model.CellSort;
 
 /** The item, fluid and image selector; the shared frame lives in {@link SelectorBase}. */
 @SideOnly(Side.CLIENT)
@@ -264,6 +265,28 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     private static boolean matches(ItemStack s, String needle) {
         return needle.isEmpty() || s.getDisplayName().toLowerCase(Locale.ROOT).contains(needle)
                 || String.valueOf(s.getItem().getRegistryName()).toLowerCase(Locale.ROOT).contains(needle);
+    }
+
+    @Override
+    protected String sortName() {
+        return fluidMode ? "fluids" : images ? "images" : "items";
+    }
+
+    @Override
+    protected CellSort.Key sortKey(Cell cell) {
+        if (cell.fluid() != null) {
+            // The mod a fluid belongs to is the one its texture comes from.
+            String texture = fluidTexture(cell.fluid());
+            return CellSort.Key.of(cell.stack().getDisplayName(), cell.fluid(), texture == null ? "" : CellSort.modOf(texture));
+        }
+        if (cell.image() != null) {
+            return CellSort.Key.of("", cell.image().id(), cell.image().domain());
+        }
+        if (cell.stack().isEmpty()) {
+            return CellSort.Key.FIRST;
+        }
+        String id = String.valueOf(cell.stack().getItem().getRegistryName());
+        return CellSort.Key.of(cell.stack().getDisplayName(), id, CellSort.modOf(id));
     }
 
     @Override

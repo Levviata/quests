@@ -19,6 +19,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.io.BiomeIcons;
 import com.levviata.reflibquests.io.Structures;
+import com.levviata.reflibquests.model.CellSort;
 
 /** Picks a structure for the Find Structure task. Searching an alias finds the structure under its listed name. */
 @SideOnly(Side.CLIENT)
@@ -34,6 +35,8 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
     private final Consumer<String> picked;
     private final List<Cell> all = new ArrayList<>();
     private Cell selected;
+    /** The extra cell of an unsupported stored value. */
+    private Cell unknown;
 
     private StructureSelectorScreen(GuiScreen parent, Consumer<String> picked) {
         super(parent);
@@ -56,6 +59,7 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
                 }
             } else {
                 screen.selected = new Cell(new Structures.Structure(current, List.of(), BiomeIcons.UNKNOWN, ""), itemOf(BiomeIcons.UNKNOWN));
+                screen.unknown = screen.selected;
                 screen.all.add(screen.selected);
             }
         }
@@ -76,6 +80,16 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
             }
         }
         return out;
+    }
+
+    @Override
+    protected String sortName() {
+        return "structures";
+    }
+
+    @Override
+    protected CellSort.Key sortKey(Cell cell) {
+        return cell == unknown ? CellSort.Key.LAST : CellSort.Key.of("", cell.id(), CellSort.modOf(cell.id()));
     }
 
     @Override

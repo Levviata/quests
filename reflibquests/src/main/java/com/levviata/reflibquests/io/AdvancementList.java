@@ -25,9 +25,10 @@ public final class AdvancementList {
 
     /**
      * {@code display} is true for advancements with a title and icon, {@code recipe} for those that unlock at least
-     * one recipe, {@code output} is what the first of those recipes makes.
+     * one recipe, {@code output} is what the first of those recipes makes, {@code title} is the title as a JSON text
+     * component, empty when there is none.
      */
-    public record Info(String id, boolean display, Item icon, List<String> criteria, boolean recipe, Item output) {
+    public record Info(String id, boolean display, Item icon, List<String> criteria, boolean recipe, Item output, String title) {
 
         /** Listed under "All Advancements": everything except recipe unlocks that have nothing of their own to show. */
         public boolean inAll() {
@@ -53,7 +54,7 @@ public final class AdvancementList {
             DataNode.Compound c = DataNode.Compound.empty().with("id", a.id())
                     .with("criteria", new DataNode.Lst(a.criteria().stream().<DataNode>map(DataNode.Str::new).toList()));
             if (a.display()) {
-                c = c.with("display", true).with("icon", item(a.icon()));
+                c = c.with("display", true).with("icon", item(a.icon())).with("title", a.title());
             }
             if (a.recipe()) {
                 c = c.with("recipe", true).with("output", item(a.output()));
@@ -76,7 +77,7 @@ public final class AdvancementList {
                 }
             }
             out.add(new Info(c.getString("id", ""), c.getBool("display", false), item(c.getCompound("icon")), List.copyOf(criteria),
-                    c.getBool("recipe", false), item(c.getCompound("output"))));
+                    c.getBool("recipe", false), item(c.getCompound("output")), c.getString("title", "")));
         }
         return out;
     }

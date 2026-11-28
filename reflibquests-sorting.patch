@@ -1,0 +1,906 @@
+From 4fcc67b71813824039da9a87b002c3d73acda955 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 28 Nov 2026 14:20:02 +0100
+Subject: [PATCH] Add Sort by and Sort by Mod buttons to the selectors
+
+Sort by cycles None, A to Z and Z to A over in-game names, falling back to
+ids. Sort by Mod groups cells by mod id and only shows when the cells come
+from more than one mod. Choices are saved per selector.
+
+Not compiled or run against Minecraft; checked with stand-in stubs only.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_011dD1AheTrjuyHmNAMYTNvC
+---
+ .../client/AdvancementSelectorScreen.java     |  35 +++++-
+ .../client/BiomeSelectorScreen.java           |  16 ++-
+ .../reflibquests/client/ClientPrefs.java      |  46 +++++++-
+ .../client/CriterionSelectorScreen.java       |  15 ++-
+ .../client/DimensionSelectorScreen.java       |  14 +++
+ .../client/RegistrySelectorScreen.java        |  11 ++
+ .../reflibquests/client/SelectorBase.java     |  89 +++++++++++++--
+ .../reflibquests/client/SelectorScreen.java   |  23 ++++
+ .../client/StructureSelectorScreen.java       |  14 +++
+ .../game/AdvancementCollector.java            |   4 +-
+ .../reflibquests/io/AdvancementList.java      |   9 +-
+ .../levviata/reflibquests/model/CellSort.java | 106 ++++++++++++++++++
+ .../reflibquests/io/AdvancementListTest.java  |  11 +-
+ .../reflibquests/model/CellSortTest.java      |  92 +++++++++++++++
+ 14 files changed, 461 insertions(+), 24 deletions(-)
+ create mode 100644 reflibquests/src/main/java/com/levviata/reflibquests/model/CellSort.java
+ create mode 100644 reflibquests/src/test/java/com/levviata/reflibquests/model/CellSortTest.java
+
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/AdvancementSelectorScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/AdvancementSelectorScreen.java
+index 79ace8c..86b831b 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/AdvancementSelectorScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/AdvancementSelectorScreen.java
+@@ -17,12 +17,14 @@ import net.minecraft.item.ItemStack;
+ import net.minecraft.nbt.JsonToNBT;
+ import net.minecraft.nbt.NBTException;
+ import net.minecraft.util.ResourceLocation;
++import net.minecraft.util.text.ITextComponent;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
+ 
+ import com.levviata.reflib.gui.Rect;
+ import com.levviata.reflibquests.io.AdvancementList;
+ import com.levviata.reflibquests.io.BiomeIcons;
++import com.levviata.reflibquests.model.CellSort;
+ 
+ /**
+  * Picks an advancement. The first List Mode shows advancements, the second ("Recipe") those that unlock a recipe,
+@@ -106,8 +108,8 @@ final class AdvancementSelectorScreen extends SelectorBase<AdvancementSelectorSc
+     }
+ 
+     @Override
+-    protected String cacheKey() {
+-        return super.cacheKey() + "|" + ClientAdvancements.version();
++    protected String dataKey() {
++        return super.dataKey() + "|" + ClientAdvancements.version();
+     }
+ 
+     @Override
+@@ -117,6 +119,35 @@ final class AdvancementSelectorScreen extends SelectorBase<AdvancementSelectorSc
+         return out;
+     }
+ 
++    @Override
++    protected String sortName() {
++        return "advancements";
++    }
++
++    /** By the title; in Recipe mode by the name of the item shown, and by the title only when there is none. */
++    @Override
++    protected CellSort.Key sortKey(Cell cell) {
++        AdvancementList.Info a = ClientAdvancements.get(cell.id());
++        if (a == null) {
++            return CellSort.Key.LAST;
++        }
++        String name = mode == RECIPE && !cell.icon().isEmpty() ? cell.icon().getDisplayName() : titleOf(a);
++        return CellSort.Key.of(name, cell.id(), CellSort.modOf(cell.id()));
++    }
++
++    /** The advancement's title in the player's language, empty when it has none. */
++    private static String titleOf(AdvancementList.Info a) {
++        if (a.title().isEmpty()) {
++            return "";
++        }
++        try {
++            ITextComponent title = ITextComponent.Serializer.jsonToComponent(a.title());
++            return title == null ? "" : title.getUnformattedText();
++        } catch (RuntimeException ex) {
++            return "";
++        }
++    }
++
+     @Override
+     protected int totalCount() {
+         return listed(mode).size();
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/BiomeSelectorScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/BiomeSelectorScreen.java
+index 03918f7..1ca634b 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/BiomeSelectorScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/BiomeSelectorScreen.java
+@@ -21,17 +21,20 @@ import net.minecraftforge.fml.relauncher.SideOnly;
+ 
+ import com.levviata.reflib.gui.Rect;
+ import com.levviata.reflibquests.io.BiomeIcons;
++import com.levviata.reflibquests.model.CellSort;
+ 
+ /** Picks a biome for the Visit Biome task. */
+ @SideOnly(Side.CLIENT)
+ final class BiomeSelectorScreen extends SelectorBase<BiomeSelectorScreen.Cell> {
+ 
+-    /** {@code name} is the in-game name, only used by the search. */
++    /** {@code name} is the in-game name, used by the search and the sorting. */
+     record Cell(String id, String name, ItemStack icon) {}
+ 
+     private final Consumer<String> picked;
+     private final List<Cell> all = new ArrayList<>();
+     private Cell selected;
++    /** The extra cell of a stored value that is not a registered biome. */
++    private Cell unknown;
+ 
+     private BiomeSelectorScreen(GuiScreen parent, Consumer<String> picked) {
+         super(parent);
+@@ -57,6 +60,7 @@ final class BiomeSelectorScreen extends SelectorBase<BiomeSelectorScreen.Cell> {
+             }
+             if (screen.selected == null) {
+                 screen.selected = new Cell(current, "", itemOf(BiomeIcons.UNKNOWN));
++                screen.unknown = screen.selected;
+                 screen.all.add(screen.selected);
+             }
+         }
+@@ -79,6 +83,16 @@ final class BiomeSelectorScreen extends SelectorBase<BiomeSelectorScreen.Cell> {
+         return out;
+     }
+ 
++    @Override
++    protected String sortName() {
++        return "biomes";
++    }
++
++    @Override
++    protected CellSort.Key sortKey(Cell cell) {
++        return cell == unknown ? CellSort.Key.LAST : CellSort.Key.of(cell.name(), cell.id(), CellSort.modOf(cell.id()));
++    }
++
+     @Override
+     protected int totalCount() {
+         return all.size();
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientPrefs.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientPrefs.java
+index af6e3b7..180b2e3 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientPrefs.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientPrefs.java
+@@ -16,6 +16,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
+ import com.levviata.reflib.api.data.DataFiles;
+ import com.levviata.reflib.api.data.DataNode;
+ import com.levviata.reflibquests.ReflibQuestsMod;
++import com.levviata.reflibquests.model.CellSort;
+ 
+ @SideOnly(Side.CLIENT)
+ final class ClientPrefs {
+@@ -98,6 +99,48 @@ final class ClientPrefs {
+         }
+     }
+ 
++    /** What the two sort buttons of one selector are set to. */
++    record SortChoice(CellSort.Order order, boolean byMod) {
++
++        static final SortChoice NONE = new SortChoice(CellSort.Order.NONE, false);
++    }
++
++    private static final java.util.Map<String, SortChoice> SORTS = new java.util.TreeMap<>();
++
++    static SortChoice sortOf(String selector) {
++        ensureLoaded();
++        return SORTS.getOrDefault(selector, SortChoice.NONE);
++    }
++
++    /** Remembers the choice and writes it to the preferences file. */
++    static void setSort(String selector, SortChoice choice) {
++        ensureLoaded();
++        SORTS.put(selector, choice);
++        save();
++    }
++
++    private static String sortText() {
++        StringBuilder sb = new StringBuilder();
++        for (java.util.Map.Entry<String, SortChoice> e : SORTS.entrySet()) {
++            sb.append(sb.length() == 0 ? "" : ",").append(e.getKey()).append(':').append(e.getValue().order()).append(':').append(e.getValue().byMod());
++        }
++        return sb.toString();
++    }
++
++    private static void restoreSorts(String text) {
++        SORTS.clear();
++        for (String part : text.split(",")) {
++            String[] f = part.split(":");
++            if (f.length == 3) {
++                for (CellSort.Order order : CellSort.Order.values()) {
++                    if (order.name().equals(f[1])) {
++                        SORTS.put(f[0], new SortChoice(order, Boolean.parseBoolean(f[2])));
++                    }
++                }
++            }
++        }
++    }
++
+     private static boolean loaded;
+ 
+     private ClientPrefs() {}
+@@ -132,7 +175,7 @@ final class ClientPrefs {
+                 .with("highlightMissing", highlightMissing).with("localeOverride", localeOverride)
+                 .with("alwaysShowHistory", alwaysShowHistory).with("historySeconds", historySeconds)
+                 .with("changelogScale", changelogScale).with("maxLines", maxLines)
+-                .with("bookButtonFraction", bookButtonText());
++                .with("bookButtonFraction", bookButtonText()).with("selectorSort", sortText());
+     }
+ 
+     static void restore(DataNode.Compound c) {
+@@ -159,6 +202,7 @@ final class ClientPrefs {
+         changelogScale = c.getDouble("changelogScale", 0.75);
+         maxLines = c.getInt("maxLines", 10);
+         restoreBookButton(c.getString("bookButtonFraction", ""));
++        restoreSorts(c.getString("selectorSort", ""));
+     }
+ 
+     static void save() {
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/CriterionSelectorScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/CriterionSelectorScreen.java
+index 718baaa..9b495af 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/CriterionSelectorScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/CriterionSelectorScreen.java
+@@ -19,6 +19,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
+ 
+ import com.levviata.reflib.gui.Rect;
+ import com.levviata.reflibquests.io.AdvancementList;
++import com.levviata.reflibquests.model.CellSort;
+ import com.levviata.reflibquests.model.Criteria;
+ 
+ /**
+@@ -81,8 +82,8 @@ final class CriterionSelectorScreen extends SelectorBase<String> {
+     }
+ 
+     @Override
+-    protected String cacheKey() {
+-        return super.cacheKey() + "|" + ClientAdvancements.version();
++    protected String dataKey() {
++        return super.dataKey() + "|" + ClientAdvancements.version();
+     }
+ 
+     @Override
+@@ -96,6 +97,16 @@ final class CriterionSelectorScreen extends SelectorBase<String> {
+         return out;
+     }
+ 
++    @Override
++    protected String sortName() {
++        return "criteria";
++    }
++
++    @Override
++    protected CellSort.Key sortKey(String name) {
++        return CellSort.Key.of(name, name, "");
++    }
++
+     @Override
+     protected int totalCount() {
+         return criteria().size();
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/DimensionSelectorScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/DimensionSelectorScreen.java
+index ed046c0..09d231c 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/DimensionSelectorScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/DimensionSelectorScreen.java
+@@ -18,6 +18,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
+ 
+ import com.levviata.reflib.gui.Rect;
+ import com.levviata.reflibquests.io.Names;
++import com.levviata.reflibquests.model.CellSort;
+ 
+ /**
+  * Picks a dimension. Built like the image selector: choose a cell, confirm with Accept; the header shows the
+@@ -32,6 +33,8 @@ final class DimensionSelectorScreen extends SelectorBase<DimensionSelectorScreen
+     private final Consumer<String> picked;
+     private final List<Cell> all = new ArrayList<>();
+     private Cell selected;
++    /** The extra cell of a stored value that is not a registered dimension. */
++    private Cell unknown;
+ 
+     private DimensionSelectorScreen(GuiScreen parent, Consumer<String> picked) {
+         super(parent);
+@@ -53,6 +56,7 @@ final class DimensionSelectorScreen extends SelectorBase<DimensionSelectorScreen
+             }
+             if (screen.selected == null) {
+                 screen.selected = cellOf(current);
++                screen.unknown = screen.selected;
+                 screen.all.add(screen.selected);
+             }
+         }
+@@ -98,6 +102,16 @@ final class DimensionSelectorScreen extends SelectorBase<DimensionSelectorScreen
+         return out;
+     }
+ 
++    @Override
++    protected String sortName() {
++        return "dimensions";
++    }
++
++    @Override
++    protected CellSort.Key sortKey(Cell cell) {
++        return cell == unknown ? CellSort.Key.LAST : CellSort.Key.of("", cell.label(), CellSort.modOf(cell.label()));
++    }
++
+     @Override
+     protected int totalCount() {
+         return all.size();
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/RegistrySelectorScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/RegistrySelectorScreen.java
+index 4aa8698..117be94 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/RegistrySelectorScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/RegistrySelectorScreen.java
+@@ -27,6 +27,7 @@ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
+ 
+ import com.levviata.reflib.gui.Rect;
++import com.levviata.reflibquests.model.CellSort;
+ 
+ /**
+  * Picks a block or an entity type. The List Mode is the kind of thing being picked (block, entity_type), the header
+@@ -153,6 +154,16 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
+         return out;
+     }
+ 
++    @Override
++    protected String sortName() {
++        return "blocks_entities";
++    }
++
++    @Override
++    protected CellSort.Key sortKey(Cell cell) {
++        return CellSort.Key.of(cell.label(), cell.id(), CellSort.modOf(cell.id()));
++    }
++
+     @Override
+     protected int totalCount() {
+         return list(mode).size();
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java
+index 40f06a6..27937f8 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java
+@@ -24,11 +24,13 @@ import org.lwjgl.input.Keyboard;
+ import org.lwjgl.input.Mouse;
+ 
+ import com.levviata.reflib.gui.Rect;
++import com.levviata.reflibquests.model.CellSort;
+ 
+ /**
+- * Shared frame of every grid selector: window, header, preview box, List Mode button, search bar, scrolling grid,
+- * Accept and Cancel. A selector only supplies its cells and what each part looks like; everything else (layout,
+- * scrolling, search, window widening for long headers, click and key routing) lives here.
++ * Shared frame of every grid selector: window, header, preview box, List Mode button, search bar, Sort by and Sort by
++ * Mod buttons, scrolling grid, Accept and Cancel. A selector only supplies its cells and what each part looks like;
++ * everything else (layout, sorting, scrolling, search, window widening for long headers, click and key routing) lives
++ * here.
+  *
+  * @param <C> what one cell of the grid holds
+  */
+@@ -42,6 +44,8 @@ abstract class SelectorBase<C> extends GuiScreen {
+     static final Rect PREVIEW = new Rect(7, 18, 32, 32);
+     static final Rect MODE = new Rect(7, 56, 20, 20);
+     static final Rect SEARCH = new Rect(29, 58, 100, 16);
++    static final Rect SORT = new Rect(133, 56, 20, 20);
++    static final Rect SORT_MOD = new Rect(155, 56, 20, 20);
+     static final Rect GRID0 = new Rect(3, 81, 166, 91);
+     static final Rect TRACK0 = new Rect(170, 81, 11, 91);
+     static final Rect ACCEPT0 = new Rect(50, 177, 62, 20);
+@@ -65,6 +69,11 @@ abstract class SelectorBase<C> extends GuiScreen {
+     private String shownFor = null;
+     private C hovered;
+     private boolean hoverMode;
++    private boolean hoverSort;
++    private boolean hoverSortMod;
++    /** Whether the current cells come from several mods; the Sort by Mod button only shows then. */
++    private boolean severalMods;
++    private String modsFor = null;
+ 
+     protected SelectorBase(GuiScreen parent) {
+         this.parent = parent;
+@@ -102,6 +111,12 @@ abstract class SelectorBase<C> extends GuiScreen {
+     /** Draws the contents of the preview box (the box itself is drawn here). */
+     protected abstract void drawPreview(Rect p);
+ 
++    /** The name this selector's sort choices are remembered under. */
++    protected abstract String sortName();
++
++    /** What a cell is sorted by. */
++    protected abstract CellSort.Key sortKey(C cell);
++
+     // ------------------------------------------------------------------ optional hooks
+ 
+     /** Number of List Modes; clicking the mode button cycles through them when more than one. */
+@@ -118,14 +133,15 @@ abstract class SelectorBase<C> extends GuiScreen {
+         return true;
+     }
+ 
+-    /** Key for the cell cache; override when the cells depend on more than mode and search text. */
+-    protected String cacheKey() {
+-        return mode + "|" + search.text();
++    /** Changes when the unsearched cells do; override when they depend on more than the List Mode. */
++    protected String dataKey() {
++        return String.valueOf(mode);
+     }
+ 
+     /** Forces the cells to be rebuilt on the next frame. */
+     protected void invalidate() {
+         shownFor = null;
++        modsFor = null;
+     }
+ 
+     /** Extra widgets between the preview and the List Mode button. */
+@@ -179,6 +195,14 @@ abstract class SelectorBase<C> extends GuiScreen {
+         return new Rect(SEARCH.x(), SEARCH.y() - lift(), SEARCH.width(), SEARCH.height());
+     }
+ 
++    private Rect sortR() {
++        return new Rect(SORT.x(), SORT.y() - lift(), SORT.width(), SORT.height());
++    }
++
++    private Rect sortModR() {
++        return new Rect(SORT_MOD.x(), SORT_MOD.y() - lift(), SORT_MOD.width(), SORT_MOD.height());
++    }
++
+     protected final Rect gridR() {
+         return new Rect(GRID0.x(), GRID0.y() - lift(), GRID0.width() + extra(), GRID0.height() + lift());
+     }
+@@ -213,16 +237,54 @@ abstract class SelectorBase<C> extends GuiScreen {
+     }
+ 
+     private List<C> cells() {
+-        String key = cacheKey();
++        String data = dataKey();
++        if (!data.equals(modsFor)) {
++            modsFor = data;
++            severalMods = CellSort.severalMods(buildCells("").stream().map(this::sortKey).toList());
++        }
++        ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
++        String key = data + "|" + sort + "|" + search.text();
+         if (key.equals(shownFor)) {
+             return shown;
+         }
+         shownFor = key;
+-        shown = buildCells(search.text().toLowerCase(Locale.ROOT).strip());
++        List<C> found = buildCells(search.text().toLowerCase(Locale.ROOT).strip());
++        shown = CellSort.sort(found, this::sortKey, sort.order(), sort.byMod() && severalMods);
+         scroll = 0;
+         return shown;
+     }
+ 
++    private void drawSortButtons(Rect win, int mouseX, int mouseY) {
++        ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
++        Rect sb = at(win, sortR());
++        hoverSort = sb.contains(mouseX, mouseY);
++        button(sb, hoverSort);
++        drawButtonText(sb, sort.order() == CellSort.Order.NONE ? "NaN" : sort.order() == CellSort.Order.AZ ? "A^" : "Z^");
++        hoverSortMod = false;
++        if (severalMods) {
++            Rect mb = at(win, sortModR());
++            hoverSortMod = mb.contains(mouseX, mouseY);
++            button(mb, hoverSortMod);
++            if (sort.byMod()) {
++                renderItem(new ItemStack(Blocks.END_PORTAL_FRAME), mb.x() + 2, mb.y() + 2);
++            } else {
++                drawButtonText(mb, "NaN");
++            }
++        }
++    }
++
++    private void drawButtonText(Rect b, String text) {
++        fontRenderer.drawStringWithShadow(text, b.x() + (b.width() - fontRenderer.getStringWidth(text)) / 2, b.y() + 6, TEXT);
++    }
++
++    private static String orderName(CellSort.Order order) {
++        return switch (order) {
++            case NONE -> "None";
++            case AZ -> "Alphabetical";
++            case ZA -> "Reverse alphabetical";
++        };
++    }
++
+     // ------------------------------------------------------------------ drawing helpers
+ 
+     /** The tooltip of a plain id: the id itself, and the game's name under vanilla ones. */
+@@ -415,6 +477,7 @@ abstract class SelectorBase<C> extends GuiScreen {
+         button(mb, hoverMode);
+         drawModeIcon(mb);
+         field(at(win, searchR()), search, searchFocused, "Search...");
++        drawSortButtons(win, mouseX, mouseY);
+ 
+         int top = wy + 79 - lift();
+         Gui.drawRect(wx + 2, top, wx + 183 + extra(), top + 1, 0xFF282D38);
+@@ -466,6 +529,10 @@ abstract class SelectorBase<C> extends GuiScreen {
+             return;
+         } else if (hoverMode) {
+             drawHoveringText(java.util.List.of("List Mode", "§7" + modeName() + " §8[" + totalCount() + "]"), mouseX, mouseY);
++        } else if (hoverSort) {
++            drawHoveringText(java.util.List.of("Sort by", "§7" + orderName(ClientPrefs.sortOf(sortName()).order())), mouseX, mouseY);
++        } else if (hoverSortMod) {
++            drawHoveringText(java.util.List.of("Sort by Mod", ClientPrefs.sortOf(sortName()).byMod() ? "§7Mod ID" : "§7None"), mouseX, mouseY);
+         } else if (hovered != null) {
+             drawCellTooltip(hovered, mouseX, mouseY);
+         }
+@@ -494,6 +561,12 @@ abstract class SelectorBase<C> extends GuiScreen {
+             }
+         } else if (at(win, searchR()).contains(mouseX, mouseY)) {
+             searchFocused = true;
++        } else if (at(win, sortR()).contains(mouseX, mouseY)) {
++            ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
++            ClientPrefs.setSort(sortName(), new ClientPrefs.SortChoice(sort.order().next(), sort.byMod()));
++        } else if (severalMods && at(win, sortModR()).contains(mouseX, mouseY)) {
++            ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
++            ClientPrefs.setSort(sortName(), new ClientPrefs.SortChoice(sort.order(), !sort.byMod()));
+         } else if (at(win, trackR()).contains(mouseX, mouseY)) {
+             dragging = true;
+             dragTo(mouseY);
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorScreen.java
+index b360e92..67eb8a0 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorScreen.java
+@@ -35,6 +35,7 @@ import org.lwjgl.input.Keyboard;
+ import org.lwjgl.opengl.GL11;
+ 
+ import com.levviata.reflib.gui.Rect;
++import com.levviata.reflibquests.model.CellSort;
+ 
+ /** The item, fluid and image selector; the shared frame lives in {@link SelectorBase}. */
+ @SideOnly(Side.CLIENT)
+@@ -266,6 +267,28 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
+                 || String.valueOf(s.getItem().getRegistryName()).toLowerCase(Locale.ROOT).contains(needle);
+     }
+ 
++    @Override
++    protected String sortName() {
++        return fluidMode ? "fluids" : images ? "images" : "items";
++    }
++
++    @Override
++    protected CellSort.Key sortKey(Cell cell) {
++        if (cell.fluid() != null) {
++            // The mod a fluid belongs to is the one its texture comes from.
++            String texture = fluidTexture(cell.fluid());
++            return CellSort.Key.of(cell.stack().getDisplayName(), cell.fluid(), texture == null ? "" : CellSort.modOf(texture));
++        }
++        if (cell.image() != null) {
++            return CellSort.Key.of("", cell.image().id(), cell.image().domain());
++        }
++        if (cell.stack().isEmpty()) {
++            return CellSort.Key.FIRST;
++        }
++        String id = String.valueOf(cell.stack().getItem().getRegistryName());
++        return CellSort.Key.of(cell.stack().getDisplayName(), id, CellSort.modOf(id));
++    }
++
+     @Override
+     protected int totalCount() {
+         if (fluidMode) {
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/StructureSelectorScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/StructureSelectorScreen.java
+index 2a77771..5b9bda7 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/StructureSelectorScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/StructureSelectorScreen.java
+@@ -19,6 +19,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
+ import com.levviata.reflib.gui.Rect;
+ import com.levviata.reflibquests.io.BiomeIcons;
+ import com.levviata.reflibquests.io.Structures;
++import com.levviata.reflibquests.model.CellSort;
+ 
+ /** Picks a structure for the Find Structure task. Searching an alias finds the structure under its listed name. */
+ @SideOnly(Side.CLIENT)
+@@ -34,6 +35,8 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
+     private final Consumer<String> picked;
+     private final List<Cell> all = new ArrayList<>();
+     private Cell selected;
++    /** The extra cell of an unsupported stored value. */
++    private Cell unknown;
+ 
+     private StructureSelectorScreen(GuiScreen parent, Consumer<String> picked) {
+         super(parent);
+@@ -56,6 +59,7 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
+                 }
+             } else {
+                 screen.selected = new Cell(new Structures.Structure(current, List.of(), BiomeIcons.UNKNOWN, ""), itemOf(BiomeIcons.UNKNOWN));
++                screen.unknown = screen.selected;
+                 screen.all.add(screen.selected);
+             }
+         }
+@@ -78,6 +82,16 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
+         return out;
+     }
+ 
++    @Override
++    protected String sortName() {
++        return "structures";
++    }
++
++    @Override
++    protected CellSort.Key sortKey(Cell cell) {
++        return cell == unknown ? CellSort.Key.LAST : CellSort.Key.of("", cell.id(), CellSort.modOf(cell.id()));
++    }
++
+     @Override
+     protected int totalCount() {
+         return all.size();
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/game/AdvancementCollector.java b/reflibquests/src/main/java/com/levviata/reflibquests/game/AdvancementCollector.java
+index 8c6ac84..f7342b1 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/game/AdvancementCollector.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/game/AdvancementCollector.java
+@@ -18,6 +18,7 @@ import net.minecraft.item.ItemStack;
+ import net.minecraft.item.crafting.IRecipe;
+ import net.minecraft.server.MinecraftServer;
+ import net.minecraft.util.ResourceLocation;
++import net.minecraft.util.text.ITextComponent;
+ import net.minecraftforge.fml.common.registry.ForgeRegistries;
+ 
+ import com.levviata.reflibquests.io.AdvancementList;
+@@ -46,7 +47,8 @@ final class AdvancementCollector {
+             List<String> criteria = new ArrayList<>(a.getCriteria().keySet());
+             criteria.sort(String.CASE_INSENSITIVE_ORDER);
+             out.add(new AdvancementList.Info(a.getId().toString(), display != null, item(icon), criteria, !recipes.isEmpty(),
+-                    recipes.isEmpty() ? AdvancementList.Item.NONE : item(recipes.get(0).getRecipeOutput())));
++                    recipes.isEmpty() ? AdvancementList.Item.NONE : item(recipes.get(0).getRecipeOutput()),
++                    display == null ? "" : ITextComponent.Serializer.componentToJson(display.getTitle())));
+         }
+         out.sort(Comparator.comparing(AdvancementList.Info::id));
+         return out;
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/io/AdvancementList.java b/reflibquests/src/main/java/com/levviata/reflibquests/io/AdvancementList.java
+index bb93e53..a4d1129 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/io/AdvancementList.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/io/AdvancementList.java
+@@ -25,9 +25,10 @@ public final class AdvancementList {
+ 
+     /**
+      * {@code display} is true for advancements with a title and icon, {@code recipe} for those that unlock at least
+-     * one recipe, {@code output} is what the first of those recipes makes.
++     * one recipe, {@code output} is what the first of those recipes makes, {@code title} is the title as a JSON text
++     * component, empty when there is none.
+      */
+-    public record Info(String id, boolean display, Item icon, List<String> criteria, boolean recipe, Item output) {
++    public record Info(String id, boolean display, Item icon, List<String> criteria, boolean recipe, Item output, String title) {
+ 
+         /** Listed under "All Advancements": everything except recipe unlocks that have nothing of their own to show. */
+         public boolean inAll() {
+@@ -53,7 +54,7 @@ public final class AdvancementList {
+             DataNode.Compound c = DataNode.Compound.empty().with("id", a.id())
+                     .with("criteria", new DataNode.Lst(a.criteria().stream().<DataNode>map(DataNode.Str::new).toList()));
+             if (a.display()) {
+-                c = c.with("display", true).with("icon", item(a.icon()));
++                c = c.with("display", true).with("icon", item(a.icon())).with("title", a.title());
+             }
+             if (a.recipe()) {
+                 c = c.with("recipe", true).with("output", item(a.output()));
+@@ -76,7 +77,7 @@ public final class AdvancementList {
+                 }
+             }
+             out.add(new Info(c.getString("id", ""), c.getBool("display", false), item(c.getCompound("icon")), List.copyOf(criteria),
+-                    c.getBool("recipe", false), item(c.getCompound("output"))));
++                    c.getBool("recipe", false), item(c.getCompound("output")), c.getString("title", "")));
+         }
+         return out;
+     }
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/CellSort.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/CellSort.java
+new file mode 100644
+index 0000000..01d4bff
+--- /dev/null
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/CellSort.java
+@@ -0,0 +1,106 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.model;
++
++import java.text.Normalizer;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Locale;
++import java.util.function.Function;
++import java.util.regex.Pattern;
++
++/**
++ * The order of a selector's cells: their own, or alphabetical either way, and optionally grouped by mod. Both work at
++ * once, and the alphabetical direction also decides the order of the mods (A to Z when there is none).
++ */
++public final class CellSort {
++
++    /** The choices of the Sort by button, in the order it cycles through them. */
++    public enum Order {
++        NONE, AZ, ZA;
++
++        public Order next() {
++            return values()[(ordinal() + 1) % values().length];
++        }
++    }
++
++    /** Whether a cell takes part in sorting or is held at one end. */
++    public enum Place { FIRST, SORTED, LAST }
++
++    /** What a cell is sorted by. {@code name} is its in-game name and may be empty, as may {@code mod}. */
++    public record Key(String name, String id, String mod, Place place) {
++
++        /** The empty cell. */
++        public static final Key FIRST = new Key("", "", "", Place.FIRST);
++        /** The extra cell of a stored value that is not in the list. */
++        public static final Key LAST = new Key("", "", "", Place.LAST);
++
++        public static Key of(String name, String id, String mod) {
++            return new Key(name, id, mod, Place.SORTED);
++        }
++    }
++
++    private static final Pattern FORMATTING = Pattern.compile("§.");
++    private static final Pattern ACCENTS = Pattern.compile("\\p{M}+");
++    /** What the game shows when a name has no translation. */
++    private static final Pattern UNTRANSLATED = Pattern.compile("(tile|item|entity)\\.\\S+\\.name");
++
++    private CellSort() {}
++
++    /** The mod part of a registry name, empty when it has none. */
++    public static String modOf(String id) {
++        return id.substring(0, Math.max(0, id.indexOf(':')));
++    }
++
++    /** True when the cells come from more than one mod, so that sorting by mod can change something. */
++    public static boolean severalMods(List<Key> keys) {
++        return keys.stream().filter(k -> k.place() == Place.SORTED && !k.mod().isEmpty()).map(Key::mod).distinct().limit(2).count() > 1;
++    }
++
++    /** The cells in the chosen order. Cells that compare equal keep their original order. */
++    public static <C> List<C> sort(List<C> cells, Function<? super C, Key> keyOf, Order order, boolean byMod) {
++        if (order == Order.NONE && !byMod) {
++            return cells;
++        }
++        record Sortable<T>(T cell, Key key, String text) {}
++        List<C> out = new ArrayList<>(cells.size());
++        List<C> last = new ArrayList<>();
++        List<Sortable<C>> middle = new ArrayList<>(cells.size());
++        for (C cell : cells) {
++            Key key = keyOf.apply(cell);
++            switch (key.place()) {
++                case FIRST -> out.add(cell);
++                case LAST -> last.add(cell);
++                default -> middle.add(new Sortable<>(cell, key, text(key)));
++            }
++        }
++        Comparator<Sortable<C>> by = (a, b) -> 0;
++        if (byMod) {
++            Comparator<String> mods = order == Order.ZA ? Comparator.reverseOrder() : Comparator.naturalOrder();
++            // Cells without a mod come after all the others in both directions.
++            by = by.thenComparing((Sortable<C> s) -> s.key().mod().isEmpty())
++                    .thenComparing(s -> s.key().mod().toLowerCase(Locale.ROOT), mods);
++        }
++        if (order != Order.NONE) {
++            Comparator<String> names = order == Order.ZA ? Comparator.reverseOrder() : Comparator.naturalOrder();
++            by = by.thenComparing(Sortable::text, names);
++        }
++        middle.sort(by);
++        middle.forEach(s -> out.add(s.cell()));
++        out.addAll(last);
++        return out;
++    }
++
++    /** The compared text: the in-game name, or the id when there is none; case, accents and colours don't count. */
++    private static String text(Key key) {
++        String name = FORMATTING.matcher(key.name()).replaceAll("").strip();
++        if (name.isEmpty() || UNTRANSLATED.matcher(name).matches()) {
++            name = key.id();
++        }
++        return ACCENTS.matcher(Normalizer.normalize(name, Normalizer.Form.NFD)).replaceAll("").toLowerCase(Locale.ROOT);
++    }
++}
+diff --git a/reflibquests/src/test/java/com/levviata/reflibquests/io/AdvancementListTest.java b/reflibquests/src/test/java/com/levviata/reflibquests/io/AdvancementListTest.java
+index 145153e..13a0e2c 100644
+--- a/reflibquests/src/test/java/com/levviata/reflibquests/io/AdvancementListTest.java
++++ b/reflibquests/src/test/java/com/levviata/reflibquests/io/AdvancementListTest.java
+@@ -19,18 +19,19 @@ class AdvancementListTest {
+     void theListSurvivesTheTripToTheClient() {
+         List<AdvancementList.Info> list = List.of(
+                 new AdvancementList.Info("minecraft:story/root", true, new AdvancementList.Item("minecraft:grass", 0, ""),
+-                        List.of("crafting_table"), false, AdvancementList.Item.NONE),
++                        List.of("crafting_table"), false, AdvancementList.Item.NONE,
++                        "{\"translate\":\"advancements.story.root.title\"}"),
+                 new AdvancementList.Info("mod:recipes/thing", false, AdvancementList.Item.NONE, List.of("a", "b"), true,
+-                        new AdvancementList.Item("mod:thing", 3, "{x:\"y\"}")));
++                        new AdvancementList.Item("mod:thing", 3, "{x:\"y\"}"), ""));
+         assertEquals(list, AdvancementList.read(Gz.unpack(Gz.pack(AdvancementList.write(list)))));
+     }
+ 
+     @Test
+     void recipeUnlocksWithoutATitleStayOutOfTheFirstMode() {
+         AdvancementList.Item none = AdvancementList.Item.NONE;
+-        assertFalse(new AdvancementList.Info("a:b", false, none, List.of(), true, none).inAll());
+-        assertTrue(new AdvancementList.Info("a:b", true, none, List.of(), true, none).inAll());
+-        assertTrue(new AdvancementList.Info("a:b", false, none, List.of(), false, none).inAll());
++        assertFalse(new AdvancementList.Info("a:b", false, none, List.of(), true, none, "").inAll());
++        assertTrue(new AdvancementList.Info("a:b", true, none, List.of(), true, none, "").inAll());
++        assertTrue(new AdvancementList.Info("a:b", false, none, List.of(), false, none, "").inAll());
+     }
+ 
+     @Test
+diff --git a/reflibquests/src/test/java/com/levviata/reflibquests/model/CellSortTest.java b/reflibquests/src/test/java/com/levviata/reflibquests/model/CellSortTest.java
+new file mode 100644
+index 0000000..045a198
+--- /dev/null
++++ b/reflibquests/src/test/java/com/levviata/reflibquests/model/CellSortTest.java
+@@ -0,0 +1,92 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.model;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import java.util.List;
++import java.util.Map;
++
++import org.junit.jupiter.api.Test;
++
++class CellSortTest {
++
++    private static final Map<String, CellSort.Key> KEYS = Map.of(
++            "empty", CellSort.Key.FIRST,
++            "gear", key("Gear", "thermal:gear"),
++            "stone", key("Stone", "minecraft:stone"),
++            "apple", key("\u00a76apple", "minecraft:apple"),
++            "cable", key("Cable", "appliedenergistics2:cable"),
++            "unnamed", key("", "minecraft:bare"),
++            "unknown", CellSort.Key.LAST);
++
++    private static final List<String> ORIGINAL = List.of("empty", "gear", "stone", "apple", "cable", "unnamed", "unknown");
++
++    private static CellSort.Key key(String name, String id) {
++        return CellSort.Key.of(name, id, CellSort.modOf(id));
++    }
++
++    private static List<String> sorted(CellSort.Order order, boolean byMod) {
++        return CellSort.sort(ORIGINAL, KEYS::get, order, byMod);
++    }
++
++    @Test
++    void noneKeepsTheOriginalOrder() {
++        assertEquals(ORIGINAL, sorted(CellSort.Order.NONE, false));
++    }
++
++    @Test
++    void namesDecideAndTheIdStandsInForAMissingOne() {
++        // "minecraft:bare" is compared by its id.
++        assertEquals(List.of("empty", "apple", "cable", "gear", "unnamed", "stone", "unknown"), sorted(CellSort.Order.AZ, false));
++    }
++
++    @Test
++    void reverseKeepsTheEmptyCellFirstAndTheUnknownOneLast() {
++        assertEquals(List.of("empty", "stone", "unnamed", "gear", "cable", "apple", "unknown"), sorted(CellSort.Order.ZA, false));
++    }
++
++    @Test
++    void modAloneGroupsFromAToZAndKeepsTheOrderInside() {
++        assertEquals(List.of("empty", "cable", "stone", "apple", "unnamed", "gear", "unknown"), sorted(CellSort.Order.NONE, true));
++    }
++
++    @Test
++    void bothAtOnce() {
++        assertEquals(List.of("empty", "cable", "apple", "unnamed", "stone", "gear", "unknown"), sorted(CellSort.Order.AZ, true));
++        assertEquals(List.of("empty", "gear", "stone", "unnamed", "apple", "cable", "unknown"), sorted(CellSort.Order.ZA, true));
++    }
++
++    @Test
++    void cellsWithoutAModComeAfterTheModsBothWays() {
++        Map<String, CellSort.Key> keys = Map.of("a", key("a", "a"), "b", key("b", "x:b"), "c", key("c", "y:c"));
++        assertEquals(List.of("b", "c", "a"), CellSort.sort(List.of("a", "b", "c"), keys::get, CellSort.Order.AZ, true));
++        assertEquals(List.of("c", "b", "a"), CellSort.sort(List.of("a", "b", "c"), keys::get, CellSort.Order.ZA, true));
++    }
++
++    @Test
++    void accentsAndUntranslatedNames() {
++        Map<String, CellSort.Key> keys = Map.of("z", key("Zeta", "m:z"), "a", key("\u00c1rbol", "m:a"), "m", key("tile.thing.name", "m:m"));
++        assertEquals(List.of("a", "m", "z"), CellSort.sort(List.of("z", "m", "a"), keys::get, CellSort.Order.AZ, false));
++    }
++
++    @Test
++    void sortingByModNeedsTwoMods() {
++        assertTrue(CellSort.severalMods(List.of(key("a", "x:a"), key("b", "y:b"))));
++        assertFalse(CellSort.severalMods(List.of(key("a", "x:a"), key("b", "x:b"))));
++        // Criteria and modded dimensions have no mod, and the fixed cells don't count.
++        assertFalse(CellSort.severalMods(List.of(key("a", "minecraft:a"), key("b", "b"), CellSort.Key.FIRST, CellSort.Key.LAST)));
++    }
++
++    @Test
++    void theButtonCycles() {
++        assertEquals(CellSort.Order.AZ, CellSort.Order.NONE.next());
++        assertEquals(CellSort.Order.ZA, CellSort.Order.AZ.next());
++        assertEquals(CellSort.Order.NONE, CellSort.Order.ZA.next());
++    }
++}
+-- 
+2.43.0
+

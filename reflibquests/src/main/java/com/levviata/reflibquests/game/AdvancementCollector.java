@@ -18,6 +18,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.IRecipe;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.text.ITextComponent;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 
 import com.levviata.reflibquests.io.AdvancementList;
@@ -46,7 +47,8 @@ final class AdvancementCollector {
             List<String> criteria = new ArrayList<>(a.getCriteria().keySet());
             criteria.sort(String.CASE_INSENSITIVE_ORDER);
             out.add(new AdvancementList.Info(a.getId().toString(), display != null, item(icon), criteria, !recipes.isEmpty(),
-                    recipes.isEmpty() ? AdvancementList.Item.NONE : item(recipes.get(0).getRecipeOutput())));
+                    recipes.isEmpty() ? AdvancementList.Item.NONE : item(recipes.get(0).getRecipeOutput()),
+                    display == null ? "" : ITextComponent.Serializer.componentToJson(display.getTitle())));
         }
         out.sort(Comparator.comparing(AdvancementList.Info::id));
         return out;

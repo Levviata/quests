@@ -17,12 +17,14 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.JsonToNBT;
 import net.minecraft.nbt.NBTException;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.text.ITextComponent;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.io.AdvancementList;
 import com.levviata.reflibquests.io.BiomeIcons;
+import com.levviata.reflibquests.model.CellSort;
 
 /**
  * Picks an advancement. The first List Mode shows advancements, the second ("Recipe") those that unlock a recipe,
@@ -106,8 +108,8 @@ final class AdvancementSelectorScreen extends SelectorBase<AdvancementSelectorSc
     }
 
     @Override
-    protected String cacheKey() {
-        return super.cacheKey() + "|" + ClientAdvancements.version();
+    protected String dataKey() {
+        return super.dataKey() + "|" + ClientAdvancements.version();
     }
 
     @Override
@@ -115,6 +117,35 @@ final class AdvancementSelectorScreen extends SelectorBase<AdvancementSelectorSc
         List<Cell> out = listed(mode);
         out.removeIf(c -> !needle.isEmpty() && !c.id().contains(needle));
         return out;
+    }
+
+    @Override
+    protected String sortName() {
+        return "advancements";
+    }
+
+    /** By the title; in Recipe mode by the name of the item shown, and by the title only when there is none. */
+    @Override
+    protected CellSort.Key sortKey(Cell cell) {
+        AdvancementList.Info a = ClientAdvancements.get(cell.id());
+        if (a == null) {
+            return CellSort.Key.LAST;
+        }
+        String name = mode == RECIPE && !cell.icon().isEmpty() ? cell.icon().getDisplayName() : titleOf(a);
+        return CellSort.Key.of(name, cell.id(), CellSort.modOf(cell.id()));
+    }
+
+    /** The advancement's title in the player's language, empty when it has none. */
+    private static String titleOf(AdvancementList.Info a) {
+        if (a.title().isEmpty()) {
+            return "";
+        }
+        try {
+            ITextComponent title = ITextComponent.Serializer.jsonToComponent(a.title());
+            return title == null ? "" : title.getUnformattedText();
+        } catch (RuntimeException ex) {
+            return "";
+        }
     }
 
     @Override

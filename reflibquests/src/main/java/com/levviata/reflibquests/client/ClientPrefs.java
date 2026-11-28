@@ -16,6 +16,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import com.levviata.reflib.api.data.DataFiles;
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.ReflibQuestsMod;
+import com.levviata.reflibquests.model.CellSort;
 
 @SideOnly(Side.CLIENT)
 final class ClientPrefs {
@@ -98,6 +99,48 @@ final class ClientPrefs {
         }
     }
 
+    /** What the two sort buttons of one selector are set to. */
+    record SortChoice(CellSort.Order order, boolean byMod) {
+
+        static final SortChoice NONE = new SortChoice(CellSort.Order.NONE, false);
+    }
+
+    private static final java.util.Map<String, SortChoice> SORTS = new java.util.TreeMap<>();
+
+    static SortChoice sortOf(String selector) {
+        ensureLoaded();
+        return SORTS.getOrDefault(selector, SortChoice.NONE);
+    }
+
+    /** Remembers the choice and writes it to the preferences file. */
+    static void setSort(String selector, SortChoice choice) {
+        ensureLoaded();
+        SORTS.put(selector, choice);
+        save();
+    }
+
+    private static String sortText() {
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, SortChoice> e : SORTS.entrySet()) {
+            sb.append(sb.length() == 0 ? "" : ",").append(e.getKey()).append(':').append(e.getValue().order()).append(':').append(e.getValue().byMod());
+        }
+        return sb.toString();
+    }
+
+    private static void restoreSorts(String text) {
+        SORTS.clear();
+        for (String part : text.split(",")) {
+            String[] f = part.split(":");
+            if (f.length == 3) {
+                for (CellSort.Order order : CellSort.Order.values()) {
+                    if (order.name().equals(f[1])) {
+                        SORTS.put(f[0], new SortChoice(order, Boolean.parseBoolean(f[2])));
+                    }
+                }
+            }
+        }
+    }
+
     private static boolean loaded;
 
     private ClientPrefs() {}
@@ -132,7 +175,7 @@ final class ClientPrefs {
                 .with("highlightMissing", highlightMissing).with("localeOverride", localeOverride)
                 .with("alwaysShowHistory", alwaysShowHistory).with("historySeconds", historySeconds)
                 .with("changelogScale", changelogScale).with("maxLines", maxLines)
-                .with("bookButtonFraction", bookButtonText());
+                .with("bookButtonFraction", bookButtonText()).with("selectorSort", sortText());
     }
 
     static void restore(DataNode.Compound c) {
@@ -159,6 +202,7 @@ final class ClientPrefs {
         changelogScale = c.getDouble("changelogScale", 0.75);
         maxLines = c.getInt("maxLines", 10);
         restoreBookButton(c.getString("bookButtonFraction", ""));
+        restoreSorts(c.getString("selectorSort", ""));
     }
 
     static void save() {

@@ -24,11 +24,13 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 import com.levviata.reflib.gui.Rect;
+import com.levviata.reflibquests.model.CellSort;
 
 /**
- * Shared frame of every grid selector: window, header, preview box, List Mode button, search bar, scrolling grid,
- * Accept and Cancel. A selector only supplies its cells and what each part looks like; everything else (layout,
- * scrolling, search, window widening for long headers, click and key routing) lives here.
+ * Shared frame of every grid selector: window, header, preview box, List Mode button, search bar, Sort by and Sort by
+ * Mod buttons, scrolling grid, Accept and Cancel. A selector only supplies its cells and what each part looks like;
+ * everything else (layout, sorting, scrolling, search, window widening for long headers, click and key routing) lives
+ * here.
  *
  * @param <C> what one cell of the grid holds
  */
@@ -42,6 +44,8 @@ abstract class SelectorBase<C> extends GuiScreen {
     static final Rect PREVIEW = new Rect(7, 18, 32, 32);
     static final Rect MODE = new Rect(7, 56, 20, 20);
     static final Rect SEARCH = new Rect(29, 58, 100, 16);
+    static final Rect SORT = new Rect(133, 56, 20, 20);
+    static final Rect SORT_MOD = new Rect(155, 56, 20, 20);
     static final Rect GRID0 = new Rect(3, 81, 166, 91);
     static final Rect TRACK0 = new Rect(170, 81, 11, 91);
     static final Rect ACCEPT0 = new Rect(50, 177, 62, 20);
@@ -65,6 +69,11 @@ abstract class SelectorBase<C> extends GuiScreen {
     private String shownFor = null;
     private C hovered;
     private boolean hoverMode;
+    private boolean hoverSort;
+    private boolean hoverSortMod;
+    /** Whether the current cells come from several mods; the Sort by Mod button only shows then. */
+    private boolean severalMods;
+    private String modsFor = null;
 
     protected SelectorBase(GuiScreen parent) {
         this.parent = parent;
@@ -102,6 +111,12 @@ abstract class SelectorBase<C> extends GuiScreen {
     /** Draws the contents of the preview box (the box itself is drawn here). */
     protected abstract void drawPreview(Rect p);
 
+    /** The name this selector's sort choices are remembered under. */
+    protected abstract String sortName();
+
+    /** What a cell is sorted by. */
+    protected abstract CellSort.Key sortKey(C cell);
+
     // ------------------------------------------------------------------ optional hooks
 
     /** Number of List Modes; clicking the mode button cycles through them when more than one. */
@@ -118,14 +133,15 @@ abstract class SelectorBase<C> extends GuiScreen {
         return true;
     }
 
-    /** Key for the cell cache; override when the cells depend on more than mode and search text. */
-    protected String cacheKey() {
-        return mode + "|" + search.text();
+    /** Changes when the unsearched cells do; override when they depend on more than the List Mode. */
+    protected String dataKey() {
+        return String.valueOf(mode);
     }
 
     /** Forces the cells to be rebuilt on the next frame. */
     protected void invalidate() {
         shownFor = null;
+        modsFor = null;
     }
 
     /** Extra widgets between the preview and the List Mode button. */
@@ -179,6 +195,14 @@ abstract class SelectorBase<C> extends GuiScreen {
         return new Rect(SEARCH.x(), SEARCH.y() - lift(), SEARCH.width(), SEARCH.height());
     }
 
+    private Rect sortR() {
+        return new Rect(SORT.x(), SORT.y() - lift(), SORT.width(), SORT.height());
+    }
+
+    private Rect sortModR() {
+        return new Rect(SORT_MOD.x(), SORT_MOD.y() - lift(), SORT_MOD.width(), SORT_MOD.height());
+    }
+
     protected final Rect gridR() {
         return new Rect(GRID0.x(), GRID0.y() - lift(), GRID0.width() + extra(), GRID0.height() + lift());
     }
@@ -213,14 +237,52 @@ abstract class SelectorBase<C> extends GuiScreen {
     }
 
     private List<C> cells() {
-        String key = cacheKey();
+        String data = dataKey();
+        if (!data.equals(modsFor)) {
+            modsFor = data;
+            severalMods = CellSort.severalMods(buildCells("").stream().map(this::sortKey).toList());
+        }
+        ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
+        String key = data + "|" + sort + "|" + search.text();
         if (key.equals(shownFor)) {
             return shown;
         }
         shownFor = key;
-        shown = buildCells(search.text().toLowerCase(Locale.ROOT).strip());
+        List<C> found = buildCells(search.text().toLowerCase(Locale.ROOT).strip());
+        shown = CellSort.sort(found, this::sortKey, sort.order(), sort.byMod() && severalMods);
         scroll = 0;
         return shown;
+    }
+
+    private void drawSortButtons(Rect win, int mouseX, int mouseY) {
+        ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
+        Rect sb = at(win, sortR());
+        hoverSort = sb.contains(mouseX, mouseY);
+        button(sb, hoverSort);
+        drawButtonText(sb, sort.order() == CellSort.Order.NONE ? "NaN" : sort.order() == CellSort.Order.AZ ? "A^" : "Z^");
+        hoverSortMod = false;
+        if (severalMods) {
+            Rect mb = at(win, sortModR());
+            hoverSortMod = mb.contains(mouseX, mouseY);
+            button(mb, hoverSortMod);
+            if (sort.byMod()) {
+                renderItem(new ItemStack(Blocks.END_PORTAL_FRAME), mb.x() + 2, mb.y() + 2);
+            } else {
+                drawButtonText(mb, "NaN");
+            }
+        }
+    }
+
+    private void drawButtonText(Rect b, String text) {
+        fontRenderer.drawStringWithShadow(text, b.x() + (b.width() - fontRenderer.getStringWidth(text)) / 2, b.y() + 6, TEXT);
+    }
+
+    private static String orderName(CellSort.Order order) {
+        return switch (order) {
+            case NONE -> "None";
+            case AZ -> "Alphabetical";
+            case ZA -> "Reverse alphabetical";
+        };
     }
 
     // ------------------------------------------------------------------ drawing helpers
@@ -415,6 +477,7 @@ abstract class SelectorBase<C> extends GuiScreen {
         button(mb, hoverMode);
         drawModeIcon(mb);
         field(at(win, searchR()), search, searchFocused, "Search...");
+        drawSortButtons(win, mouseX, mouseY);
 
         int top = wy + 79 - lift();
         Gui.drawRect(wx + 2, top, wx + 183 + extra(), top + 1, 0xFF282D38);
@@ -466,6 +529,10 @@ abstract class SelectorBase<C> extends GuiScreen {
             return;
         } else if (hoverMode) {
             drawHoveringText(java.util.List.of("List Mode", "§7" + modeName() + " §8[" + totalCount() + "]"), mouseX, mouseY);
+        } else if (hoverSort) {
+            drawHoveringText(java.util.List.of("Sort by", "§7" + orderName(ClientPrefs.sortOf(sortName()).order())), mouseX, mouseY);
+        } else if (hoverSortMod) {
+            drawHoveringText(java.util.List.of("Sort by Mod", ClientPrefs.sortOf(sortName()).byMod() ? "§7Mod ID" : "§7None"), mouseX, mouseY);
         } else if (hovered != null) {
             drawCellTooltip(hovered, mouseX, mouseY);
         }
@@ -494,6 +561,12 @@ abstract class SelectorBase<C> extends GuiScreen {
             }
         } else if (at(win, searchR()).contains(mouseX, mouseY)) {
             searchFocused = true;
+        } else if (at(win, sortR()).contains(mouseX, mouseY)) {
+            ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
+            ClientPrefs.setSort(sortName(), new ClientPrefs.SortChoice(sort.order().next(), sort.byMod()));
+        } else if (severalMods && at(win, sortModR()).contains(mouseX, mouseY)) {
+            ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
+            ClientPrefs.setSort(sortName(), new ClientPrefs.SortChoice(sort.order(), !sort.byMod()));
         } else if (at(win, trackR()).contains(mouseX, mouseY)) {
             dragging = true;
             dragTo(mouseY);

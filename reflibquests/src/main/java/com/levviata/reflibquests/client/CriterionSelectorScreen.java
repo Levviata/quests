@@ -19,6 +19,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.io.AdvancementList;
+import com.levviata.reflibquests.model.CellSort;
 import com.levviata.reflibquests.model.Criteria;
 
 /**
@@ -81,8 +82,8 @@ final class CriterionSelectorScreen extends SelectorBase<String> {
     }
 
     @Override
-    protected String cacheKey() {
-        return super.cacheKey() + "|" + ClientAdvancements.version();
+    protected String dataKey() {
+        return super.dataKey() + "|" + ClientAdvancements.version();
     }
 
     @Override
@@ -94,6 +95,16 @@ final class CriterionSelectorScreen extends SelectorBase<String> {
             }
         }
         return out;
+    }
+
+    @Override
+    protected String sortName() {
+        return "criteria";
+    }
+
+    @Override
+    protected CellSort.Key sortKey(String name) {
+        return CellSort.Key.of(name, name, "");
     }
 
     @Override
