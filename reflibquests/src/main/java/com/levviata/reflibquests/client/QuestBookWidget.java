@@ -1520,8 +1520,8 @@ final class QuestBookWidget extends Widget {
         }
         hoverImage = nowOver;
         refreshLinkNodes(book, chapter);
-        // Pictures, quests and dependency lines share one Z: at each value the pictures go first, then the quests, then
-        // the lines, which are cut where they would cover the two quests they connect.
+        // Pictures and quests share one Z: at each value the pictures go first, then the quests. The dependency lines are
+        // drawn once, before the quests of the lowest Z, so they lie under every quest and over the pictures behind them.
         List<Quest> nodes = drawOrder(chapter);
         List<Definitions.ChapterImage> images = imagesByDepth(chapter);
         java.util.TreeSet<Double> levels = new java.util.TreeSet<>();
@@ -1532,6 +1532,7 @@ final class QuestBookWidget extends Widget {
         List<Definitions.ChapterImage> previews = moving() ? previewImages(book, chapter) : List.of();
         previews.forEach(img -> levels.add(ImageDepth.of(img) + 0.0));
         boolean guides = false;
+        boolean linesDrawn = false;
         for (double level : levels) {
             List<Definitions.ChapterImage> here = images.stream().filter(img -> ImageDepth.of(img) == level).toList();
             GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
@@ -1541,6 +1542,11 @@ final class QuestBookWidget extends Widget {
                 drawMoveGuides(book, chapter, v, map);
             }
             drawImagePreviews(v, previews, level, map);
+            if (!linesDrawn && level >= lowestQuest) {
+                linesDrawn = true;
+                GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
+                drawDependencyLines(book, chapter, p, v, map, zoom);
+            }
             for (Quest q : nodes) {
                 if (q.z != level) {
                     continue;
@@ -1611,56 +1617,11 @@ final class QuestBookWidget extends Widget {
                     }
 
                     if (isEditing() && !QuestRules.isVisible(book, p, q)) {
+                        GlStateManager.pushMatrix();
+                        GlStateManager.translate(0, 0, 400);
                         Ui.questsGui("hidden", x + s * 0.20 - badge / 2, y + s * 0.19 - badge / 2, badge, badge, 0xFFFFFFFF);
+                        GlStateManager.popMatrix();
                     }
-                }
-            }
-            GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
-            for (Quest q : chapter.quests) {
-                if (q.z != level) {
-                    continue;
-                }
-                double sx = v.screenX(q.x * GRID);
-                double sy = v.screenY(q.y * GRID);
-                if (q.dependencies.isEmpty() || !shown(book, p, q)) {
-                    continue;
-                }
-                for (String depId : q.dependencies) {
-                    Quest dep = book.quest(depId);
-                    if (dep == null || book.chapterOf(depId) != chapter || !shown(book, p, dep)) {
-                        continue;
-                    }
-                    String focus = !hoverQuest.isEmpty() ? hoverQuest : selectedQuest;
-                    boolean touchesFocus = q.id.equals(focus) || depId.equals(focus);
-                    if ((q.hideDependencyLines.resolve(chapter.defaultHideDependencyLines) || dep.hideDependentLines.resolve(false)) && !touchesFocus) {
-                        continue;
-                    }
-                    double dx = v.screenX(dep.x * GRID);
-                    double dy = v.screenY(dep.y * GRID);
-                    if (Math.max(sx, dx) < map.x() || Math.min(sx, dx) > map.x() + map.width()
-                            || Math.max(sy, dy) < map.y() || Math.min(sy, dy) > map.y() + map.height()) {
-                        continue;
-                    }
-
-                    int tint = 0xFF7A6B71;
-                    int flow = 0;
-                    if (q.id.equals(focus)) {
-                        tint = Theme.color("dependency_line_requires_color", 0xFF00C4C4);
-                        flow = 1;
-                    } else if (depId.equals(focus)) {
-                        tint = Theme.color("dependency_line_required_for_color", 0xFFC4C400);
-                        flow = 1;
-                    } else if (Theme.has("dependency_line_completed_color")) {
-                        if (p.isCompleted(depId)) {
-                            tint = Theme.color("dependency_line_completed_color", tint);
-                        } else if (!QuestRules.dependenciesMet(book, p, dep)) {
-                            tint = Theme.color("dependency_line_unavailable_color", tint);
-                        } else {
-                            tint = Theme.color("dependency_line_uncompleted_color", tint);
-                        }
-                    }
-                    List<PathClip.Cover> own = List.of(nodeCover(book, chapter, q, v), nodeCover(book, chapter, dep, v));
-                    drawDependency(q, depId, dx, dy, sx, sy, v, Math.max(1.0, Math.min(9.0, zoom * NODE * Theme.number("dependency_line_thickness", DEP_LINE_PER_NODE))), tint, flow, own);
                 }
             }
         }
@@ -1727,6 +1688,56 @@ final class QuestBookWidget extends Widget {
         if (moving()) {
             drawMoveGrid(v, map);
             drawMoveTarget(book, chapter, v);
+        }
+    }
+
+    /**
+     * Draws every dependency line of the chapter in one pass. The lines lie under all the quests and over the pictures
+     * behind them, so a quest never has a line crossing over it.
+     */
+    private void drawDependencyLines(QuestBook book, Chapter chapter, TeamProgress p, ViewTransform v, Rect map, double zoom) {
+        for (Quest q : chapter.quests) {
+            double sx = v.screenX(q.x * GRID);
+            double sy = v.screenY(q.y * GRID);
+            if (q.dependencies.isEmpty() || !shown(book, p, q)) {
+                continue;
+            }
+            for (String depId : q.dependencies) {
+                Quest dep = book.quest(depId);
+                if (dep == null || book.chapterOf(depId) != chapter || !shown(book, p, dep)) {
+                    continue;
+                }
+                String focus = !hoverQuest.isEmpty() ? hoverQuest : selectedQuest;
+                boolean touchesFocus = q.id.equals(focus) || depId.equals(focus);
+                if ((q.hideDependencyLines.resolve(chapter.defaultHideDependencyLines) || dep.hideDependentLines.resolve(false)) && !touchesFocus) {
+                    continue;
+                }
+                double dx = v.screenX(dep.x * GRID);
+                double dy = v.screenY(dep.y * GRID);
+                if (Math.max(sx, dx) < map.x() || Math.min(sx, dx) > map.x() + map.width()
+                        || Math.max(sy, dy) < map.y() || Math.min(sy, dy) > map.y() + map.height()) {
+                    continue;
+                }
+
+                int tint = 0xFF7A6B71;
+                int flow = 0;
+                if (q.id.equals(focus)) {
+                    tint = Theme.color("dependency_line_requires_color", 0xFF00C4C4);
+                    flow = 1;
+                } else if (depId.equals(focus)) {
+                    tint = Theme.color("dependency_line_required_for_color", 0xFFC4C400);
+                    flow = 1;
+                } else if (Theme.has("dependency_line_completed_color")) {
+                    if (p.isCompleted(depId)) {
+                        tint = Theme.color("dependency_line_completed_color", tint);
+                    } else if (!QuestRules.dependenciesMet(book, p, dep)) {
+                        tint = Theme.color("dependency_line_unavailable_color", tint);
+                    } else {
+                        tint = Theme.color("dependency_line_uncompleted_color", tint);
+                    }
+                }
+                drawDependency(q, depId, dx, dy, sx, sy, v, Math.max(1.0, Math.min(9.0, zoom * NODE * Theme.number("dependency_line_thickness", DEP_LINE_PER_NODE))), tint, flow, List.of());
+            }
         }
     }
 
@@ -3312,7 +3323,7 @@ final class QuestBookWidget extends Widget {
             String tip;
             ItemStack rewardStack = rw.type().equals("item") ? QuestText.stackOf(rw.params().get("item")) : null;
             if (rw.type().equals("xp") || rw.type().equals("xp_levels")) {
-                tip = "\u00a79" + (rw.type().equals("xp") ? "XP: " : "XP Levels: ") + "\u00a7a+" + Math.max(1, rw.params().getInt(rw.type(), 1));
+                tip = "\u00a7f" + (rw.type().equals("xp") ? "XP: " : "XP Levels: ") + "\u00a7a+" + Math.max(1, rw.params().getInt(rw.type(), 1));
             } else if (rewardStack != null) {
                 tip = itemTip(rewardStack, jeiEnabled(book, q));
             } else if (rw.type().equals("choice") || rw.type().equals("random") || rw.type().equals("loot") || rw.type().equals("all_table")) {

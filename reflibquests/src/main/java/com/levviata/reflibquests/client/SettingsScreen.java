@@ -387,7 +387,7 @@ abstract class SettingsScreen extends GuiScreen {
                 if (!Ui.questsGui(e.open ? "arrow_expanded" : "arrow_collapsed", line.x() + 3, line.y() + 2, 8, 8, 0xFF55FF55)) {
                     fr.drawString(e.open ? "v" : ">", line.x() + 4, line.y() + 2, 0x55FF55);
                 }
-                fr.drawStringWithShadow(e.label, line.x() + 15, line.y() + 2, 0xFFFF55);
+                Ui.drawHeading(fr, e.label, line.x() + 15, line.y() + 2, 0xFFFF55);
                 hit.add(new Object[] {line, (Runnable) () -> e.open = !e.open});
                 continue;
             }

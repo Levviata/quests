@@ -667,17 +667,8 @@ final class TaskRewardScreen extends SettingsScreen {
         }
         if (draft != null) {
 
-            String questTitle = null;
-            for (DataNode.Compound e : draftEdits) {
-                if (e.getString("op", "").equals("set_task_prop") && e.getCompound("args").getString("key", "").equals("title")) {
-                    questTitle = e.getCompound("args").getString("value", "");
-                }
-            }
-            if (questTitle == null || questTitle.isBlank()) {
-                questTitle = com.levviata.reflibquests.text.RichText.stripCodes(QuestText.taskTitle(task));
-            }
             DataNode.Compound create = DataNode.Compound.empty().with("chapter", draft.chapter()).with("x", draft.x()).with("y", draft.y())
-                    .with("title", questTitle).with("task", draft.taskArgs()).with("edits", new DataNode.Lst(new java.util.ArrayList<DataNode>(draftEdits)));
+                    .with("task", draft.taskArgs()).with("edits", new DataNode.Lst(new java.util.ArrayList<DataNode>(draftEdits)));
             TableEdits.send("create_quest", create);
         }
     }

@@ -286,6 +286,50 @@ final class Ui {
         GUI.drawTexturedModalRect(r.x() + half, r.y(), 200 - (r.width() - half), v, r.width() - half, r.height());
     }
 
+    /** The arrow between the parts of a heading ("Quest Book → Defaults"), written as a plain character in the labels. */
+    static final char HEADING_ARROW = '\u2192';
+
+    /** FTB's heading arrow, pixel for pixel: 7 wide and 5 tall, one pixel of the text scale per cell. */
+    private static final String[] HEADING_ARROW_ROWS = {
+        "....#..",
+        "....##.",
+        "#######",
+        "....##.",
+        "....#..",
+    };
+
+    /** The arrow's width plus the one pixel of space the font puts after a character. */
+    static final int HEADING_ARROW_ADVANCE = 8;
+
+    private static final int HEADING_ARROW_COLOR = 0xFFFFAA00;
+
+    /**
+     * Draws a heading, drawing each arrow in it as FTB's gold pixel arrow instead of a font character, whose shape differs
+     * between Minecraft versions. The arrow stands one pixel below the top of the capitals, which centres it on them.
+     */
+    static void drawHeading(net.minecraft.client.gui.FontRenderer fr, String label, int x, int y, int color) {
+        int cx = x;
+        int start = 0;
+        int at = label.indexOf(HEADING_ARROW);
+        while (at >= 0) {
+            String part = label.substring(start, at);
+            fr.drawStringWithShadow(part, cx, y, color);
+            cx += fr.getStringWidth(part);
+            for (int row = 0; row < HEADING_ARROW_ROWS.length; row++) {
+                String cells = HEADING_ARROW_ROWS[row];
+                for (int col = 0; col < cells.length(); col++) {
+                    if (cells.charAt(col) == '#') {
+                        net.minecraft.client.gui.Gui.drawRect(cx + col, y + 1 + row, cx + col + 1, y + 2 + row, HEADING_ARROW_COLOR);
+                    }
+                }
+            }
+            cx += HEADING_ARROW_ADVANCE;
+            start = at + 1;
+            at = label.indexOf(HEADING_ARROW, start);
+        }
+        fr.drawStringWithShadow(label.substring(start), cx, y, color);
+    }
+
     static int width(net.minecraft.client.gui.FontRenderer fr, String text) {
         return fr.getStringWidth(text.replace(String.valueOf(com.levviata.reflibquests.text.RichText.RAINBOW_MARK), ""));
     }
