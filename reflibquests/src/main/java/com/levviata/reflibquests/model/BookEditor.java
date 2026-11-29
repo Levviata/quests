@@ -47,10 +47,7 @@ public final class BookEditor {
 
     public static final Set<String> TABLE_REWARD_TYPES = Set.of("choice", "random", "loot", "all_table");
 
-    public static final List<String> STATS = List.of("mob_kills", "player_kills", "deaths", "jump", "damage_dealt", "damage_taken",
-            "play_one_minute", "time_since_death", "walk_one_cm", "sprint_one_cm", "crouch_one_cm", "swim_one_cm", "fall_one_cm",
-            "climb_one_cm", "fly_one_cm", "boat_one_cm", "horse_one_cm", "minecart_one_cm", "pig_one_cm", "animals_bred",
-            "fish_caught", "talked_to_villager", "traded_with_villager", "leave_game", "drop");
+    public static final List<String> STATS = Stats.IDS;
     public static final Set<String> SHAPES = Set.of("", "circle", "square", "diamond", "hexagon", "octagon", "pentagon", "heart", "gear", "rsquare", "none");
     public static final Set<String> FLAGS = Set.of("optional", "invisible", "repeatable", "sequential", "hide_details", "hide_deps_visible", "hide_deps_complete");
 
@@ -1786,8 +1783,8 @@ public final class BookEditor {
                     p = p.with("fluid", f);
                 }
                 case "stat" -> {
-                    String path = value.contains(":") ? value.substring(value.indexOf(':') + 1) : value;
-                    if (!t.type().equals("stat") || !STATS.contains(path)) {
+                    String path = Stats.canonical(value);
+                    if (!t.type().equals("stat") || path == null) {
                         return Result.INVALID;
                     }
                     p = p.with(key, "minecraft:" + path);

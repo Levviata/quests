@@ -307,7 +307,8 @@ final class TaskRewardScreen extends SettingsScreen {
                 labels.add(statLabel(id));
             }
             String current = p.getString("stat", "minecraft:mob_kills");
-            extra.put("stat", statLabel(current.contains(":") ? current.substring(current.indexOf(':') + 1) : current));
+            String canonicalStat = com.levviata.reflibquests.model.Stats.canonical(current);
+            extra.put("stat", statLabel(canonicalStat != null ? canonicalStat : current.contains(":") ? current.substring(current.indexOf(':') + 1) : current));
             initialExtra.put("stat", extra.get("stat"));
             choice("Stat Name", labels, () -> extra.get("stat"), v -> extra.put("stat", v)).tip("What is counted.");
         }

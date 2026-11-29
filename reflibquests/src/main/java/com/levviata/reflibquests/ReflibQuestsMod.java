@@ -51,6 +51,7 @@ public class ReflibQuestsMod {
         com.levviata.reflib.api.assets.SuppliedAssets.declareOptional(ID, "FTB Quests 1.20 or newer (art for the quest map)",
                 "https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge", "ftbquests");
         com.levviata.reflibquests.net.QuestNet.init();
+        com.levviata.reflibquests.game.FishingStats.init();
         MinecraftForge.EVENT_BUS.register(this);
         if (event.getSide() == Side.CLIENT) {
             com.levviata.reflibquests.client.ClientBootstrap.init();
@@ -205,6 +206,13 @@ public class ReflibQuestsMod {
             if (key != null) {
                 qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), true, key.toString());
             }
+        }
+    }
+
+    @SubscribeEvent(priority = net.minecraftforge.fml.common.eventhandler.EventPriority.LOWEST)
+    public void onFished(net.minecraftforge.event.entity.player.ItemFishedEvent event) {
+        if (event.getEntityPlayer() instanceof EntityPlayerMP) {
+            com.levviata.reflibquests.game.FishingStats.record((EntityPlayerMP) event.getEntityPlayer(), event.getDrops());
         }
     }
 

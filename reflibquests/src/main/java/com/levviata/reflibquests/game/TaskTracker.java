@@ -21,6 +21,7 @@ import com.levviata.reflibquests.model.Criteria;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.QuestRules;
+import com.levviata.reflibquests.model.Stats;
 import com.levviata.reflibquests.model.TeamProgress;
 
 public final class TaskTracker {
@@ -142,37 +143,65 @@ public final class TaskTracker {
     }
 
     static net.minecraft.stats.StatBase statOf(String id) {
-        String path = id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
-        String old;
-        switch (path) {
-            case "mob_kills": old = "stat.mobKills"; break;
-            case "player_kills": old = "stat.playerKills"; break;
-            case "deaths": old = "stat.deaths"; break;
-            case "jump": old = "stat.jump"; break;
-            case "damage_dealt": old = "stat.damageDealt"; break;
-            case "damage_taken": old = "stat.damageTaken"; break;
-            case "play_one_minute": case "play_time": old = "stat.playOneMinute"; break;
-            case "time_since_death": old = "stat.timeSinceDeath"; break;
-            case "walk_one_cm": old = "stat.walkOneCm"; break;
-            case "sprint_one_cm": old = "stat.sprintOneCm"; break;
-            case "crouch_one_cm": old = "stat.crouchOneCm"; break;
-            case "swim_one_cm": old = "stat.swimOneCm"; break;
-            case "fall_one_cm": old = "stat.fallOneCm"; break;
-            case "climb_one_cm": old = "stat.climbOneCm"; break;
-            case "fly_one_cm": old = "stat.flyOneCm"; break;
-            case "boat_one_cm": old = "stat.boatOneCm"; break;
-            case "horse_one_cm": old = "stat.horseOneCm"; break;
-            case "minecart_one_cm": old = "stat.minecartOneCm"; break;
-            case "pig_one_cm": old = "stat.pigOneCm"; break;
-            case "animals_bred": old = "stat.animalsBred"; break;
-            case "fish_caught": old = "stat.fishCaught"; break;
-            case "talked_to_villager": old = "stat.talkedToVillager"; break;
-            case "traded_with_villager": old = "stat.tradedWithVillager"; break;
-            case "leave_game": old = "stat.leaveGame"; break;
-            case "drop": old = "stat.drop"; break;
+        String canonical = Stats.canonical(id);
+        if (canonical == null) {
+            return null;
+        }
+        switch (canonical) {
+            case "mob_kills": return net.minecraft.stats.StatList.MOB_KILLS;
+            case "player_kills": return net.minecraft.stats.StatList.PLAYER_KILLS;
+            case "deaths": return net.minecraft.stats.StatList.DEATHS;
+            case "jump": return net.minecraft.stats.StatList.JUMP;
+            case "damage_dealt": return net.minecraft.stats.StatList.DAMAGE_DEALT;
+            case "damage_taken": return net.minecraft.stats.StatList.DAMAGE_TAKEN;
+            case "play_one_minute": return net.minecraft.stats.StatList.PLAY_ONE_MINUTE;
+            case "time_since_death": return net.minecraft.stats.StatList.TIME_SINCE_DEATH;
+            case "sneak_time": return net.minecraft.stats.StatList.SNEAK_TIME;
+            case "leave_game": return net.minecraft.stats.StatList.LEAVE_GAME;
+            case "drop": return net.minecraft.stats.StatList.DROP;
+            case "walk_one_cm": return net.minecraft.stats.StatList.WALK_ONE_CM;
+            case "sprint_one_cm": return net.minecraft.stats.StatList.SPRINT_ONE_CM;
+            case "crouch_one_cm": return net.minecraft.stats.StatList.CROUCH_ONE_CM;
+            case "swim_one_cm": return net.minecraft.stats.StatList.SWIM_ONE_CM;
+            case "dive_one_cm": return net.minecraft.stats.StatList.DIVE_ONE_CM;
+            case "fall_one_cm": return net.minecraft.stats.StatList.FALL_ONE_CM;
+            case "climb_one_cm": return net.minecraft.stats.StatList.CLIMB_ONE_CM;
+            case "fly_one_cm": return net.minecraft.stats.StatList.FLY_ONE_CM;
+            case "aviate_one_cm": return net.minecraft.stats.StatList.AVIATE_ONE_CM;
+            case "boat_one_cm": return net.minecraft.stats.StatList.BOAT_ONE_CM;
+            case "horse_one_cm": return net.minecraft.stats.StatList.HORSE_ONE_CM;
+            case "minecart_one_cm": return net.minecraft.stats.StatList.MINECART_ONE_CM;
+            case "pig_one_cm": return net.minecraft.stats.StatList.PIG_ONE_CM;
+            case "animals_bred": return net.minecraft.stats.StatList.ANIMALS_BRED;
+            case "fish_caught": return net.minecraft.stats.StatList.FISH_CAUGHT;
+            case "junk_fished": return FishingStats.JUNK_FISHED;
+            case "treasure_fished": return FishingStats.TREASURE_FISHED;
+            case "talked_to_villager": return net.minecraft.stats.StatList.TALKED_TO_VILLAGER;
+            case "traded_with_villager": return net.minecraft.stats.StatList.TRADED_WITH_VILLAGER;
+            case "cake_slices_eaten": return net.minecraft.stats.StatList.CAKE_SLICES_EATEN;
+            case "cauldron_filled": return net.minecraft.stats.StatList.CAULDRON_FILLED;
+            case "cauldron_used": return net.minecraft.stats.StatList.CAULDRON_USED;
+            case "armor_cleaned": return net.minecraft.stats.StatList.ARMOR_CLEANED;
+            case "banner_cleaned": return net.minecraft.stats.StatList.BANNER_CLEANED;
+            case "item_enchanted": return net.minecraft.stats.StatList.ITEM_ENCHANTED;
+            case "record_played": return net.minecraft.stats.StatList.RECORD_PLAYED;
+            case "noteblock_played": return net.minecraft.stats.StatList.NOTEBLOCK_PLAYED;
+            case "noteblock_tuned": return net.minecraft.stats.StatList.NOTEBLOCK_TUNED;
+            case "flower_potted": return net.minecraft.stats.StatList.FLOWER_POTTED;
+            case "sleep_in_bed": return net.minecraft.stats.StatList.SLEEP_IN_BED;
+            case "chest_opened": return net.minecraft.stats.StatList.CHEST_OPENED;
+            case "enderchest_opened": return net.minecraft.stats.StatList.ENDERCHEST_OPENED;
+            case "shulker_box_opened": return net.minecraft.stats.StatList.OPEN_SHULKER_BOX;
+            case "trapped_chest_triggered": return net.minecraft.stats.StatList.TRAPPED_CHEST_TRIGGERED;
+            case "furnace_interaction": return net.minecraft.stats.StatList.FURNACE_INTERACTION;
+            case "crafting_table_interaction": return net.minecraft.stats.StatList.CRAFTING_TABLE_INTERACTION;
+            case "brewingstand_interaction": return net.minecraft.stats.StatList.BREWINGSTAND_INTERACTION;
+            case "beacon_interaction": return net.minecraft.stats.StatList.BEACON_INTERACTION;
+            case "dropper_inspected": return net.minecraft.stats.StatList.DROPPER_INSPECTED;
+            case "hopper_inspected": return net.minecraft.stats.StatList.HOPPER_INSPECTED;
+            case "dispenser_inspected": return net.minecraft.stats.StatList.DISPENSER_INSPECTED;
             default: return null;
         }
-        return net.minecraft.stats.StatList.getOneShotStat(old);
     }
 
     private static net.minecraft.nbt.NBTTagCompound fluidNbt(DataNode.Compound p) {
