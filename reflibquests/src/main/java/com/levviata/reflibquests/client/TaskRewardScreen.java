@@ -310,7 +310,16 @@ final class TaskRewardScreen extends SettingsScreen {
             String canonicalStat = com.levviata.reflibquests.model.Stats.canonical(current);
             extra.put("stat", statLabel(canonicalStat != null ? canonicalStat : current.contains(":") ? current.substring(current.indexOf(':') + 1) : current));
             initialExtra.put("stat", extra.get("stat"));
-            choice("Stat Name", labels, () -> extra.get("stat"), v -> extra.put("stat", v)).tip("What is counted.");
+            Entry statRow = choice("Stat Name", labels, () -> extra.get("stat"), v -> extra.put("stat", v)).tip("What is counted. Click to choose one from the list.");
+            statRow.pick = done -> {
+                List<ListPickerScreen.Option> options = new java.util.ArrayList<>();
+                for (String id : com.levviata.reflibquests.model.BookEditor.STATS) {
+                    options.add(new ListPickerScreen.Option(statLabel(id) + " [minecraft:" + id + "]", statLabel(id)));
+                }
+                options.sort(java.util.Comparator.comparing(ListPickerScreen.Option::label));
+                net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
+                        new ListPickerScreen(net.minecraft.client.Minecraft.getMinecraft().currentScreen, "Select Stat Name", options, done));
+            };
         }
         if (task != null && task.type().equals("gamestage")) {
 
