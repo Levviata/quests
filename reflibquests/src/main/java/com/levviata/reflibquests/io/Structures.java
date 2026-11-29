@@ -39,7 +39,35 @@ public final class Structures {
             of("swamp_hut", "minecraft:cauldron", "TeSH"),
             of("end_city", "minecraft:purpur_block", ""));
 
+    /** Namespace of the structures that HBM's Nuclear Tech Mod: Community Edition registers. */
+    public static final String NTM_NAMESPACE = "hbm:";
+    /** The item shown for those structures, since the mod gives them no icon. */
+    private static final String NTM_ICON = "minecraft:structure_block";
+
     private Structures() {}
+
+    /** Every structure a task can pick: the vanilla ones, then those NTM CE has registered, if it is installed. */
+    public static List<Structure> all() {
+        List<Structure> out = new java.util.ArrayList<>(ALL);
+        for (String name : ntmNames()) {
+            out.add(ntm(name));
+        }
+        return out;
+    }
+
+    private static Structure ntm(String name) {
+        return new Structure(NTM_NAMESPACE + name, List.of(), NTM_ICON, "");
+    }
+
+    /** The names NTM CE has registered (NBTStructure.listStructures), or none when it is not installed. */
+    @SuppressWarnings("unchecked")
+    public static List<String> ntmNames() {
+        try {
+            return (List<String>) Class.forName("com.hbm.world.gen.nbt.NBTStructure").getMethod("listStructures").invoke(null);
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException ex) {
+            return List.of();
+        }
+    }
 
     private static Structure of(String name, String icon, String templePiece, String... aliases) {
         return new Structure("minecraft:" + name, java.util.Arrays.stream(aliases).map(a -> "minecraft:" + a).toList(), icon, templePiece);
@@ -47,6 +75,9 @@ public final class Structures {
 
     /** The structure a stored value names, by its listed name or an alias, with or without {@code minecraft:}. */
     public static Optional<Structure> find(String value) {
+        if (value.startsWith(NTM_NAMESPACE) && value.length() > NTM_NAMESPACE.length()) {
+            return Optional.of(ntm(value.substring(NTM_NAMESPACE.length())));
+        }
         String id = value.contains(":") ? value : "minecraft:" + value;
         return ALL.stream().filter(s -> s.id().equals(id) || s.aliases().contains(id)).findFirst();
     }

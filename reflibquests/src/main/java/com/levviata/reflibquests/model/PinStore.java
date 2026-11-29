@@ -16,7 +16,7 @@ import com.levviata.reflib.api.data.DataNode;
 
 public final class PinStore {
 
-    public static final int MAX_PER_PLAYER = 10;
+    public static final int MAX_PER_PLAYER = 10000;
 
     public enum Result { PINNED, UNPINNED, FULL }
 

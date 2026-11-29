@@ -143,6 +143,66 @@ public final class ClientQuests {
         return pins;
     }
 
+    private static java.util.List<String> autoPins = java.util.List.of();
+    private static String autoPinTitle = "";
+    private static Object autoPinKey;
+
+    /** The title the tracker shows over the auto-pinned quests: the chapter's, or the quest book's. */
+    public static String autoPinTitle() {
+        return autoPinTitle;
+    }
+
+    /**
+     * The quests auto pin shows: every quest that is available now (not completed, shown, not shut out, and
+     * startable) in the last-viewed chapter, or in every chapter when "Auto-pin Follows" is "Quest Book". A
+     * quest that is only startable because of flexible mode counts only when "Exclude Flexible-Mode Quests" is off.
+     * Cached until the book, the progress, the chapter or those two options change.
+     */
+    public static java.util.List<String> autoPins(String openChapterId) {
+        if (book == null || progress == null) {
+            return java.util.List.of();
+        }
+        boolean wholeBook = ClientPrefs.autoPinFollows.equals("Quest Book");
+        java.util.List<Object> key = java.util.Arrays.asList(book, bookVersion, progress, wholeBook ? "" : openChapterId,
+                wholeBook, ClientPrefs.excludeFlexible);
+        if (key.equals(autoPinKey)) {
+            return autoPins;
+        }
+        autoPinKey = key;
+        java.util.List<String> out = new java.util.ArrayList<>();
+        autoPinTitle = "Quest Book";
+        for (com.levviata.reflibquests.model.Definitions.Chapter c : book.chapters()) {
+            if (c.alwaysInvisible || !wholeBook && !c.id.equals(openChapterId)) {
+                continue;
+            }
+            if (!wholeBook) {
+                autoPinTitle = com.levviata.reflibquests.text.RichText.stripCodes(c.title.isEmpty() ? c.id : c.title);
+            }
+            for (com.levviata.reflibquests.model.Definitions.Quest q : c.quests) {
+                if (out.size() >= com.levviata.reflibquests.model.PinStore.MAX_PER_PLAYER) {
+                    break;
+                }
+                if (isAvailable(q)) {
+                    out.add(q.id);
+                }
+            }
+        }
+        autoPins = java.util.List.copyOf(out);
+        return autoPins;
+    }
+
+    private static boolean isAvailable(com.levviata.reflibquests.model.Definitions.Quest q) {
+        if (progress.isCompleted(q.id) || com.levviata.reflibquests.model.QuestRules.excluded(book, progress, q)
+                || !com.levviata.reflibquests.model.QuestRules.isVisible(book, progress, q)) {
+            return false;
+        }
+        if (com.levviata.reflibquests.model.QuestRules.dependenciesMet(book, progress, q)) {
+            return true;
+        }
+        return !ClientPrefs.excludeFlexible
+                && book.effectiveMode(q) == com.levviata.reflibquests.model.Definitions.ProgressionMode.FLEXIBLE;
+    }
+
     public static boolean ready() {
         return book != null && progress != null;
     }

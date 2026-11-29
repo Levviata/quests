@@ -550,9 +550,7 @@ public final class QuestServer {
         if (book.quest(questId) == null) {
             return;
         }
-        if (pins.toggle(player.getUniqueID(), questId) == PinStore.Result.FULL) {
-            player.sendMessage(new TextComponentString("[Quests] You can pin at most " + PinStore.MAX_PER_PLAYER + " quests."));
-        }
+        pins.toggle(player.getUniqueID(), questId);
         QuestNet.sendPins(player, pins.pinsOf(player.getUniqueID()));
     }
 
@@ -640,16 +638,22 @@ public final class QuestServer {
     }
 
     public void handleClaimAll(EntityPlayerMP player) {
-        int n = claimAll(player);
-        player.sendMessage(new TextComponentString("[Quests] " + n + " reward(s) claimed."));
+        claimAll(player);
     }
 
     public void handleCheck(EntityPlayerMP player, String taskId) {
-        player.sendMessage(new TextComponentString("[Quests] " + tracker.check(player, taskId)));
+        sendIfFailure(player, tracker.check(player, taskId));
     }
 
     public void handleSubmit(EntityPlayerMP player, String taskId) {
-        player.sendMessage(new TextComponentString("[Quests] " + tracker.submit(player, taskId)));
+        sendIfFailure(player, tracker.submit(player, taskId));
+    }
+
+    /** Only a refused check or hand-in is worth a chat line; "Checked." and "Handed in ..." are not. */
+    private static void sendIfFailure(EntityPlayerMP player, String result) {
+        if (!result.equals("Checked.") && !result.startsWith("Handed in ")) {
+            player.sendMessage(new TextComponentString("[Quests] " + result));
+        }
     }
 
     private void findInertTasks() {
@@ -666,7 +670,7 @@ public final class QuestServer {
                 } else if (t.type().equals("biome") && net.minecraftforge.fml.common.registry.ForgeRegistries.BIOMES.getValue(
                         new net.minecraft.util.ResourceLocation(t.params().getString("biome", "minecraft:none"))) == null) {
                     inertTasks.add(q.id + "/" + t.id() + ": biome '" + t.params().getString("biome", "?") + "' does not exist in 1.12.2");
-                } else if (t.type().equals("structure") && TaskTracker.structureName(t.params().getString("structure", "")).isEmpty()) {
+                } else if (t.type().equals("structure") && !StructureProbe.known(t.params().getString("structure", ""))) {
                     inertTasks.add(q.id + "/" + t.id() + ": structure '" + t.params().getString("structure", "?") + "' is not known in 1.12.2");
                 } else if (t.type().equals("interaction") && t.params().getString("interaction_type", "block").endsWith("_tag")) {
                     inertTasks.add(q.id + "/" + t.id() + ": 1.12.2 has no "
@@ -816,24 +820,10 @@ public final class QuestServer {
                 MinecraftForge.EVENT_BUS.post(new QuestEvents.QuestStarted(team.teamId(), s.questId()));
             } else if (e instanceof ProgressEvent.QuestCompleted c) {
                 MinecraftForge.EVENT_BUS.post(new QuestEvents.QuestCompleted(team.teamId(), c.questId()));
-                notifyTeam(team, "§a[Quests] Quest completed: " + titleOf(c.questId()));
                 autoClaim(team, c.questId());
             } else if (e instanceof ProgressEvent.ChapterCompleted c) {
                 MinecraftForge.EVENT_BUS.post(new QuestEvents.ChapterCompleted(team.teamId(), c.chapterId()));
-                var chapter = book.chapter(c.chapterId());
-                notifyTeam(team, "§b[Quests] Chapter completed: " + (chapter == null || chapter.title.isEmpty() ? c.chapterId() : chapter.title));
             }
-        }
-    }
-
-    private String titleOf(String questId) {
-        Quest q = book.quest(questId);
-        return q == null || q.title.isEmpty() ? questId : q.title;
-    }
-
-    private void notifyTeam(TeamProgress team, String text) {
-        for (EntityPlayerMP p : onlineMembers(team.teamId())) {
-            p.sendMessage(new TextComponentString(text));
         }
     }
 
@@ -871,9 +861,6 @@ public final class QuestServer {
         if (result == RewardGranter.Result.GRANTED) {
             engine.claim(team, player.getUniqueID(), reward, System.currentTimeMillis());
             markDirty(team.teamId());
-            if (!quiet) {
-                player.sendMessage(new TextComponentString("§a[Quests] Reward claimed."));
-            }
         }
         return result;
     }

@@ -66,6 +66,11 @@ final class QuestBookWidget extends Widget {
     private static final float ICON_FRACTION = 0.67f;
 
     private static String chapterId = "";
+
+    /** The chapter that was open last, for the auto-pin list that follows it. */
+    static String lastChapterId() {
+        return chapterId;
+    }
     private static String selectedQuest = "";
 
     private static final java.util.Set<String> SELECTION = new java.util.LinkedHashSet<>();
@@ -3805,6 +3810,16 @@ final class QuestBookWidget extends Widget {
                     notice("No recipes to show for " + data);
                 }
             }
+            case "run_command" -> {
+                String command = data.startsWith("/") ? data.substring(1) : data;
+                if (command.isEmpty() || mc().player == null) {
+                    notice("This image has no command to run");
+                } else {
+                    // Sent as the player's own chat command, so it runs with the player's own permission.
+                    mc().player.sendChatMessage("/" + command);
+                }
+            }
+            case "custom_event", "show_docs" -> notice("This click action (" + type + ") is not available in 1.12.2");
             default -> notice("This click action (" + type + ") is not available in 1.12.2");
         }
         return true;

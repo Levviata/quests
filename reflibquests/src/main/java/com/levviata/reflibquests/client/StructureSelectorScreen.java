@@ -41,7 +41,7 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
     private StructureSelectorScreen(GuiScreen parent, Consumer<String> picked) {
         super(parent);
         this.picked = picked;
-        for (Structures.Structure s : Structures.ALL) {
+        for (Structures.Structure s : Structures.all()) {
             all.add(new Cell(s, itemOf(s.icon())));
         }
     }

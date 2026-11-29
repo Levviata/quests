@@ -16,7 +16,6 @@ import net.minecraft.util.ResourceLocation;
 
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.io.Names;
-import com.levviata.reflibquests.io.Structures;
 import com.levviata.reflibquests.model.Criteria;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Task;
@@ -117,11 +116,8 @@ public final class TaskTracker {
                     break;
                 }
                 case "structure": {
-                    String name = structureName(t.params().getString("structure", ""));
-                    String piece = Structures.find(t.params().getString("structure", "")).map(Structures.Structure::templePiece).orElse("");
-                    if (!name.isEmpty() && player.world instanceof net.minecraft.world.WorldServer ws
-                            && ws.getChunkProvider().isInsideStructure(ws, name, player.getPosition())
-                            && (piece.isEmpty() || insideTemplePiece(ws, piece, player.getPosition()))) {
+                    if (player.world instanceof net.minecraft.world.WorldServer ws
+                            && StructureProbe.inside(ws, t.params().getString("structure", ""), player.getPosition())) {
                         quests.setTaskProgress(player, t, 1);
                     }
                     break;
@@ -288,32 +284,6 @@ public final class TaskTracker {
             }
         }
         return true;
-    }
-
-    /**
-     * The game checks desert pyramids, jungle temples, igloos and swamp huts as one structure, "Temple". This looks
-     * at the saved pieces to see which of them the position is in.
-     */
-    private static boolean insideTemplePiece(net.minecraft.world.World world, String piece, net.minecraft.util.math.BlockPos pos) {
-        if (!(world.getPerWorldStorage().getOrLoadData(net.minecraft.world.gen.structure.MapGenStructureData.class,
-                "Temple") instanceof net.minecraft.world.gen.structure.MapGenStructureData data)) {
-            return false;
-        }
-        net.minecraft.nbt.NBTTagCompound temples = data.getTagCompound();
-        for (String key : temples.getKeySet()) {
-            // 10 is the tag type of a compound.
-            net.minecraft.nbt.NBTTagList children = temples.getCompoundTag(key).getTagList("Children", 10);
-            for (int i = 0; i < children.tagCount(); i++) {
-                net.minecraft.nbt.NBTTagCompound child = children.getCompoundTagAt(i);
-                int[] box = child.getIntArray("BB");
-                if (child.getString("id").equals(piece) && box.length == 6
-                        && pos.getX() >= box[0] && pos.getY() >= box[1] && pos.getZ() >= box[2]
-                        && pos.getX() <= box[3] && pos.getY() <= box[4] && pos.getZ() <= box[5]) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     static String structureName(String id) {

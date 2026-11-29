@@ -149,6 +149,11 @@ final class ClientPrefs {
         return new File(Minecraft.getMinecraft().gameDir, "config/reflibquests/client_prefs.snbt").toPath();
     }
 
+    /** The Chat style was removed; a saved "Chat" becomes Toast. */
+    private static String noChat(String style) {
+        return style.equals("Chat") ? "Toast" : style;
+    }
+
     static void ensureLoaded() {
         if (loaded) {
             return;
@@ -183,10 +188,10 @@ final class ClientPrefs {
         chapterPanelPinned = c.getBool("chapterPanelPinned", false);
         oldScrollWheel = c.getBool("oldScrollWheel", false);
         showLockIcon = c.getBool("showLockIcon", true);
-        completionNotification = c.getString("completionNotification", "Toast");
+        completionNotification = noChat(c.getString("completionNotification", "Toast"));
         completionSounds = c.getBool("completionSounds", true);
-        rewardNotification = c.getString("rewardNotification", "Toast");
-        autoPinFollows = c.getString("autoPinFollows", "Chapter");
+        rewardNotification = noChat(c.getString("rewardNotification", "Toast"));
+        autoPinFollows = c.getString("autoPinFollows", "Chapter").equals("Quest Book") || c.getString("autoPinFollows", "Chapter").equals("Quest") ? "Quest Book" : "Chapter";
         excludeFlexible = c.getBool("excludeFlexible", true);
         autoPinEnabled = c.getBool("autoPinEnabled", false);
         pinnedPosition = c.getString("pinnedPosition", "Right");

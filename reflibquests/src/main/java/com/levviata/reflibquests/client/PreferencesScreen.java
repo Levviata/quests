@@ -30,15 +30,16 @@ final class PreferencesScreen extends SettingsScreen {
         bool("Show Lock on Locked Quests", () -> ClientPrefs.showLockIcon, v -> ClientPrefs.showLockIcon = v)
                 .tip("Little lock on quests whose dependencies aren't done.").defaults("True");
         section("Notifications");
-        choice("Completion Notification Style", List.of("Toast", "Chat", "None"), () -> ClientPrefs.completionNotification, v -> ClientPrefs.completionNotification = v)
+        choice("Completion Notification Style", List.of("Toast", "None"), () -> ClientPrefs.completionNotification, v -> ClientPrefs.completionNotification = v)
                 .tip("How you hear about a finished quest or chapter.").defaults("Toast");
         bool("Play Completion Sounds", () -> ClientPrefs.completionSounds, v -> ClientPrefs.completionSounds = v).defaults("True");
-        choice("Reward Notification Style", List.of("Toast", "Chat", "None"), () -> ClientPrefs.rewardNotification, v -> ClientPrefs.rewardNotification = v)
+        choice("Reward Notification Style", List.of("Toast", "None"), () -> ClientPrefs.rewardNotification, v -> ClientPrefs.rewardNotification = v)
                 .tip("How you hear about a collected reward.").defaults("Toast");
         section("Pinned Quests");
-        choice("Auto-pin Follows", List.of("Chapter", "Quest", "None"), () -> ClientPrefs.autoPinFollows, v -> ClientPrefs.autoPinFollows = v)
-                .tip("Not used yet.").defaults("Chapter");
-        bool("Exclude Flexible-Mode Quests", () -> ClientPrefs.excludeFlexible, v -> ClientPrefs.excludeFlexible = v).defaults("True");
+        choice("Auto-pin Follows", List.of("Chapter", "Quest Book"), () -> ClientPrefs.autoPinFollows, v -> ClientPrefs.autoPinFollows = v)
+                .tip("Chapter: only available quests in the last-viewed chapter are shown\nQuest Book: available quests from every chapter are shown").defaults("Chapter");
+        bool("Exclude Flexible-Mode Quests", () -> ClientPrefs.excludeFlexible, v -> ClientPrefs.excludeFlexible = v)
+                .tip("If true, quests which are only startable due to flexible mode (so not completable yet) are not shown in the tracker.\nIf false, all startable quests are shown").defaults("True");
         choice("Pinned Panel Position", List.of("Right", "Left"), () -> ClientPrefs.pinnedPosition, v -> ClientPrefs.pinnedPosition = v).defaults("Right");
         number("Pinned Panel Scale", false, () -> String.valueOf(ClientPrefs.pinnedScaling), v -> ClientPrefs.pinnedScaling = Math.max(0.25, Math.min(3.0, Double.parseDouble(v)))).defaults("0.75");
         number("Pinned Panel X Offset", true, () -> String.valueOf(ClientPrefs.pinnedXInset), v -> ClientPrefs.pinnedXInset = Integer.parseInt(v)).defaults("2");

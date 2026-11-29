@@ -158,8 +158,6 @@ public final class ClientBootstrap {
         if (style.equals("Toast")) {
             QuestToast.live++;
             mc.getToastGui().add(toast);
-        } else if (style.equals("Chat")) {
-            mc.player.sendMessage(new net.minecraft.util.text.TextComponentString("\u00a7a[Quests] \u00a7f" + chat));
         }
     }
 
@@ -252,7 +250,9 @@ public final class ClientBootstrap {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
-        List<String> pins = ClientQuests.pins();
+        ClientPrefs.ensureLoaded();
+        boolean auto = ClientPrefs.autoPinEnabled;
+        List<String> pins = auto ? ClientQuests.autoPins(QuestBookWidget.lastChapterId()) : ClientQuests.pins();
         if (pins.isEmpty() || mc.currentScreen != null || mc.gameSettings.showDebugInfo) {
             return;
         }
@@ -270,6 +270,11 @@ public final class ClientBootstrap {
         net.minecraft.client.renderer.GlStateManager.pushMatrix();
         net.minecraft.client.renderer.GlStateManager.scale(sc, sc, 1f);
         long now = System.currentTimeMillis();
+        if (auto) {
+            String header = "Pinned Quests: " + ClientQuests.autoPinTitle();
+            Ui.drawText(fr, header, leftSide ? ClientPrefs.pinnedXInset : right - Ui.width(fr, header), y, 0xFFFFFF55, Integer.MAX_VALUE);
+            y += 12;
+        }
         WAS_DONE.keySet().retainAll(pins);
         CELEBRATE_UNTIL.keySet().retainAll(pins);
         for (String id : pins) {
