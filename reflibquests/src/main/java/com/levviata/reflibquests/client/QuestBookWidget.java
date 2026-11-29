@@ -2854,7 +2854,90 @@ final class QuestBookWidget extends Widget {
         fr.drawStringWithShadow(label, x + 9 - fr.getStringWidth(label) / 2, y + 5, 0xCCCCCC);
     }
 
+    private static final java.util.Map<String, String> TASK_BADGES = java.util.Map.ofEntries(
+            java.util.Map.entry("kill", "item:minecraft:iron_sword"),
+            java.util.Map.entry("dimension", "lib:globe"),
+            java.util.Map.entry("biome", "lib:map"),
+            java.util.Map.entry("structure", "lib:marker"),
+            java.util.Map.entry("location", "lib:map2"),
+            java.util.Map.entry("advancement", "lib:star"),
+            java.util.Map.entry("stat", "lib:notes"),
+            java.util.Map.entry("observation", "lib:visibility_show"),
+            java.util.Map.entry("interaction", "lib:keyboard"),
+            java.util.Map.entry("gamestage", "lib:controller"),
+            java.util.Map.entry("custom", "lib:color_hsb"));
+
+    private static final java.util.Map<String, String> REWARD_BADGES = java.util.Map.ofEntries(
+            java.util.Map.entry("command", "item:minecraft:command_block"),
+            java.util.Map.entry("toast", "lib:chat"),
+            java.util.Map.entry("advancement", "lib:star"),
+            java.util.Map.entry("gamestage", "lib:controller"),
+            java.util.Map.entry("custom", "lib:color_hsb"),
+            java.util.Map.entry("choice", "lib:sort_az"),
+            java.util.Map.entry("random", "lib:dice"),
+            java.util.Map.entry("loot", "lib:money_bag"),
+            java.util.Map.entry("all_table", "shape:equals"));
+
+    /**
+     * Small type badge in the top left corner of a 16x16 slot whose icon is drawn at (x + 1, y + 1). The top right is
+     * kept free for the done, claimed and alert marks. Sprites come from the player-supplied FTB jars; a missing sprite
+     * or an unknown spec draws nothing.
+     */
+    private void drawTypeBadge(String spec, int x, int y) {
+        if (spec == null) {
+            return;
+        }
+        int colon = spec.indexOf(':');
+        String kind = colon < 0 ? "" : spec.substring(0, colon);
+        String name = colon < 0 ? spec : spec.substring(colon + 1);
+        // Items in the GUI are drawn at about z = 200 (drawItem sets zLevel 100), so flat sprites go to 300 to stay on
+        // top of them; the done, claimed and alert marks sit at 400.
+        GlStateManager.pushMatrix();
+        switch (kind) {
+            case "lib":
+                GlStateManager.translate(0, 0, 300);
+                Ui.icon(Ui.LIBRARY, "textures/icons/" + name + ".png", x + 1, y + 1, 8, 8, 0xFFFFFFFF);
+                break;
+            case "task":
+                GlStateManager.translate(0, 0, 300);
+                Ui.icon(Ui.QUESTS, "textures/tasks/" + name + ".png", x + 1, y + 1, 8, 8, 0xFFFFFFFF);
+                break;
+            case "shape":
+                if (name.equals("equals")) {
+                    GlStateManager.translate(0, 0, 300);
+                    drawEqualsBadge(x + 1, y + 1);
+                }
+                break;
+            case "item": {
+                net.minecraft.item.Item item = net.minecraft.item.Item.getByNameOrId(name);
+                if (item != null) {
+                    GlStateManager.translate(0, 0, 150);
+                    drawItem(new ItemStack(item), x + 1, y + 1, 0.5f);
+                }
+                break;
+            }
+            default:
+                break;
+        }
+        GlStateManager.popMatrix();
+    }
+
+    /** A white "=" with a one pixel drop shadow, inside the 8x8 badge box whose top left corner is (x, y). */
+    private static void drawEqualsBadge(int x, int y) {
+        int shadow = 0xB0000000;
+        for (int bar = 0; bar < 2; bar++) {
+            int top = y + 1 + bar * 4;
+            Gui.drawRect(x + 2, top + 1, x + 8, top + 3, shadow);
+            Gui.drawRect(x + 1, top, x + 7, top + 2, 0xFFFFFFFF);
+        }
+    }
+
     private void drawTaskIcon(FontRenderer fr, Task t, boolean done, int x, int y) {
+        drawTaskIconBody(fr, t, done, x, y);
+        drawTypeBadge(TASK_BADGES.get(t.type()), x, y);
+    }
+
+    private void drawTaskIconBody(FontRenderer fr, Task t, boolean done, int x, int y) {
         net.minecraftforge.fluids.Fluid fluid = QuestText.flatIconOf(t);
         net.minecraft.util.ResourceLocation fluidStill = fluid == null ? null : fluid.getStill();
         ItemStack named = t.type().equals("item") || t.type().equals("checkmark") ? null : QuestText.taskIcon(t);
@@ -2909,6 +2992,19 @@ final class QuestBookWidget extends Widget {
     }
 
     private void drawRewardIcon(FontRenderer fr, Reward rw, int x, int y) {
+        drawRewardIconBody(fr, rw, x, y);
+        String badge = REWARD_BADGES.get(rw.type());
+        if (rw.type().equals("command")) {
+            // The slot already shows a command block unless the reward has its own icon, so the badge is only for that case.
+            ItemStack own = rw.params().get("icon") instanceof DataNode.Compound ic && !ic.entries().isEmpty() ? QuestText.stackOf(ic) : null;
+            if (own == null || own.getItem() == net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.COMMAND_BLOCK)) {
+                badge = null;
+            }
+        }
+        drawTypeBadge(badge, x, y);
+    }
+
+    private void drawRewardIconBody(FontRenderer fr, Reward rw, int x, int y) {
         DataNode.Compound pm = rw.params();
         switch (rw.type()) {
             case "item": {
@@ -2943,15 +3039,21 @@ final class QuestBookWidget extends Widget {
                     if (first.type().equals("xp") || first.type().equals("xp_levels")) {
                         drawItem(new ItemStack(net.minecraft.init.Items.EXPERIENCE_BOTTLE), x + 1, y + 1, 1f);
                     } else {
-                        drawRewardIcon(fr, first, x, y);
+                        drawRewardIconBody(fr, first, x, y);
                     }
                 } else {
-                    drawItem(new ItemStack(net.minecraft.init.Blocks.CHEST), x + 1, y + 1, 1f);
+                    net.minecraft.block.Block emptyTable = switch (rw.type()) {
+                        case "choice" -> net.minecraft.init.Blocks.HOPPER;
+                        case "random" -> net.minecraft.init.Blocks.DISPENSER;
+                        case "all_table" -> net.minecraft.init.Blocks.ENDER_CHEST;
+                        default -> net.minecraft.init.Blocks.CHEST;
+                    };
+                    drawItem(new ItemStack(emptyTable), x + 1, y + 1, 1f);
                 }
                 break;
             }
             case "advancement":
-                drawItem(pm.getString("advancement", "").endsWith("/root") ? new ItemStack(net.minecraft.init.Blocks.GRASS) : new ItemStack(net.minecraft.init.Items.WHEAT), x + 1, y + 1, 1f);
+                drawItem(QuestText.advancementIcon(pm.getString("advancement", "")), x + 1, y + 1, 1f);
                 break;
             case "toast":
                 drawItem(new ItemStack(net.minecraft.init.Items.SIGN), x + 1, y + 1, 1f);

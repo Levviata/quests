@@ -404,7 +404,7 @@ final class QuestText {
      * The advancement's own icon once the server's list has arrived (only players who can edit are sent it), otherwise
      * the old stand-in: grass for a root advancement, wheat for the others.
      */
-    private static ItemStack advancementIcon(String id) {
+    static ItemStack advancementIcon(String id) {
         com.levviata.reflibquests.io.AdvancementList.Info info = id.isEmpty() ? null : ClientAdvancements.get(id);
         if (info == null) {
             ClientAdvancements.requestIfMissing();
