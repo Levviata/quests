@@ -1738,8 +1738,8 @@ final class QuestBookWidget extends Widget {
             drawBezierHandles(fr, book, v);
         }
         if (crosshairs && isEditing() && mouseOnMap) {
-            int cxl = (int) snapUnits(v.screenX(Math.round(v.worldX(lastMouseX) / GRID) * GRID));
-            int cyl = (int) snapUnits(v.screenY(Math.round(v.worldY(lastMouseY) / GRID) * GRID));
+            int cxl = (int) Math.round(v.screenX(followGrid(v.worldX(lastMouseX) / GRID) * GRID));
+            int cyl = (int) Math.round(v.screenY(followGrid(v.worldY(lastMouseY) / GRID) * GRID));
             rect(cxl, map.y(), 1, map.height(), 0x88FFFFFF);
             rect(map.x(), cyl, map.width(), 1, 0x88FFFFFF);
         }
@@ -4594,6 +4594,11 @@ final class QuestBookWidget extends Widget {
         ghostFree = freeMove();
         ghostX = ghostFree ? v.worldX(px) / GRID : snapUnits(v.worldX(px) / GRID);
         ghostY = ghostFree ? v.worldY(py) / GRID : snapUnits(v.worldY(py) / GRID);
+    }
+
+    /** Snaps a position in quest units to the book's grid scale, or leaves it as it is while Shift frees a move. */
+    private double followGrid(double units) {
+        return freeMove() ? units : snapUnits(units);
     }
 
     /**
