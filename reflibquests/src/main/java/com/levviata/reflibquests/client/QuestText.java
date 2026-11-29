@@ -331,30 +331,152 @@ final class QuestText {
                 }
             }
             case "dimension":
-                return new ItemStack(net.minecraft.init.Items.ENDER_EYE);
+                return DimensionSelectorScreen.iconOf(t.params().getString("dimension", ""));
             case "stat":
-                return new ItemStack(net.minecraft.init.Items.IRON_SWORD);
+                return statIcon(t.params().getString("stat", ""));
             case "location":
                 return new ItemStack(net.minecraft.init.Items.COMPASS);
             case "advancement":
-                return t.params().getString("advancement", "").endsWith("/root")
-                        ? new ItemStack(net.minecraft.init.Blocks.GRASS) : new ItemStack(net.minecraft.init.Items.WHEAT);
+                return advancementIcon(t.params().getString("advancement", ""));
             case "observation":
-                return null;
+                return "entity".equals(t.params().getString("observation_type", "block"))
+                        ? entityEgg(t.params().getString("to_observe", ""))
+                        : blockIcon(t.params().getString("to_observe", ""));
             case "biome":
-                return new ItemStack(net.minecraft.init.Blocks.SAPLING);
+                return SelectorBase.itemOf(com.levviata.reflibquests.io.BiomeIcons.of(t.params().getString("biome", "")));
             case "structure":
-                return new ItemStack(net.minecraft.init.Items.PAPER);
+                return SelectorBase.itemOf(com.levviata.reflibquests.io.Structures.find(t.params().getString("structure", ""))
+                        .map(com.levviata.reflibquests.io.Structures.Structure::icon)
+                        .orElse(com.levviata.reflibquests.io.BiomeIcons.UNKNOWN));
             case "gamestage":
                 return null;
-            case "interaction":
-                return new ItemStack(net.minecraft.init.Items.DIAMOND_PICKAXE);
+            case "interaction": {
+                String match = t.params().getString("to_interact", "");
+                switch (t.params().getString("interaction_type", "block")) {
+                    case "entity_type":
+                        return entityEgg(match);
+                    case "block":
+                    case "block_state":
+                        return blockIcon(match);
+                    default:
+                        // Tags name a whole group, so there is no single thing to show.
+                        return ItemStack.EMPTY;
+                }
+            }
             case "forge_energy":
                 return new ItemStack(net.minecraft.init.Blocks.REDSTONE_BLOCK);
             default:
                 return null;
         }
     }
+
+    /** The item form of a block id (a {@code [state]} suffix is ignored). Empty for air and for blocks that have no item. */
+    private static ItemStack blockIcon(String spec) {
+        int bracket = spec.indexOf('[');
+        String id = bracket >= 0 ? spec.substring(0, bracket) : spec;
+        if (id.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
+        net.minecraft.block.Block block = net.minecraftforge.fml.common.registry.ForgeRegistries.BLOCKS
+                .getValue(new net.minecraft.util.ResourceLocation(id.contains(":") ? id : "minecraft:" + id));
+        return block == null ? ItemStack.EMPTY : new ItemStack(net.minecraft.item.Item.getItemFromBlock(block));
+    }
+
+    /** The spawn egg of an entity, or the plain spawn egg (no entity) when it has none or is not set. */
+    private static ItemStack entityEgg(String name) {
+        ItemStack plain = new ItemStack(net.minecraft.init.Items.SPAWN_EGG);
+        if (name == null || name.isEmpty()) {
+            return plain;
+        }
+        String id = ClientQuests.idMap().entity(name);
+        if (id == null || id.isEmpty()) {
+            return plain;
+        }
+        net.minecraft.util.ResourceLocation key = new net.minecraft.util.ResourceLocation(id.contains(":") ? id : "minecraft:" + id);
+        if (!net.minecraft.entity.EntityList.ENTITY_EGGS.containsKey(key)) {
+            return plain;
+        }
+        ItemStack egg = spawnEgg(name);
+        return egg == null ? plain : egg;
+    }
+
+    /**
+     * The advancement's own icon once the server's list has arrived (only players who can edit are sent it), otherwise
+     * the old stand-in: grass for a root advancement, wheat for the others.
+     */
+    private static ItemStack advancementIcon(String id) {
+        com.levviata.reflibquests.io.AdvancementList.Info info = id.isEmpty() ? null : ClientAdvancements.get(id);
+        if (info == null) {
+            ClientAdvancements.requestIfMissing();
+        } else if (info.display() && !info.icon().id().isEmpty()) {
+            ItemStack own = AdvancementSelectorScreen.stackOf(info.icon());
+            if (!own.isEmpty()) {
+                return own;
+            }
+        }
+        return id.endsWith("/root") ? new ItemStack(net.minecraft.init.Blocks.GRASS) : new ItemStack(net.minecraft.init.Items.WHEAT);
+    }
+
+    /** One item per statistic; ids the table does not know keep the iron sword. */
+    private static ItemStack statIcon(String id) {
+        String canonical = com.levviata.reflibquests.model.Stats.canonical(id);
+        String spec = canonical == null ? null : STAT_ICONS.get(canonical);
+        return SelectorBase.itemOf(spec == null ? "minecraft:iron_sword" : spec);
+    }
+
+    private static final java.util.Map<String, String> STAT_ICONS = java.util.Map.ofEntries(
+            java.util.Map.entry("mob_kills", "minecraft:iron_sword"),
+            java.util.Map.entry("player_kills", "minecraft:skull:3"),
+            java.util.Map.entry("deaths", "minecraft:skull:0"),
+            java.util.Map.entry("jump", "minecraft:rabbit_foot"),
+            java.util.Map.entry("damage_dealt", "minecraft:diamond_sword"),
+            java.util.Map.entry("damage_taken", "minecraft:shield"),
+            java.util.Map.entry("play_one_minute", "minecraft:clock"),
+            java.util.Map.entry("time_since_death", "minecraft:totem_of_undying"),
+            java.util.Map.entry("sneak_time", "minecraft:leather_leggings"),
+            java.util.Map.entry("leave_game", "minecraft:wooden_door"),
+            java.util.Map.entry("drop", "minecraft:item_frame"),
+            java.util.Map.entry("walk_one_cm", "minecraft:leather_boots"),
+            java.util.Map.entry("sprint_one_cm", "minecraft:golden_boots"),
+            java.util.Map.entry("crouch_one_cm", "minecraft:leather_leggings"),
+            java.util.Map.entry("swim_one_cm", "minecraft:water_bucket"),
+            java.util.Map.entry("dive_one_cm", "minecraft:prismarine_shard"),
+            java.util.Map.entry("fall_one_cm", "minecraft:feather"),
+            java.util.Map.entry("climb_one_cm", "minecraft:ladder"),
+            java.util.Map.entry("fly_one_cm", "minecraft:fireworks"),
+            java.util.Map.entry("aviate_one_cm", "minecraft:elytra"),
+            java.util.Map.entry("boat_one_cm", "minecraft:boat"),
+            java.util.Map.entry("horse_one_cm", "minecraft:saddle"),
+            java.util.Map.entry("minecart_one_cm", "minecraft:minecart"),
+            java.util.Map.entry("pig_one_cm", "minecraft:carrot_on_a_stick"),
+            java.util.Map.entry("animals_bred", "minecraft:golden_carrot"),
+            java.util.Map.entry("fish_caught", "minecraft:fish"),
+            java.util.Map.entry("junk_fished", "minecraft:bowl"),
+            java.util.Map.entry("treasure_fished", "minecraft:name_tag"),
+            java.util.Map.entry("talked_to_villager", "minecraft:book"),
+            java.util.Map.entry("traded_with_villager", "minecraft:emerald"),
+            java.util.Map.entry("cake_slices_eaten", "minecraft:cake"),
+            java.util.Map.entry("cauldron_filled", "minecraft:cauldron"),
+            java.util.Map.entry("cauldron_used", "minecraft:cauldron"),
+            java.util.Map.entry("armor_cleaned", "minecraft:leather_chestplate"),
+            java.util.Map.entry("banner_cleaned", "minecraft:banner:15"),
+            java.util.Map.entry("item_enchanted", "minecraft:enchanting_table"),
+            java.util.Map.entry("record_played", "minecraft:record_13"),
+            java.util.Map.entry("noteblock_played", "minecraft:noteblock"),
+            java.util.Map.entry("noteblock_tuned", "minecraft:noteblock"),
+            java.util.Map.entry("flower_potted", "minecraft:flower_pot"),
+            java.util.Map.entry("sleep_in_bed", "minecraft:bed"),
+            java.util.Map.entry("chest_opened", "minecraft:chest"),
+            java.util.Map.entry("enderchest_opened", "minecraft:ender_chest"),
+            java.util.Map.entry("shulker_box_opened", "minecraft:purple_shulker_box"),
+            java.util.Map.entry("trapped_chest_triggered", "minecraft:trapped_chest"),
+            java.util.Map.entry("furnace_interaction", "minecraft:furnace"),
+            java.util.Map.entry("crafting_table_interaction", "minecraft:crafting_table"),
+            java.util.Map.entry("brewingstand_interaction", "minecraft:brewing_stand"),
+            java.util.Map.entry("beacon_interaction", "minecraft:beacon"),
+            java.util.Map.entry("dropper_inspected", "minecraft:dropper"),
+            java.util.Map.entry("hopper_inspected", "minecraft:hopper"),
+            java.util.Map.entry("dispenser_inspected", "minecraft:dispenser"));
 
     static String autoMode(com.levviata.reflibquests.model.QuestBook book, Reward r) {
         String mode = r.autoClaim();
@@ -376,7 +498,8 @@ final class QuestText {
             return null;
         }
         for (Task t : q.tasks) {
-            if (taskIcon(t) != null) {
+            ItemStack icon = taskIcon(t);
+            if (icon != null && !icon.isEmpty()) {
                 return flatIconOf(t);
             }
         }
@@ -393,7 +516,7 @@ final class QuestText {
         }
         for (Task t : q.tasks) {
             ItemStack s = taskIcon(t);
-            if (s != null) {
+            if (s != null && !s.isEmpty()) {
                 return s;
             }
         }

@@ -64,7 +64,7 @@ final class AdvancementSelectorScreen extends SelectorBase<AdvancementSelectorSc
         return new Cell(a.id(), stackOf(item), AdvancementList.letter(a.id()));
     }
 
-    private static ItemStack stackOf(AdvancementList.Item spec) {
+    static ItemStack stackOf(AdvancementList.Item spec) {
         Item item = spec.id().isEmpty() ? null : Item.getByNameOrId(spec.id());
         if (item == null) {
             return ItemStack.EMPTY;

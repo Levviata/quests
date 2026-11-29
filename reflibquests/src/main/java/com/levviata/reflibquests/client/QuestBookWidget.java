@@ -109,6 +109,79 @@ final class QuestBookWidget extends Widget {
         double f = Math.max(0, Math.min(1, (mouseY - listBar.y() - listBarThumb / 2.0) / travel));
         listScroll = (int) Math.round(f * Math.max(0, listContentHeight - listBar.height()));
     }
+    private static final int PANEL_DETAIL = 1;
+    private static final int PANEL_PROPS = 2;
+    private static final int PANEL_LIST = 3;
+    private static final int PANEL_SEARCH = 4;
+    /** Left-button drag scrolling of the panels: which one the press started in (0 none), and the row it was on. */
+    private final DragScroll panelDrag = new DragScroll();
+    private int panelKind;
+    private Hit pendingHit;
+
+    private Rect searchListRect() {
+        Rect win = searchWindow();
+        return new Rect(win.x() + 6, win.y() + 38, win.width() - 22, win.height() - 44);
+    }
+
+    /** The scrollable panel under the mouse, or 0. Same order as the mouse wheel uses. */
+    private int panelAt(int mx, int my) {
+        if (searching) {
+            return searchListRect().contains(mx, my) ? PANEL_SEARCH : 0;
+        }
+        if (propsOpen() && propsRect().contains(mx, my)) {
+            return PANEL_PROPS;
+        }
+        if (detailOpen()) {
+            return detailRect().contains(mx, my) ? PANEL_DETAIL : 0;
+        }
+        return listRect().contains(mx, my) ? PANEL_LIST : 0;
+    }
+
+    private int panelMax(int kind) {
+        switch (kind) {
+            case PANEL_DETAIL:
+                return Math.max(0, detailContentHeight - detailRect().height() + 16);
+            case PANEL_PROPS:
+                return Math.max(0, propsContentHeight - propsRect().height() + 16);
+            case PANEL_LIST:
+                return Math.max(0, listContentHeight - listRect().height() + 30);
+            case PANEL_SEARCH:
+                return Math.max(0, searchRows.size() - searchListRect().height() / SEARCH_ROW);
+            default:
+                return 0;
+        }
+    }
+
+    /**
+     * Starts a press in a scrollable panel. With a row under the mouse, its action is held back until the button comes
+     * up without a drag. False when the panel has nothing to scroll or the press is outside every panel, and the click
+     * then goes ahead as it always did.
+     */
+    private boolean startPanelPress(int mx, int my, Hit hit) {
+        int kind = panelAt(mx, my);
+        if (kind == 0 || panelMax(kind) <= 0) {
+            return false;
+        }
+        panelKind = kind;
+        pendingHit = hit;
+        panelDrag.press(my);
+        return true;
+    }
+
+    private void dragPanel(int my) {
+        int moved = panelDrag.drag(my, panelKind == PANEL_SEARCH ? SEARCH_ROW : 1);
+        if (moved == 0) {
+            return;
+        }
+        int max = panelMax(panelKind);
+        switch (panelKind) {
+            case PANEL_DETAIL -> detailScroll = Math.max(0, Math.min(max, detailScroll + moved));
+            case PANEL_PROPS -> propsScroll = Math.max(0, Math.min(max, propsScroll + moved));
+            case PANEL_LIST -> listScroll = Math.max(0, Math.min(max, listScroll + moved));
+            default -> searchScroll = Math.max(0, Math.min(max, searchScroll + moved));
+        }
+    }
+
     private static String lastListChapter = "";
     private static final java.util.Set<String> EXPANDED_GROUPS = new java.util.HashSet<>();
     private static boolean searching;
@@ -2749,8 +2822,6 @@ final class QuestBookWidget extends Widget {
             drawItem(named, x, y, size / 16f);
         } else if (first.type().equals("custom")) {
             Ui.icon(Ui.LIBRARY, "textures/icons/color_hsb.png", x, y, size, size, 0xFFFFFFFF);
-        } else if (first.type().equals("observation")) {
-            Ui.icon(Ui.LIBRARY, "textures/icons/art.png", x, y, size, size, 0xFFFFFFFF);
         } else if (first.type().equals("gamestage") && first.params().getCompound("icon").entries().isEmpty()) {
             Ui.icon(Ui.LIBRARY, "textures/icons/controller.png", x, y, size, size, 0xFFFFFFFF);
         } else if (first.type().equals("checkmark")) {
@@ -2807,8 +2878,6 @@ final class QuestBookWidget extends Widget {
             }
         } else if (t.type().equals("custom")) {
             Ui.icon(Ui.LIBRARY, "textures/icons/color_hsb.png", x + 1, y + 1, 16, 16, 0xFFFFFFFF);
-        } else if (t.type().equals("observation")) {
-            Ui.icon(Ui.LIBRARY, "textures/icons/art.png", x + 1, y + 1, 16, 16, 0xFFFFFFFF);
         } else if (t.type().equals("gamestage") && t.params().getCompound("icon").entries().isEmpty()) {
             Ui.icon(Ui.LIBRARY, "textures/icons/controller.png", x + 1, y + 1, 16, 16, 0xFFFFFFFF);
         } else if (t.type().equals("checkmark")) {
@@ -4778,6 +4847,9 @@ final class QuestBookWidget extends Widget {
             Hit h = hits.get(i);
             if (h.rect().contains(mouseX, mouseY)) {
                 if (button == 0) {
+                    if (startPanelPress(mouseX, mouseY, h)) {
+                        return true;
+                    }
                     playClick();
                     h.action().run();
                 } else if (button == 1 && h.right() != null) {
@@ -4785,6 +4857,9 @@ final class QuestBookWidget extends Widget {
                 }
                 return true;
             }
+        }
+        if (button == 0) {
+            startPanelPress(mouseX, mouseY, null);
         }
         if (searching) {
             return true;
@@ -4935,6 +5010,10 @@ final class QuestBookWidget extends Widget {
 
     @Override
     protected boolean onDrag(int mouseX, int mouseY, int button, int dx, int dy) {
+        if (panelKind != 0) {
+            dragPanel(mouseY);
+            return true;
+        }
         if (draggingListBar) {
             scrollListTo(mouseY);
             return true;
@@ -4944,6 +5023,17 @@ final class QuestBookWidget extends Widget {
 
     @Override
     protected boolean onRelease(int mouseX, int mouseY, int button) {
+        if (panelKind != 0 && button == 0) {
+            boolean dragged = panelDrag.release();
+            Hit held = pendingHit;
+            panelKind = 0;
+            pendingHit = null;
+            if (!dragged && held != null) {
+                playClick();
+                held.action().run();
+            }
+            return true;
+        }
         if (draggingListBar) {
             draggingListBar = false;
             return true;

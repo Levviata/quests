@@ -63,6 +63,11 @@ final class DimensionSelectorScreen extends SelectorBase<DimensionSelectorScreen
         return screen;
     }
 
+    /** The icon the selector shows for a stored dimension value. */
+    static ItemStack iconOf(String id) {
+        return cellOf(id).icon();
+    }
+
     private static Cell cellOf(String id) {
         String label = Names.dimensionLabel(id);
         ItemStack icon;

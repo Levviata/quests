@@ -40,6 +40,9 @@ final class ValidItemsScreen extends GuiScreen {
 
     private final java.util.function.IntConsumer picker;
     private int scroll;
+    private int maxScrollNow;
+    private final DragScroll gridDrag = new DragScroll();
+    private int pendingIndex = -1;
 
     ValidItemsScreen(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit) {
         this(parent, title, stacks, taskId, canSubmit, null);
@@ -105,6 +108,7 @@ final class ValidItemsScreen extends GuiScreen {
         int rows = (stacks.size() + COLUMNS - 1) / COLUMNS;
         int maxScroll = Math.max(0, rows * CELL - grid.height());
         scroll = Math.max(0, Math.min(maxScroll, scroll));
+        maxScrollNow = maxScroll;
         ItemStack hovered = ItemStack.EMPTY;
         ScaledScissor.on(grid);
         RenderHelper.enableGUIStandardItemLighting();
@@ -168,13 +172,42 @@ final class ValidItemsScreen extends GuiScreen {
             int col = (mouseX - cellX(grid, 0)) / CELL;
             int row = (mouseY - grid.y() + scroll) / CELL;
             int index = row * COLUMNS + col;
-            if (col >= 0 && col < COLUMNS && index >= 0 && index < stacks.size()) {
-                if (picker != null) {
-                    mc.displayGuiScreen(parent);
-                    picker.accept(index);
-                } else {
-                    JeiBridge.showRecipes(stacks.get(index));
-                }
+            boolean valid = col >= 0 && col < COLUMNS && index >= 0 && index < stacks.size();
+            if (maxScrollNow > 0) {
+                // Dragging the grid scrolls it; the item is only used if the button comes up without a drag.
+                gridDrag.press(mouseY);
+                pendingIndex = valid ? index : -1;
+            } else if (valid) {
+                activate(index);
+            }
+        }
+    }
+
+    private void activate(int index) {
+        if (picker != null) {
+            mc.displayGuiScreen(parent);
+            picker.accept(index);
+        } else {
+            JeiBridge.showRecipes(stacks.get(index));
+        }
+    }
+
+    @Override
+    protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
+        int moved = gridDrag.drag(mouseY, 1);
+        if (moved != 0) {
+            scroll = Math.max(0, Math.min(maxScrollNow, scroll + moved));
+        }
+    }
+
+    @Override
+    protected void mouseReleased(int mouseX, int mouseY, int state) {
+        if (gridDrag.pressed()) {
+            boolean dragged = gridDrag.release();
+            int index = pendingIndex;
+            pendingIndex = -1;
+            if (!dragged && index >= 0 && index < stacks.size()) {
+                activate(index);
             }
         }
     }

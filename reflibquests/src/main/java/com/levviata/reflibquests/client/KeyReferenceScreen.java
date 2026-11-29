@@ -237,19 +237,29 @@ final class KeyReferenceScreen extends GuiScreen {
             dragTo(mouseY);
         } else if (closeBox(win).contains(mouseX, mouseY) || !win.contains(mouseX, mouseY)) {
             mc.displayGuiScreen(parent);
+        } else if (button == 0 && list(win).contains(mouseX, mouseY)) {
+            listDrag.press(mouseY);
         }
     }
+
+    private final DragScroll listDrag = new DragScroll();
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
         if (dragging) {
             dragTo(mouseY);
+            return;
+        }
+        int moved = listDrag.drag(mouseY, 1);
+        if (moved != 0) {
+            scroll = Math.max(0, Math.min(Math.max(0, contentHeight - list(window()).height()), scroll + moved));
         }
     }
 
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int state) {
         dragging = false;
+        listDrag.release();
     }
 
     @Override

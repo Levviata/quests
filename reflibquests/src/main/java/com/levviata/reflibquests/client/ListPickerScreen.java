@@ -133,10 +133,14 @@ final class ListPickerScreen extends GuiScreen {
         }
         for (int i = hits.size() - 1; i >= 0; i--) {
             if (((Rect) hits.get(i)[0]).contains(mouseX, mouseY)) {
-                ((Runnable) hits.get(i)[1]).run();
+                Runnable action = (Runnable) hits.get(i)[1];
+                if (!scroller.deferPress(mouseX, mouseY, action)) {
+                    action.run();
+                }
                 return;
             }
         }
+        scroller.beginDrag(mouseX, mouseY);
         if (!window().contains(mouseX, mouseY)) {
             mc.displayGuiScreen(parent);
         }

@@ -570,21 +570,41 @@ abstract class SelectorBase<C> extends GuiScreen {
         } else if (at(win, trackR()).contains(mouseX, mouseY)) {
             dragging = true;
             dragTo(mouseY);
+        } else if (at(win, gridR()).contains(mouseX, mouseY) && maxScroll(cells()) > 0) {
+            // Dragging the grid scrolls it; the cell under the press is only picked if the button comes up without a drag.
+            pendingCell = hovered;
+            gridDrag.press(mouseY);
         } else if (hovered != null) {
             select(hovered);
         }
     }
 
+    private final DragScroll gridDrag = new DragScroll();
+    private C pendingCell;
+
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
         if (dragging) {
             dragTo(mouseY);
+        } else if (gridDrag.pressed()) {
+            int moved = gridDrag.drag(mouseY, 1);
+            if (moved != 0) {
+                scroll = Math.max(0, Math.min(maxScroll(cells()), scroll + moved));
+            }
         }
     }
 
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int state) {
         dragging = false;
+        if (gridDrag.pressed()) {
+            boolean dragged = gridDrag.release();
+            C cell = pendingCell;
+            pendingCell = null;
+            if (!dragged && cell != null) {
+                select(cell);
+            }
+        }
     }
 
     @Override

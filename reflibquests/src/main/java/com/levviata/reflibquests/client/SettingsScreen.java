@@ -143,6 +143,10 @@ abstract class SettingsScreen extends GuiScreen {
     private final String title;
     protected final List<Entry> entries = new ArrayList<>();
     private int scroll;
+    private int listMax;
+    private Rect listView;
+    private final DragScroll listDrag = new DragScroll();
+    private Runnable heldClick;
     private Rect scrollTrack;
     private int scrollMax;
     private int scrollThumb;
@@ -371,6 +375,8 @@ abstract class SettingsScreen extends GuiScreen {
         }
         int maxScroll = Math.max(0, contentHeight - list.height());
         scroll = Math.max(0, Math.min(maxScroll, scroll));
+        listMax = maxScroll;
+        listView = list;
         scissor(list);
         int valueX = list.x() + valueOffset();
         int rowWidth = list.width() - (maxScroll > 0 ? 12 : 0);
@@ -699,12 +705,24 @@ abstract class SettingsScreen extends GuiScreen {
             draggingField = true;
             return;
         }
+        boolean inList = listView != null && listMax > 0 && listView.contains(mouseX, mouseY);
         for (int i = hit.size() - 1; i >= 0; i--) {
             Rect r = (Rect) hit.get(i)[0];
             if (r.contains(mouseX, mouseY)) {
-                ((Runnable) hit.get(i)[1]).run();
+                Runnable action = (Runnable) hit.get(i)[1];
+                if (inList) {
+                    // Dragging scrolls the list; the row only reacts if the button comes up without a drag.
+                    listDrag.press(mouseY);
+                    heldClick = action;
+                } else {
+                    action.run();
+                }
                 return;
             }
+        }
+        if (inList) {
+            listDrag.press(mouseY);
+            heldClick = null;
         }
         commitEdit();
     }
@@ -739,6 +757,11 @@ abstract class SettingsScreen extends GuiScreen {
         }
         if (draggingField && editing != null && fieldRect != null) {
             edit.setCaret(caretAt(mouseX), true);
+            return;
+        }
+        int moved = listDrag.drag(mouseY, 1);
+        if (moved != 0) {
+            scroll = Math.max(0, Math.min(listMax, scroll + moved));
         }
     }
 
@@ -746,6 +769,14 @@ abstract class SettingsScreen extends GuiScreen {
     protected void mouseReleased(int mouseX, int mouseY, int state) {
         draggingField = false;
         draggingBar = false;
+        if (listDrag.pressed()) {
+            boolean dragged = listDrag.release();
+            Runnable held = heldClick;
+            heldClick = null;
+            if (!dragged && held != null) {
+                held.run();
+            }
+        }
     }
 
     @Override

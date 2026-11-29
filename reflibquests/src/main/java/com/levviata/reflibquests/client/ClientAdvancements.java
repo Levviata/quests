@@ -37,6 +37,21 @@ public final class ClientAdvancements {
         QuestNet.requestAdvancements();
     }
 
+    private static long lastAutoRequest;
+
+    /** Asks for the list when none has arrived yet, at most every few seconds. The server only sends it to players who can edit. */
+    static void requestIfMissing() {
+        if (!list.isEmpty() || !ClientQuests.canEdit()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastAutoRequest < 5000) {
+            return;
+        }
+        lastAutoRequest = now;
+        request();
+    }
+
     static List<AdvancementList.Info> list() {
         return list;
     }

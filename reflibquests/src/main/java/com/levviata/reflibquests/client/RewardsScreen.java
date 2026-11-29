@@ -44,6 +44,10 @@ final class RewardsScreen extends GuiScreen {
     private final List<Entry> entries = new ArrayList<>();
     private long refreshAt;
     private int scroll;
+    private int maxScrollNow;
+    private Rect listView;
+    private final DragScroll listDrag = new DragScroll();
+    private Runnable heldClick;
     private final List<Object[]> hits = new ArrayList<>();
 
     RewardsScreen(GuiScreen parent) {
@@ -125,6 +129,8 @@ final class RewardsScreen extends GuiScreen {
         }
         int maxScroll = Math.max(0, contentHeight - list.height());
         scroll = Math.max(0, Math.min(maxScroll, scroll));
+        maxScrollNow = maxScroll;
+        listView = list;
         scissor(list);
         for (Object[] row : rows) {
             int y = list.y() + (Integer) row[1] - scroll;
@@ -254,14 +260,47 @@ final class RewardsScreen extends GuiScreen {
         if (button != 0) {
             return;
         }
+        boolean inList = listView != null && maxScrollNow > 0 && listView.contains(mouseX, mouseY);
         for (int i = hits.size() - 1; i >= 0; i--) {
             if (((Rect) hits.get(i)[0]).contains(mouseX, mouseY)) {
-                ((Runnable) hits.get(i)[1]).run();
+                Runnable action = (Runnable) hits.get(i)[1];
+                if (inList) {
+                    // Dragging scrolls the list; the click only goes through if the button comes up without a drag.
+                    listDrag.press(mouseY);
+                    heldClick = action;
+                } else {
+                    action.run();
+                }
                 return;
             }
         }
+        if (inList) {
+            listDrag.press(mouseY);
+            heldClick = null;
+            return;
+        }
         if (!window().contains(mouseX, mouseY)) {
             mc.displayGuiScreen(parent);
+        }
+    }
+
+    @Override
+    protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
+        int moved = listDrag.drag(mouseY, 1);
+        if (moved != 0) {
+            scroll = Math.max(0, Math.min(maxScrollNow, scroll + moved));
+        }
+    }
+
+    @Override
+    protected void mouseReleased(int mouseX, int mouseY, int state) {
+        if (listDrag.pressed()) {
+            boolean dragged = listDrag.release();
+            Runnable held = heldClick;
+            heldClick = null;
+            if (!dragged && held != null) {
+                held.run();
+            }
         }
     }
 

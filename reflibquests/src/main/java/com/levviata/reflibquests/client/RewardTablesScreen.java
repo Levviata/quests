@@ -172,8 +172,12 @@ final class RewardTablesScreen extends GuiScreen {
         private Rect bar;
         private int thumb;
         private boolean dragging;
+        private Rect view;
+        private final DragScroll contentDrag = new DragScroll();
+        private Runnable pending;
 
         void layout(Rect view, int contentHeight, int rowStep) {
+            this.view = view;
             content = contentHeight;
             step = rowStep;
             int max = Math.max(0, content - view.height());
@@ -217,14 +221,49 @@ final class RewardTablesScreen extends GuiScreen {
             offset = (int) Math.round(Math.max(0, Math.min(1, f)) * max());
         }
 
+        /**
+         * A press on a row of the list: dragging scrolls it, and {@code action} is held back until the button comes up
+         * without a drag. False when the list cannot scroll or the press is outside it; the caller then runs the action
+         * straight away.
+         */
+        boolean deferPress(int mx, int my, Runnable action) {
+            if (view == null || max() <= 0 || !view.contains(mx, my)) {
+                return false;
+            }
+            contentDrag.press(my);
+            pending = action;
+            return true;
+        }
+
+        /** A press on the empty part of the list: dragging scrolls it. */
+        void beginDrag(int mx, int my) {
+            if (view != null && max() > 0 && view.contains(mx, my)) {
+                contentDrag.press(my);
+                pending = null;
+            }
+        }
+
         void drag(int my) {
             if (dragging) {
                 follow(my);
+                return;
+            }
+            int moved = contentDrag.drag(my, 1);
+            if (moved != 0) {
+                offset = Math.max(0, Math.min(max(), offset + moved));
             }
         }
 
         void release() {
             dragging = false;
+            if (contentDrag.pressed()) {
+                boolean dragged = contentDrag.release();
+                Runnable held = pending;
+                pending = null;
+                if (!dragged && held != null) {
+                    held.run();
+                }
+            }
         }
 
         void wheel(int direction) {
@@ -552,10 +591,14 @@ final class RewardTablesScreen extends GuiScreen {
         }
         for (Object[] hit : hits) {
             if (((Rect) hit[0]).contains(mouseX, mouseY)) {
-                ((Runnable) hit[1]).run();
+                Runnable action = (Runnable) hit[1];
+                if (!scroller.deferPress(mouseX, mouseY, action)) {
+                    action.run();
+                }
                 return;
             }
         }
+        scroller.beginDrag(mouseX, mouseY);
         commitEdit();
     }
 
@@ -920,10 +963,14 @@ final class RewardTablesScreen extends GuiScreen {
             }
             for (Object[] hit : hits) {
                 if (((Rect) hit[0]).contains(mouseX, mouseY)) {
-                    ((Runnable) hit[1]).run();
+                    Runnable action = (Runnable) hit[1];
+                    if (!scroller.deferPress(mouseX, mouseY, action)) {
+                        action.run();
+                    }
                     return;
                 }
             }
+            scroller.beginDrag(mouseX, mouseY);
             commitWeight();
             menuOpen = false;
             if (!window().contains(mouseX, mouseY)) {
