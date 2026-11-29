@@ -1,6 +1,6 @@
 A 1.12.2 Cleanroom quest mod that looks and behaves like FTB quest's latest version with original eavesdrops in the mix.
 
-can import quest books from 26.1.2 and 1.12.2 FTB quests with good accuracy.
+can import quest books from 26.1.2 and 1.12.2 FTB quests. 1.12.2 has better accuracy when imported.
 
 features and usability are ok, includes item and image selectors, configuration panels with more options, bezier curves, better UI, history changelog, undo/redo, visible grid with grid scales and more you have to check out yourself. 
 
