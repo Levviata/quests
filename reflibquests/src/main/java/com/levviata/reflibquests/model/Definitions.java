@@ -88,6 +88,9 @@ public final class Definitions {
                 case "energy":
                 case "forge_energy":
                     return Math.max(1, params.getLong("value", 1));
+                case "observation":
+                    // Ticks the target has to be looked at; 0 keeps the single look.
+                    return Math.max(1, params.getLong("timer", 0));
                 default:
                     return 1;
             }

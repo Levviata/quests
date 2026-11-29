@@ -29,6 +29,12 @@ public final class TaskTracker {
 
     private final QuestServer quests;
     private final List<Entry> entries = new ArrayList<>();
+    private final List<Entry> observations = new ArrayList<>();
+
+    /** Observation ticks counted but not yet stored, per player and task, so progress is not synced every tick. */
+    private final java.util.Map<String, Integer> pendingLook = new java.util.HashMap<>();
+
+    private static final int LOOK_COMMIT_TICKS = 10;
 
     TaskTracker(QuestServer quests) {
         this.quests = quests;
@@ -36,9 +42,15 @@ public final class TaskTracker {
 
     void rebuild() {
         entries.clear();
+        observations.clear();
+        pendingLook.clear();
         for (Quest q : quests.book().allQuests()) {
             for (Task t : q.tasks) {
-                entries.add(new Entry(q, t));
+                Entry e = new Entry(q, t);
+                entries.add(e);
+                if (t.type().equals("observation")) {
+                    observations.add(e);
+                }
             }
         }
     }
@@ -53,7 +65,49 @@ public final class TaskTracker {
                 && QuestRules.canProgress(quests.book(), team, e.quest());
     }
 
+    /** Counts the ticks the player spends looking at an observation target; runs every tick, not every detection delay. */
+    private void tickObservations(EntityPlayerMP player) {
+        if (observations.isEmpty()) {
+            return;
+        }
+        TeamProgress team = quests.progressOf(player);
+        String seenBlock = null;
+        String seenEntity = null;
+        for (Entry e : new ArrayList<>(observations)) {
+            Task t = e.task();
+            String key = player.getUniqueID() + "/" + t.id();
+            if (!open(team, e)) {
+                pendingLook.remove(key);
+                continue;
+            }
+            boolean lookEntity = t.params().getString("observation_type", "block").equals("entity");
+            String wantedLook = t.params().getString("to_observe", "");
+            String seen;
+            if (lookEntity) {
+                seenEntity = seenEntity == null ? lookedAt(player, true) : seenEntity;
+                seen = seenEntity;
+            } else {
+                seenBlock = seenBlock == null ? lookedAt(player, false) : seenBlock;
+                seen = seenBlock;
+            }
+            boolean looking = !seen.isEmpty() && seen.equals(lookEntity ? quests.idMap().entity(wantedLook) : wantedLook);
+            int pending = pendingLook.getOrDefault(key, 0) + (looking ? 1 : 0);
+            long have = team.taskProgress(t.id());
+            boolean reached = have + pending >= t.maxProgress();
+            if (pending > 0 && (reached || !looking || pending >= LOOK_COMMIT_TICKS)) {
+                quests.setTaskProgress(player, t, have + pending);
+                pending = 0;
+            }
+            if (pending > 0) {
+                pendingLook.put(key, pending);
+            } else {
+                pendingLook.remove(key);
+            }
+        }
+    }
+
     public void tick(EntityPlayerMP player) {
+        tickObservations(player);
         if (player.ticksExisted % detectionDelay() != 0) {
             return;
         }
@@ -118,16 +172,6 @@ public final class TaskTracker {
                 case "structure": {
                     if (player.world instanceof net.minecraft.world.WorldServer ws
                             && StructureProbe.inside(ws, t.params().getString("structure", ""), player.getPosition())) {
-                        quests.setTaskProgress(player, t, 1);
-                    }
-                    break;
-                }
-                case "observation": {
-
-                    String wantedLook = t.params().getString("to_observe", "");
-                    boolean lookEntity = t.params().getString("observation_type", "block").equals("entity");
-                    String seen = lookedAt(player, lookEntity);
-                    if (!seen.isEmpty() && seen.equals(lookEntity ? quests.idMap().entity(wantedLook) : wantedLook)) {
                         quests.setTaskProgress(player, t, 1);
                     }
                     break;

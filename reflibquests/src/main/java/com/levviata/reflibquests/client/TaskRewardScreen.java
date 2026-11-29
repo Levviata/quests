@@ -360,7 +360,7 @@ final class TaskRewardScreen extends SettingsScreen {
             initialExtra.put("timer", extra.get("timer"));
             initialExtra.put("observation_type", extra.get("observation_type"));
             initialExtra.put("to_observe", extra.get("to_observe"));
-            text("Timer", () -> extra.get("timer"), v -> extra.put("timer", v)).tip("Ticks you have to look at it. 1.12.2 counts a single look.");
+            text("Timer", () -> extra.get("timer"), v -> extra.put("timer", v)).tip("Ticks you have to look at it. Looking away keeps the progress. 0 counts a single look.");
             Entry observeRow = text("Match", () -> extra.get("to_observe"), v -> extra.put("to_observe", v))
                     .tip("What to look at. Click to choose; the List Mode button of the selector switches between blocks and entities.");
             observeRow.plain = true;

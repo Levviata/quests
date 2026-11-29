@@ -64,6 +64,8 @@ class ProgressTest {
         assertEquals(1, check("c").maxProgress());
         assertEquals(30, new Task("k", "kill", DataNode.Compound.empty().with("value", 30L)).maxProgress());
         assertEquals(1, new Task("u", "unknown_type", DataNode.Compound.empty()).maxProgress());
+        assertEquals(1, new Task("o", "observation", DataNode.Compound.empty()).maxProgress(), "timer 0 is a single look");
+        assertEquals(200, new Task("o", "observation", DataNode.Compound.empty().with("timer", 200)).maxProgress());
     }
 
     @Test

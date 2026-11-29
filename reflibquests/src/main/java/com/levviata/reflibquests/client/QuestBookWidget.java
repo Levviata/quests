@@ -3470,7 +3470,9 @@ final class QuestBookWidget extends Widget {
             if (t.type().equals("item") && t.params().getBool("task_screen_only", false)) {
                 tip.append("\n\n§e§nThe only way to hand in items is a Task Screen!");
             }
-            if (t.maxProgress() > 1 && !t.type().equals("item") && !t.type().equals("fluid") && !t.type().equals("xp") && !t.type().equals("forge_energy")) {
+            if (t.type().equals("observation") && t.maxProgress() > 1) {
+                tip.append("\n§d").append(Math.min(p.taskProgress(t.id()), t.maxProgress())).append(" / ").append(t.maxProgress());
+            } else if (t.maxProgress() > 1 && !t.type().equals("item") && !t.type().equals("fluid") && !t.type().equals("xp") && !t.type().equals("forge_energy")) {
                 tip.append("\n§7").append(Math.min(p.taskProgress(t.id()), t.maxProgress())).append(" / ").append(t.maxProgress());
             }
             final String taskId = t.id();
