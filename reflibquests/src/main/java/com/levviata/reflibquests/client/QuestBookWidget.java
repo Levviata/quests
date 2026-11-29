@@ -2994,10 +2994,13 @@ final class QuestBookWidget extends Widget {
     private void drawRewardIcon(FontRenderer fr, Reward rw, int x, int y) {
         drawRewardIconBody(fr, rw, x, y);
         String badge = REWARD_BADGES.get(rw.type());
-        if (rw.type().equals("command")) {
-            // The slot already shows a command block unless the reward has its own icon, so the badge is only for that case.
+        if (rw.type().equals("command") || rw.type().equals("gamestage") || rw.type().equals("custom")) {
+            // Without an icon of their own these slots already draw what the badge would show (a command block, the
+            // controller, the color wheel), so the badge is only for the case where the reward has its own icon. A
+            // command reward whose own icon is a command block gets none either.
             ItemStack own = rw.params().get("icon") instanceof DataNode.Compound ic && !ic.entries().isEmpty() ? QuestText.stackOf(ic) : null;
-            if (own == null || own.getItem() == net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.COMMAND_BLOCK)) {
+            if (own == null || (rw.type().equals("command")
+                    && own.getItem() == net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.COMMAND_BLOCK))) {
                 badge = null;
             }
         }
@@ -3500,7 +3503,7 @@ final class QuestBookWidget extends Widget {
             } else if (rw.type().equals("choice") || rw.type().equals("random") || rw.type().equals("loot") || rw.type().equals("all_table")) {
                 tip = tableTip(book, rw);
             } else if (rw.type().equals("custom") && rw.params().getString("title", "").isEmpty()) {
-                tip = "§9Custom";
+                tip = "Custom";
             } else {
                 tip = QuestText.reward(rw);
             }
