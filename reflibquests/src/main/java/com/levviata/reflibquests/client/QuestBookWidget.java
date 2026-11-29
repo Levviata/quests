@@ -651,7 +651,6 @@ final class QuestBookWidget extends Widget {
     }
 
     private Rect popupRect;
-    private static long autoPinNoticeUntil;
 
     private boolean insideFocusWindow(int mx, int my) {
         return detailRect().contains(mx, my) || propsOpen() && propsRect().contains(mx, my) || popupRect != null && popupRect.contains(mx, my);
@@ -1188,15 +1187,7 @@ final class QuestBookWidget extends Widget {
         hits.add(new Hit(autoPin, () -> {
             ClientPrefs.autoPinEnabled = !ClientPrefs.autoPinEnabled;
             ClientPrefs.save();
-            autoPinNoticeUntil = System.currentTimeMillis() + 2500;
         }, "Auto-pin: " + (ClientPrefs.autoPinEnabled ? "Enabled" : "Disabled")));
-        if (System.currentTimeMillis() < autoPinNoticeUntil) {
-            String note = "Auto-pin: " + (ClientPrefs.autoPinEnabled ? "Enabled" : "Disabled");
-            int nw = fr.getStringWidth(note) + 10;
-            Rect box = new Rect(x - nw - 4, y + 2, nw, 16);
-            Ui.box(box, 0xF0101014);
-            fr.drawStringWithShadow(note, box.x() + 5, box.y() + 4, 0xFFFFFF);
-        }
         y += 22;
 
         Rect keys = new Rect(x, y, 20, 20);

@@ -277,7 +277,11 @@ public final class ClientBootstrap {
         float sc = (float) ClientPrefs.pinnedScaling;
         boolean leftSide = ClientPrefs.pinnedPosition.equals("Left");
         int right = (int) (event.getResolution().getScaledWidth() / sc) - ClientPrefs.pinnedXInset;
-        int y = ClientPrefs.pinnedYInset;
+        // Auto-pin keeps a tenth of the (scaled) screen height free above and below the list; what would not fit is left out.
+        int screenH = (int) (event.getResolution().getScaledHeight() / sc);
+        int margin = auto ? screenH / 10 : 0;
+        int bottomLimit = auto ? screenH - margin : Integer.MAX_VALUE;
+        int y = Math.max(ClientPrefs.pinnedYInset, margin);
         net.minecraft.client.renderer.GlStateManager.pushMatrix();
         net.minecraft.client.renderer.GlStateManager.scale(sc, sc, 1f);
         net.minecraft.client.renderer.GlStateManager.enableBlend();
@@ -308,6 +312,9 @@ public final class ClientBootstrap {
                 continue;
             }
             boolean details = QuestRules.detailsVisible(book, p, q);
+            if (y + blockHeight(q, p, details, celebrating) > bottomLimit) {
+                break;
+            }
             String title = details ? QuestText.title(q) : "???";
             int titleColor = celebrating ? DONE_GREEN : 0xFFD060;
             int titleW = Ui.width(fr, title);
@@ -345,6 +352,21 @@ public final class ClientBootstrap {
             y += 4;
         }
         net.minecraft.client.renderer.GlStateManager.popMatrix();
+    }
+
+    /** The height the quest takes in the tracker: its title, the task lines that are shown (at most 3) and the gap. */
+    private static int blockHeight(Quest q, TeamProgress p, boolean details, boolean celebrating) {
+        int lines = 1;
+        if (details && !ClientPrefs.trackerVisibility.equals("Quests only")) {
+            int tasks = 0;
+            for (Task t : q.tasks) {
+                if (celebrating || !QuestRules.taskDone(p, t)) {
+                    tasks++;
+                }
+            }
+            lines += Math.min(tasks, 3);
+        }
+        return lines * 10 + 4;
     }
 
     private static void drawCheck(FontRenderer fr, int x, int y) {
