@@ -45,10 +45,13 @@ public final class ClientBootstrap {
     }
     private static volatile boolean openNextTick;
 
-    private static final long CELEBRATE_MS = 2000;
     private static final int DONE_GREEN = 0x55FF55;
     private static final Map<String, Boolean> WAS_DONE = new HashMap<>();
-    private static final Map<String, Long> CELEBRATE_UNTIL = new HashMap<>();
+    /** How long a pinned quest that was just completed stays, all green, and then how long it takes to fade out. */
+    private static final long CELEBRATE_HOLD_MS = 3000;
+    private static final long CELEBRATE_FADE_MS = 500;
+    private static final Map<String, Long> DONE_AT = new HashMap<>();
+    private static List<String> autoShown = List.of();
 
     private ClientBootstrap() {}
 
@@ -241,7 +244,8 @@ public final class ClientBootstrap {
     public void onDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
         ClientQuests.clear();
         WAS_DONE.clear();
-        CELEBRATE_UNTIL.clear();
+        DONE_AT.clear();
+        autoShown = List.of();
     }
 
     @SubscribeEvent
@@ -252,7 +256,14 @@ public final class ClientBootstrap {
         Minecraft mc = Minecraft.getMinecraft();
         ClientPrefs.ensureLoaded();
         boolean auto = ClientPrefs.autoPinEnabled;
-        List<String> pins = auto ? ClientQuests.autoPins(QuestBookWidget.lastChapterId()) : ClientQuests.pins();
+        long now = System.currentTimeMillis();
+        List<String> pins;
+        if (auto) {
+            pins = withAutoCelebration(ClientQuests.autoPins(QuestBookWidget.lastChapterId()), now);
+        } else {
+            pins = ClientQuests.pins();
+            autoShown = List.of();
+        }
         if (pins.isEmpty() || mc.currentScreen != null || mc.gameSettings.showDebugInfo) {
             return;
         }
@@ -269,14 +280,13 @@ public final class ClientBootstrap {
         int y = ClientPrefs.pinnedYInset;
         net.minecraft.client.renderer.GlStateManager.pushMatrix();
         net.minecraft.client.renderer.GlStateManager.scale(sc, sc, 1f);
-        long now = System.currentTimeMillis();
+        net.minecraft.client.renderer.GlStateManager.enableBlend();
         if (auto) {
             String header = "Pinned Quests: " + ClientQuests.autoPinTitle();
             Ui.drawText(fr, header, leftSide ? ClientPrefs.pinnedXInset : right - Ui.width(fr, header), y, 0xFFFFFF55, Integer.MAX_VALUE);
             y += 12;
         }
         WAS_DONE.keySet().retainAll(pins);
-        CELEBRATE_UNTIL.keySet().retainAll(pins);
         for (String id : pins) {
             Quest q = book.quest(id);
             if (q == null) {
@@ -285,11 +295,15 @@ public final class ClientBootstrap {
             boolean done = p.isCompleted(id);
 
             Boolean wasDone = WAS_DONE.put(id, done);
-            if (done && wasDone != null && !wasDone) {
-                CELEBRATE_UNTIL.put(id, now + CELEBRATE_MS);
+            if (!done) {
+                DONE_AT.remove(id);
+            } else if (wasDone != null && !wasDone) {
+                DONE_AT.putIfAbsent(id, now);
             }
-            Long until = CELEBRATE_UNTIL.get(id);
-            boolean celebrating = done && until != null && now < until;
+            Long doneAt = done ? DONE_AT.get(id) : null;
+            long sinceDone = doneAt == null ? 0 : now - doneAt;
+            boolean celebrating = doneAt != null && sinceDone < CELEBRATE_HOLD_MS + CELEBRATE_FADE_MS;
+            int alpha = celebrating ? Math.max(8, (int) (255 - 255 * Math.max(0, sinceDone - CELEBRATE_HOLD_MS) / CELEBRATE_FADE_MS)) : 255;
             if (done && !celebrating || !done && !QuestRules.isVisible(book, p, q)) {
                 continue;
             }
@@ -297,9 +311,9 @@ public final class ClientBootstrap {
             String title = details ? QuestText.title(q) : "???";
             int titleColor = celebrating ? DONE_GREEN : 0xFFD060;
             int titleW = Ui.width(fr, title);
-            Ui.drawText(fr, title, (leftSide ? ClientPrefs.pinnedXInset : right - titleW), y, titleColor | 0xFF000000, Integer.MAX_VALUE);
-            if (celebrating) {
-                drawCheck(fr, (leftSide ? ClientPrefs.pinnedXInset : right - titleW) - 12, y - 1);
+            Ui.drawText(fr, title, (leftSide ? ClientPrefs.pinnedXInset : right - titleW), y, titleColor | alpha << 24, Integer.MAX_VALUE);
+            if (celebrating && ClientPrefs.trackerVisibility.equals("Quests only")) {
+                drawCheck(fr, (leftSide ? ClientPrefs.pinnedXInset : right - titleW) - 12, y - 1, alpha);
             }
             y += 10;
             if (!details || ClientPrefs.trackerVisibility.equals("Quests only")) {
@@ -314,9 +328,18 @@ public final class ClientBootstrap {
                 if (shown++ >= 3) {
                     break;
                 }
-                long have = celebrating ? t.maxProgress() : Math.min(p.taskProgress(t.id()), t.maxProgress());
+                if (celebrating) {
+                    // The x/x count turns into a green check, and the whole line goes green with the title.
+                    String line = QuestText.task(t);
+                    int lineX = leftSide ? ClientPrefs.pinnedXInset : right - fr.getStringWidth(line) - 12;
+                    fr.drawStringWithShadow(line, lineX, y, DONE_GREEN | alpha << 24);
+                    drawCheck(fr, lineX + fr.getStringWidth(line) + 2, y - 1, alpha);
+                    y += 10;
+                    continue;
+                }
+                long have = Math.min(p.taskProgress(t.id()), t.maxProgress());
                 String text = QuestText.task(t) + (t.maxProgress() > 1 ? "  " + have + "/" + t.maxProgress() : "");
-                fr.drawStringWithShadow(text, (leftSide ? ClientPrefs.pinnedXInset : right - fr.getStringWidth(text)), y, celebrating ? DONE_GREEN : 0xDDDDDD);
+                fr.drawStringWithShadow(text, (leftSide ? ClientPrefs.pinnedXInset : right - fr.getStringWidth(text)), y, 0xDDDDDD);
                 y += 10;
             }
             y += 4;
@@ -325,10 +348,37 @@ public final class ClientBootstrap {
     }
 
     private static void drawCheck(FontRenderer fr, int x, int y) {
+        drawCheck(fr, x, y, 255);
+    }
+
+    private static void drawCheck(FontRenderer fr, int x, int y, int alpha) {
         if (QuestArt.available() && QuestArt.has("textures/gui/check_gray.png")) {
-            QuestArt.quad(QuestArt.guiTexture("check_gray"), x, y, 10, 10, 0xFF55FF55);
+            QuestArt.quad(QuestArt.guiTexture("check_gray"), x, y, 10, 10, alpha << 24 | 0x55FF55);
         } else {
-            fr.drawStringWithShadow(fr.getStringWidth("✔") > 0 ? "✔" : "v", x + 1, y + 1, DONE_GREEN);
+            fr.drawStringWithShadow(fr.getStringWidth("✔") > 0 ? "✔" : "v", x + 1, y + 1, DONE_GREEN | alpha << 24);
         }
+    }
+
+    /**
+     * The quests auto-pin lists, plus those from the last frame that were just completed: they stay for
+     * {@link #CELEBRATE_HOLD_MS} all green, then fade for {@link #CELEBRATE_FADE_MS}, and then leave the list.
+     */
+    private static List<String> withAutoCelebration(List<String> available, long now) {
+        TeamProgress p = ClientQuests.progress();
+        java.util.Set<String> listed = new java.util.HashSet<>(available);
+        List<String> out = new java.util.ArrayList<>(available);
+        for (int i = 0; i < autoShown.size(); i++) {
+            String id = autoShown.get(i);
+            if (listed.contains(id) || !p.isCompleted(id)) {
+                continue;
+            }
+            long at = DONE_AT.computeIfAbsent(id, k -> now);
+            if (now < at + CELEBRATE_HOLD_MS + CELEBRATE_FADE_MS) {
+                out.add(Math.min(i, out.size()), id);
+            }
+        }
+        DONE_AT.keySet().retainAll(out);
+        autoShown = out;
+        return out;
     }
 }
