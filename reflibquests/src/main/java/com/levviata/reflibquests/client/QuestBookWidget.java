@@ -69,7 +69,9 @@ final class QuestBookWidget extends Widget {
     private static String selectedQuest = "";
 
     private static final java.util.Set<String> SELECTION = new java.util.LinkedHashSet<>();
+    private static final java.util.Set<String> IMAGE_SELECTION = new java.util.LinkedHashSet<>();
     private static final List<String> COPIED = new ArrayList<>();
+    private static final List<String> COPIED_IMAGES = new ArrayList<>();
     private static String selectionChapter = "";
 
     private static boolean crosshairs;
@@ -80,7 +82,12 @@ final class QuestBookWidget extends Widget {
     private static void syncSelection(Chapter chapter) {
         if (!chapter.id.equals(selectionChapter)) {
             SELECTION.clear();
+            IMAGE_SELECTION.clear();
             selectionChapter = chapter.id;
+        }
+        // A quest's panel being open, whichever way it was opened, leaves no picture selected.
+        if (!selectedQuest.isEmpty()) {
+            IMAGE_SELECTION.clear();
         }
     }
     private static int stateVersion = -1;
@@ -121,63 +128,362 @@ final class QuestBookWidget extends Widget {
     private static String lastDetailQuest = "";
     private static final String[] SHAPE_CYCLE = {"", "circle", "square", "diamond", "hexagon", "octagon", "pentagon", "heart", "gear", "rsquare"};
 
+    /** The quest that was picked up to be moved, or null when the picked-up item is a picture (see movingImage). */
     private Quest movingQuest;
     private double ghostX;
     private double ghostY;
 
+    /** Where the picked-up item stood when it was picked up; the others in the move keep their distance from it. */
+    private double anchorX;
+    private double anchorY;
+
+    /** The other quests and pictures that move along with the picked-up one. Locked pictures are never in here. */
     private final List<Quest> moveGroup = new ArrayList<>();
+    private final List<String> moveImages = new ArrayList<>();
+
+    /** A paste being placed: the copies wait for a click while a preview follows the cursor. */
+    private boolean pasting;
+    private String pasteChapter = "";
+    private final List<String> pasteQuests = new ArrayList<>();
+    private final List<String> pastePictures = new ArrayList<>();
+    private boolean pasteLink;
+    private boolean pasteDeps = true;
+    private double pasteMinX;
+    private double pasteMinY;
+
+    private boolean moving() {
+        return movingQuest != null || !movingImage.isEmpty() || pasting;
+    }
+
+    private static String lockedMoveText(int locked) {
+        return locked == 1 ? "This image's position is locked" : "These images' positions are locked";
+    }
+
+    private static String lockedDeleteText(int locked) {
+        return locked == 1 ? "Locked image was not deleted" : "Locked images were not deleted";
+    }
+
+    private int lockedSelectedImages(Chapter chapter) {
+        int locked = 0;
+        for (Definitions.ChapterImage img : chapter.images) {
+            if (IMAGE_SELECTION.contains(img.id()) && com.levviata.reflibquests.model.BookEditor.isLocked(img)) {
+                locked++;
+            }
+        }
+        return locked;
+    }
 
     private void startQuestMove(Quest q) {
         playClick();
         movingQuest = q;
+        movingImage = "";
+        anchorX = q.x;
+        anchorY = q.y;
         ghostX = q.x;
         ghostY = q.y;
         pressedOnMap = false;
-        moveGroup.clear();
+        collectMoveGroup(SELECTION.contains(q.id));
+    }
+
+    /**
+     * Picks a picture up, so it can be placed where its preview ends up. A picture whose position is locked is not picked
+     * up: the move is refused with a note in the change history and the selection stays as it is.
+     */
+    private boolean startImageMove(Definitions.ChapterImage target) {
         QuestBook book = ClientQuests.book();
         Chapter chapter = book == null ? null : currentChapter(book);
-        if (chapter != null && SELECTION.contains(q.id) && SELECTION.size() > 1) {
-            for (Quest other : chapter.quests) {
-                if (SELECTION.contains(other.id) && other != q) {
-                    moveGroup.add(other);
+        boolean selected = IMAGE_SELECTION.contains(target.id());
+        if (com.levviata.reflibquests.model.BookEditor.isLocked(target)) {
+            ChangeLog.add(lockedMoveText(selected && chapter != null ? Math.max(1, lockedSelectedImages(chapter)) : 1), "", "");
+            return false;
+        }
+        movingQuest = null;
+        movingImage = target.id();
+        anchorX = target.raw().getDouble("x", 0);
+        anchorY = target.raw().getDouble("y", 0);
+        ghostX = anchorX;
+        ghostY = anchorY;
+        pressedOnMap = false;
+        collectMoveGroup(selected);
+        return true;
+    }
+
+    private void collectMoveGroup(boolean anchorSelected) {
+        moveGroup.clear();
+        moveImages.clear();
+        QuestBook book = ClientQuests.book();
+        Chapter chapter = book == null ? null : currentChapter(book);
+        if (chapter == null || !anchorSelected || SELECTION.size() + IMAGE_SELECTION.size() <= 1) {
+            return;
+        }
+        for (Quest other : chapter.quests) {
+            if (SELECTION.contains(other.id) && other != movingQuest) {
+                moveGroup.add(other);
+            }
+        }
+        int locked = 0;
+        for (Definitions.ChapterImage img : chapter.images) {
+            if (!IMAGE_SELECTION.contains(img.id()) || img.id().equals(movingImage)) {
+                continue;
+            }
+            if (com.levviata.reflibquests.model.BookEditor.isLocked(img)) {
+                locked++;
+            } else {
+                moveImages.add(img.id());
+            }
+        }
+        if (locked > 0) {
+            ChangeLog.add(lockedMoveText(locked), "", "");
+        }
+    }
+
+    private static DataNode.Compound placed(String id, double x, double y) {
+        return DataNode.Compound.empty().with("id", id).with("x", x).with("y", y);
+    }
+
+    /** Ends a move or a paste being placed: with keep the items land on the preview, without it everything stays as it was. */
+    private void endMove(boolean keep) {
+        if (pasting) {
+            if (keep) {
+                confirmPaste();
+            } else {
+                pasting = false;
+            }
+            return;
+        }
+        Quest q = movingQuest;
+        String imageId = movingImage;
+        List<Quest> group = new ArrayList<>(moveGroup);
+        List<String> others = new ArrayList<>(moveImages);
+        movingQuest = null;
+        movingImage = "";
+        moveGroup.clear();
+        moveImages.clear();
+        if (q == null && imageId.isEmpty()) {
+            return;
+        }
+        if (!keep) {
+            return;
+        }
+        playClick();
+        if (ghostX == anchorX && ghostY == anchorY) {
+            return;
+        }
+        QuestBook book = ClientQuests.book();
+        Chapter chapter = book == null ? null : currentChapter(book);
+        double dx = ghostX - anchorX;
+        double dy = ghostY - anchorY;
+        List<DataNode> questMoves = new ArrayList<>();
+        List<DataNode> imageMoves = new ArrayList<>();
+        if (q != null) {
+            questMoves.add(placed(q.id, q.x + dx, q.y + dy));
+        }
+        for (Quest other : group) {
+            questMoves.add(placed(other.id, other.x + dx, other.y + dy));
+        }
+        List<String> pictures = new ArrayList<>();
+        if (!imageId.isEmpty()) {
+            pictures.add(imageId);
+        }
+        pictures.addAll(others);
+        for (String id : pictures) {
+            Definitions.ChapterImage img = chapter == null ? null : imageById(chapter, id);
+            if (img != null && !com.levviata.reflibquests.model.BookEditor.isLocked(img)) {
+                imageMoves.add(placed(id, img.raw().getDouble("x", 0) + dx, img.raw().getDouble("y", 0) + dy));
+            }
+        }
+        if (group.isEmpty() && others.isEmpty() && q != null) {
+            send("move_quest", args("id", q.id, "x", q.x + dx, "y", q.y + dy));
+        } else if (group.isEmpty() && others.isEmpty() && imageMoves.size() == 1) {
+            DataNode.Compound m = (DataNode.Compound) imageMoves.get(0);
+            send("move_image", args("id", m.getString("id", ""), "x", m.getDouble("x", 0), "y", m.getDouble("y", 0)));
+        } else if (!questMoves.isEmpty() || !imageMoves.isEmpty()) {
+            send("move_items", DataNode.Compound.empty().with("moves", new DataNode.Lst(questMoves)).with("images", new DataNode.Lst(imageMoves)));
+        }
+        SELECTION.clear();
+        IMAGE_SELECTION.clear();
+    }
+
+    private static double[] copiedCorner(QuestBook book, List<String> quests, List<String> pictures) {
+        double minX = Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE;
+        boolean any = false;
+        for (String id : quests) {
+            Quest src = book.quest(id);
+            if (src != null) {
+                minX = Math.min(minX, src.x);
+                minY = Math.min(minY, src.y);
+                any = true;
+            }
+        }
+        for (String id : pictures) {
+            Definitions.ChapterImage src = findImage(book, id);
+            if (src != null) {
+                minX = Math.min(minX, src.raw().getDouble("x", 0));
+                minY = Math.min(minY, src.raw().getDouble("y", 0));
+                any = true;
+            }
+        }
+        return any ? new double[] {minX, minY} : null;
+    }
+
+    private static Definitions.ChapterImage findImage(QuestBook book, String id) {
+        for (Chapter c : book.chapters()) {
+            for (Definitions.ChapterImage img : c.images) {
+                if (img.id().equals(id)) {
+                    return img;
                 }
             }
         }
+        return null;
     }
 
-    private void endQuestMove(boolean keep) {
-        Quest q = movingQuest;
-        movingQuest = null;
-        List<Quest> group = new ArrayList<>(moveGroup);
-        moveGroup.clear();
-        if (q == null) {
+    /** Puts copies of the given quests and pictures on the chapter, the group's top-left corner on (x, y). */
+    private static void sendPaste(Chapter chapter, QuestBook book, List<String> quests, List<String> pictures, boolean link, boolean deps, double x, double y) {
+        double[] corner = copiedCorner(book, quests, pictures);
+        if (corner == null) {
             return;
         }
-        if (keep) {
-            playClick();
-        }
-        if (keep && (ghostX != q.x || ghostY != q.y)) {
-            double dx = ghostX - q.x;
-            double dy = ghostY - q.y;
-            List<DataNode> moves = new ArrayList<>();
-            for (Quest other : group) {
-                other.x += dx;
-                other.y += dy;
-                moves.add(DataNode.Compound.empty().with("id", other.id).with("x", other.x).with("y", other.y));
+        List<DataNode> imageIds = new ArrayList<>();
+        pictures.forEach(id -> imageIds.add(new DataNode.Str(id)));
+        if (link) {
+            for (String id : quests) {
+                Quest src = book.quest(id);
+                if (src != null) {
+                    send("create_link", args("chapter", chapter.id, "quest", id, "x", x + (src.x - corner[0]), "y", y + (src.y - corner[1])));
+                }
             }
-            q.x = ghostX;
-            q.y = ghostY;
-            if (group.isEmpty()) {
-                send("move_quest", args("id", q.id, "x", q.x, "y", q.y));
-            } else {
-                moves.add(DataNode.Compound.empty().with("id", q.id).with("x", q.x).with("y", q.y));
-                send("move_quests", DataNode.Compound.empty().with("moves", new DataNode.Lst(moves)));
+            double[] pictureCorner = copiedCorner(book, List.of(), pictures);
+            if (pictureCorner != null) {
+                // Pictures are pasted as normal copies, keeping their place in the group.
+                send("paste_items", args("chapter", chapter.id, "x", x + (pictureCorner[0] - corner[0]), "y", y + (pictureCorner[1] - corner[1]), "deps", deps)
+                        .with("ids", new DataNode.Lst(List.of())).with("images", new DataNode.Lst(imageIds)));
             }
-            SELECTION.clear();
+            return;
         }
+        List<DataNode> questIds = new ArrayList<>();
+        quests.forEach(id -> questIds.add(new DataNode.Str(id)));
+        send("paste_items", args("chapter", chapter.id, "x", x, "y", y, "deps", deps)
+                .with("ids", new DataNode.Lst(questIds)).with("images", new DataNode.Lst(imageIds)));
+    }
+
+    private void confirmPaste() {
+        QuestBook book = ClientQuests.book();
+        Chapter chapter = book == null ? null : book.chapter(pasteChapter);
+        pasting = false;
+        if (book == null || chapter == null) {
+            return;
+        }
+        playClick();
+        sendPaste(chapter, book, new ArrayList<>(pasteQuests), new ArrayList<>(pastePictures), pasteLink, pasteDeps, ghostX, ghostY);
+    }
+
+    /** A paste with a locked picture in it is placed by clicking, so its copies, unlocked until then, can be lined up first. */
+    private void startPaste(Chapter chapter, QuestBook book, boolean link, boolean deps) {
+        double[] corner = copiedCorner(book, COPIED, COPIED_IMAGES);
+        if (corner == null) {
+            return;
+        }
+        pasteChapter = chapter.id;
+        pasteQuests.clear();
+        pastePictures.clear();
+        COPIED.stream().filter(id -> book.quest(id) != null).forEach(pasteQuests::add);
+        COPIED_IMAGES.stream().filter(id -> findImage(book, id) != null).forEach(pastePictures::add);
+        pasteLink = link;
+        pasteDeps = deps;
+        pasteMinX = corner[0];
+        pasteMinY = corner[1];
+        movingQuest = null;
+        movingImage = "";
+        moveGroup.clear();
+        moveImages.clear();
+        pasting = true;
+        updateGhost();
+    }
+
+    /** Pastes what was copied: at once, or after a preview when a picture in it is locked. */
+    private void pasteCopied(Chapter chapter, QuestBook book, boolean link) {
+        boolean deps = !GuiScreen.isShiftKeyDown();
+        boolean locked = false;
+        for (String id : COPIED_IMAGES) {
+            Definitions.ChapterImage img = findImage(book, id);
+            locked |= img != null && com.levviata.reflibquests.model.BookEditor.isLocked(img);
+        }
+        if (locked) {
+            startPaste(chapter, book, link, deps);
+            return;
+        }
+        ViewTransform v = viewFor(chapter, mapRect());
+        sendPaste(chapter, book, new ArrayList<>(COPIED), new ArrayList<>(COPIED_IMAGES), link, deps,
+                snapUnits(v.worldX(lastMouseX) / GRID), snapUnits(v.worldY(lastMouseY) / GRID));
+    }
+
+    private double previewDx() {
+        return pasting ? ghostX - pasteMinX : ghostX - anchorX;
+    }
+
+    private double previewDy() {
+        return pasting ? ghostY - pasteMinY : ghostY - anchorY;
+    }
+
+    private List<Quest> previewQuests(QuestBook book, Chapter chapter) {
+        List<Quest> out = new ArrayList<>();
+        if (pasting) {
+            for (String id : pasteQuests) {
+                Quest q = book.quest(id);
+                if (q != null) {
+                    out.add(q);
+                }
+            }
+            return out;
+        }
+        if (movingQuest != null && chapter.quests.contains(movingQuest)) {
+            out.add(movingQuest);
+        }
+        moveGroup.stream().filter(chapter.quests::contains).forEach(out::add);
+        return out;
+    }
+
+    private List<Definitions.ChapterImage> previewImages(QuestBook book, Chapter chapter) {
+        List<Definitions.ChapterImage> out = new ArrayList<>();
+        if (pasting) {
+            for (String id : pastePictures) {
+                Definitions.ChapterImage img = findImage(book, id);
+                if (img != null) {
+                    out.add(img);
+                }
+            }
+            return out;
+        }
+        if (!movingImage.isEmpty()) {
+            Definitions.ChapterImage anchor = imageById(chapter, movingImage);
+            if (anchor != null) {
+                out.add(anchor);
+            }
+        }
+        for (String id : moveImages) {
+            Definitions.ChapterImage img = imageById(chapter, id);
+            if (img != null) {
+                out.add(img);
+            }
+        }
+        return out;
+    }
+
+    /** Whether the picture is one of those being carried by a move (not by a paste). */
+    private boolean carried(String imageId) {
+        return !pasting && (movingImage.equals(imageId) || moveImages.contains(imageId));
     }
 
     private boolean boxing;
+
+    /** A press on a picture that becomes a box when the mouse moves, and does the click's job when it does not. */
+    private boolean boxPending;
+    private String pendingImage = "";
+    private int pendingKind;
+    private static final int PRESS_PICK = 0;
+    private static final int PRESS_PROPERTIES = 1;
+    private static final int PRESS_COPY = 2;
     private int boxButton = 2;
     private int boxX0;
     private int boxY0;
@@ -456,7 +762,9 @@ final class QuestBookWidget extends Widget {
 
             Rect visibleMap = propsOpen() ? new Rect(map.x(), map.y(), map.width() - DETAIL_W, map.height()) : map;
             applyDragFromMouse();
-            followMovingImage(chapter);
+            if (pasting && !chapter.id.equals(pasteChapter)) {
+                pasting = false;
+            }
             scissor(visibleMap);
             drawMap(fr, book, engine, p, chapter, map);
             unscissor();
@@ -498,7 +806,12 @@ final class QuestBookWidget extends Widget {
     }
 
     private void applyDragFromMouse() {
-        if (movingQuest != null) {
+        if (boxPending && Math.abs(lastMouseX - boxX0) + Math.abs(lastMouseY - boxY0) > 4) {
+            boxPending = false;
+            pendingImage = "";
+            boxing = true;
+        }
+        if (moving()) {
             updateGhost();
             return;
         }
@@ -1216,6 +1529,8 @@ final class QuestBookWidget extends Widget {
         nodes.forEach(q -> levels.add(q.z + 0.0));
         double lowestQuest = levels.isEmpty() ? Double.POSITIVE_INFINITY : levels.first();
         images.forEach(img -> levels.add(ImageDepth.of(img) + 0.0));
+        List<Definitions.ChapterImage> previews = moving() ? previewImages(book, chapter) : List.of();
+        previews.forEach(img -> levels.add(ImageDepth.of(img) + 0.0));
         boolean guides = false;
         for (double level : levels) {
             List<Definitions.ChapterImage> here = images.stream().filter(img -> ImageDepth.of(img) == level).toList();
@@ -1225,9 +1540,7 @@ final class QuestBookWidget extends Widget {
                 guides = true;
                 drawMoveGuides(book, chapter, v, map);
             }
-            if (here.stream().anyMatch(img -> img.id().equals(movingImage))) {
-                drawImageTarget(chapter, v);
-            }
+            drawImagePreviews(v, previews, level, map);
             for (Quest q : nodes) {
                 if (q.z != level) {
                     continue;
@@ -1256,7 +1569,7 @@ final class QuestBookWidget extends Widget {
                     edge = Theme.color(themeKey, edge, q);
                 }
 
-                boolean beingMoved = movingQuest != null && (movingQuest.id.equals(q.id) || moveGroup.contains(q));
+                boolean beingMoved = movingQuest != null && movingQuest.id.equals(q.id) || moveGroup.contains(q);
                 boolean picked = isEditing() && SELECTION.contains(q.id);
                 float glow = beingMoved ? questPulse() : q.id.equals(hoverQuest) ? 1f : selected || picked ? questPulse() : 0f;
                 if (glow > 0f) {
@@ -1390,7 +1703,7 @@ final class QuestBookWidget extends Widget {
             rect(cxl, map.y(), 1, map.height(), 0x88FFFFFF);
             rect(map.x(), cyl, map.width(), 1, 0x88FFFFFF);
         }
-        if (isEditing() && movingQuest == null && movingImage.isEmpty() && !boxing && mouseOnMap && hoverQuest.isEmpty() && hoverImage.isEmpty() && menu.isEmpty()) {
+        if (isEditing() && !moving() && !boxing && !boxPending && mouseOnMap && hoverQuest.isEmpty() && hoverImage.isEmpty() && menu.isEmpty()) {
 
             Quest sample = new Quest("_");
             String rimShape = QuestArt.shapeName(book, chapter, sample);
@@ -1411,10 +1724,8 @@ final class QuestBookWidget extends Widget {
 
     /** The grid while a quest or picture is being moved, and the shaded place a quest will land on. */
     private void drawMoveGuides(QuestBook book, Chapter chapter, ViewTransform v, Rect map) {
-        if (movingQuest != null || !movingImage.isEmpty()) {
+        if (moving()) {
             drawMoveGrid(v, map);
-        }
-        if (movingQuest != null && chapter.quests.contains(movingQuest)) {
             drawMoveTarget(book, chapter, v);
         }
     }
@@ -1464,14 +1775,13 @@ final class QuestBookWidget extends Widget {
     }
 
     private void drawMoveTarget(QuestBook book, Chapter chapter, ViewTransform v) {
-        List<Quest> all = new ArrayList<>();
-        all.add(movingQuest);
-        all.addAll(moveGroup);
-        for (Quest mq : all) {
+        double dx = previewDx();
+        double dy = previewDy();
+        for (Quest mq : previewQuests(book, chapter)) {
             double gsize = NODE * com.levviata.reflibquests.model.Presets.size(book, mq) * v.zoom();
             int gs = Math.max(4, (int) Math.round(gsize));
-            int gx = (int) Math.round(v.screenX((ghostX + (mq.x - movingQuest.x)) * GRID) - gsize / 2);
-            int gy = (int) Math.round(v.screenY((ghostY + (mq.y - movingQuest.y)) * GRID) - gsize / 2);
+            int gx = (int) Math.round(v.screenX((mq.x + dx) * GRID) - gsize / 2);
+            int gy = (int) Math.round(v.screenY((mq.y + dy) * GRID) - gsize / 2);
             String gshape = QuestArt.shapeName(book, chapter, mq);
             if (QuestArt.hasShape(gshape)) {
                 net.minecraft.util.ResourceLocation solid = Ui.opaqueShape(gshape);
@@ -1482,20 +1792,56 @@ final class QuestBookWidget extends Widget {
         }
     }
 
-    /** Shades the place a picture being moved will land on. */
-    private void drawImageTarget(Chapter chapter, ViewTransform v) {
-        Definitions.ChapterImage img = imageById(chapter, movingImage);
-        if (img == null) {
+    /** The see-through copies of the pictures being moved or pasted, with a pulsing white rim, drawn at the pictures' own Z. */
+    private void drawImagePreviews(ViewTransform v, List<Definitions.ChapterImage> previews, double level, Rect map) {
+        if (previews.isEmpty()) {
             return;
         }
-        DataNode.Compound raw = img.raw();
-        int w = Math.max(4, (int) Math.round(raw.getDouble("width", 1) * GRID * IMAGE_SCALE * v.zoom()));
-        int h = Math.max(4, (int) Math.round(raw.getDouble("height", 1) * GRID * IMAGE_SCALE * v.zoom()));
+        double dx = previewDx();
+        double dy = previewDy();
+        for (Definitions.ChapterImage img : previews) {
+            if (ImageDepth.of(img) != level) {
+                continue;
+            }
+            double[] g = drawImageBody(v, img, map, dx, dy, 1f / 3f);
+            if (g != null) {
+                imageRim(g, pulsingWhite());
+            }
+        }
+    }
+
+    private static int pulsingWhite() {
+        return (int) (80 + 175 * questPulse()) << 24 | 0xFFFFFF;
+    }
+
+    /** The pulsing white wash of a picture that is selected or being moved: about 70% white at its brightest. */
+    private static void imageWash(double[] g) {
+        int alpha = (int) Math.round(0xB3 * questPulse());
+        if (alpha <= 0) {
+            return;
+        }
+        int w = Math.max(4, (int) Math.round(g[2]));
+        int h = Math.max(4, (int) Math.round(g[3]));
         GlStateManager.pushMatrix();
-        GlStateManager.translate(v.screenX(raw.getDouble("x", 0) * GRID), v.screenY(raw.getDouble("y", 0) * GRID), 0);
-        GlStateManager.rotate((float) raw.getDouble("rotation", 0), 0, 0, 1);
-        rect(-w / 2, -h / 2, w, h, 0x55FFFFFF);
+        GlStateManager.translate(g[0], g[1], 0);
+        GlStateManager.rotate((float) g[4], 0, 0, 1);
+        rect(-w / 2, -h / 2, w, h, alpha << 24 | 0xFFFFFF);
         GlStateManager.popMatrix();
+    }
+
+    private static void imageRim(double[] g, int argb) {
+        double a = Math.toRadians(g[4]);
+        double cs = Math.cos(a);
+        double sn = Math.sin(a);
+        double w = g[2];
+        double h = g[3];
+        double[][] c = {{-w / 2, -h / 2}, {w / 2, -h / 2}, {w / 2, h / 2}, {-w / 2, h / 2}};
+        for (int k = 0; k < 4; k++) {
+            double[] p1 = c[k];
+            double[] p2 = c[(k + 1) % 4];
+            slantedLine(g[0] + p1[0] * cs - p1[1] * sn, g[1] + p1[0] * sn + p1[1] * cs,
+                    g[0] + p2[0] * cs - p2[1] * sn, g[1] + p2[0] * sn + p2[1] * cs, 2.0, argb);
+        }
     }
 
     private static int mixColour(int a, int b, float t) {
@@ -1799,9 +2145,8 @@ final class QuestBookWidget extends Widget {
     private static String hoverQuest = "";
     private static String hoverImage = "";
     private static long hoverImageSince;
-    private static String movingImage = "";
-    private static double movingOrigX;
-    private static double movingOrigY;
+    /** The picture that was picked up to be moved, or empty when the picked-up item is a quest (see movingQuest). */
+    private String movingImage = "";
 
     private double[] imageGeo(Definitions.ChapterImage img, ViewTransform v) {
         DataNode.Compound raw = img.raw();
@@ -1873,23 +2218,16 @@ final class QuestBookWidget extends Widget {
         items.add(new MenuItem("Resize", "", "lib:resize", false, () -> startImageMode("resize", target)));
         items.add(new MenuItem("Rotate", "", "lib:refresh", false, () -> startImageMode("rotate", target)));
         items.add(new MenuItem("Copy ID", "", "lib:info", false, () -> GuiScreen.setClipboardString(target.id())));
-        items.add(new MenuItem("Delete", "", "lib:remove", false, () -> send("delete_image", args("id", target.id()))));
+        items.add(new MenuItem("Delete", "", "lib:remove", false, () -> {
+            if (com.levviata.reflibquests.model.BookEditor.isLocked(target)) {
+                ChangeLog.add(lockedDeleteText(1), "", "");
+            } else {
+                send("delete_image", args("id", target.id()));
+            }
+        }));
         menu = items;
         menuX = lastMouseX;
         menuY = lastMouseY;
-    }
-
-    /** Picks a picture up, unless its position is locked, which is noted in the change history. */
-    private boolean startImageMove(Definitions.ChapterImage target) {
-        if (target.raw().getBool("position_locked", false)) {
-            ChangeLog.add("This image's position is locked", "", "");
-            return false;
-        }
-        movingImage = target.id();
-        movingOrigX = target.raw().getDouble("x", 0);
-        movingOrigY = target.raw().getDouble("y", 0);
-        pressedOnMap = false;
-        return true;
     }
 
     private String imgMode = "";
@@ -2015,53 +2353,6 @@ final class QuestBookWidget extends Widget {
         fr.drawStringWithShadow("Esc: cancel", bx + 6, by + 26, 0xFFFFFF);
     }
 
-    private void replaceImage(Chapter chapter, String id, double x, double y) {
-        for (int i = 0; i < chapter.images.size(); i++) {
-            Definitions.ChapterImage img = chapter.images.get(i);
-            if (img.id().equals(id)) {
-                chapter.images.set(i, new Definitions.ChapterImage(id, img.raw().with("x", x).with("y", y)));
-                return;
-            }
-        }
-    }
-
-    private void followMovingImage(Chapter chapter) {
-        if (movingImage.isEmpty()) {
-            return;
-        }
-        double factor = new ScaledResolution(mc()).getScaleFactor();
-        double px = Mouse.getX() / factor;
-        double py = (mc().displayHeight - Mouse.getY()) / factor;
-        ViewTransform v = viewFor(chapter, mapRect());
-        replaceImage(chapter, movingImage, snapUnits(v.worldX(px) / GRID), snapUnits(v.worldY(py) / GRID));
-    }
-
-    private void dropImage() {
-        QuestBook book = ClientQuests.book();
-        Chapter c = book == null ? null : currentChapter(book);
-        String id = movingImage;
-        movingImage = "";
-        if (c == null) {
-            return;
-        }
-        for (Definitions.ChapterImage img : c.images) {
-            double x = img.raw().getDouble("x", 0);
-            double y = img.raw().getDouble("y", 0);
-            if (img.id().equals(id) && (x != movingOrigX || y != movingOrigY)) {
-                send("move_image", args("id", id, "x", x, "y", y));
-            }
-        }
-    }
-
-    private void cancelMove() {
-        QuestBook book = ClientQuests.book();
-        Chapter c = book == null ? null : currentChapter(book);
-        String id = movingImage;
-        movingImage = "";
-        if (c != null && !id.isEmpty()) {
-            replaceImage(c, id, movingOrigX, movingOrigY);
-        }
-    }
     private static final Map<String, Boolean> CHAPTER_ALERT = new HashMap<>();
     private static boolean anyAlert;
     private static long alertRefreshAt;
@@ -2134,82 +2425,107 @@ final class QuestBookWidget extends Widget {
         if (list.isEmpty()) {
             return;
         }
-        Minecraft mc = mc();
         for (Definitions.ChapterImage img : list) {
-            DataNode.Compound raw = img.raw();
-            String tex = raw.getString("image", "");
-            if (tex.isEmpty() || raw.getBool("dev", false) && !isEditing()) {
+            double[] g = drawImageBody(v, img, map, 0, 0, 1f);
+            if (g == null || !isEditing()) {
                 continue;
             }
-            net.minecraft.util.ResourceLocation loc;
-            try {
-                loc = new net.minecraft.util.ResourceLocation(tex);
-            } catch (RuntimeException ex) {
-                continue;
+            String id = img.id();
+            boolean picked = IMAGE_SELECTION.contains(id) || carried(id);
+            if (picked) {
+                imageWash(g);
+                imageRim(g, pulsingWhite());
             }
-            double w = raw.getDouble("width", 1) * GRID * IMAGE_SCALE * v.zoom();
-            double h = raw.getDouble("height", 1) * GRID * IMAGE_SCALE * v.zoom();
-            double cx = v.screenX(raw.getDouble("x", 0) * GRID);
-            double cy = v.screenY(raw.getDouble("y", 0) * GRID);
-            double reach = Math.max(w, h) * 0.75;
-            net.minecraft.entity.item.EntityPainting.EnumArt art = paintingArt(tex);
-            if (cx + reach < map.x() || cx - reach > map.x() + map.width() || cy + reach < map.y() || cy - reach > map.y() + map.height()
-                    || !DescriptionView.textureExists(mc, loc) && art == null) {
-                continue;
+            if (boxing && boxOver(img, g)) {
+                imageRim(g, 0xFFFFFFFF);
+            } else if (!picked && id.equals(hoverImage) && !moving()) {
+                imageRim(g, 0xFFFFFFFF);
             }
-            int alpha = Math.max(0, Math.min(255, raw.getInt("alpha", 255)));
-            if (art != null && !DescriptionView.textureExists(mc, loc)) {
-                GlStateManager.pushMatrix();
-                GlStateManager.translate(cx, cy, 0);
-                GlStateManager.rotate((float) raw.getDouble("rotation", 0), 0, 0, 1);
-                mc.getTextureManager().bindTexture(PAINTING_SHEET);
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-                GlStateManager.enableBlend();
-                GlStateManager.color(1f, 1f, 1f, alpha / 255f);
-                float u0 = art.offsetX / 256f;
-                float v0 = art.offsetY / 256f;
-                float u1 = (art.offsetX + art.sizeX) / 256f;
-                float v1 = (art.offsetY + art.sizeY) / 256f;
-                net.minecraft.client.renderer.Tessellator tess = net.minecraft.client.renderer.Tessellator.getInstance();
-                net.minecraft.client.renderer.BufferBuilder buf = tess.getBuffer();
-                buf.begin(GL11.GL_QUADS, net.minecraft.client.renderer.vertex.DefaultVertexFormats.POSITION_TEX);
-                buf.pos(-w / 2, h / 2, 0).tex(u0, v1).endVertex();
-                buf.pos(w / 2, h / 2, 0).tex(u1, v1).endVertex();
-                buf.pos(w / 2, -h / 2, 0).tex(u1, v0).endVertex();
-                buf.pos(-w / 2, -h / 2, 0).tex(u0, v0).endVertex();
-                tess.draw();
-                GlStateManager.color(1f, 1f, 1f, 1f);
-                GlStateManager.popMatrix();
-                continue;
-            }
+        }
+    }
+
+    /** Whether the selection box being dragged would select the picture: it touches it, unless it lies inside a locked one. */
+    private boolean boxOver(Definitions.ChapterImage img, double[] g) {
+        return boxSelects(img, g, Math.min(boxX0, lastMouseX), Math.min(boxY0, lastMouseY), Math.max(boxX0, lastMouseX), Math.max(boxY0, lastMouseY));
+    }
+
+    private static boolean boxSelects(Definitions.ChapterImage img, double[] g, double x0, double y0, double x1, double y1) {
+        if (!com.levviata.reflibquests.model.ImageBox.touches(g[0], g[1], g[2], g[3], g[4], x0, y0, x1, y1)) {
+            return false;
+        }
+        return !(com.levviata.reflibquests.model.BookEditor.isLocked(img)
+                && com.levviata.reflibquests.model.ImageBox.inside(g[0], g[1], g[2], g[3], g[4], x0, y0, x1, y1));
+    }
+
+    /**
+     * Draws one picture, moved by (shiftX, shiftY) world units and with its see-through amount scaled by alphaScale.
+     * Returns where it was drawn as {centre x, centre y, width, height, rotation}, or null when it is not drawn.
+     */
+    @javax.annotation.Nullable
+    private double[] drawImageBody(ViewTransform v, Definitions.ChapterImage img, Rect map, double shiftX, double shiftY, float alphaScale) {
+        Minecraft mc = mc();
+        DataNode.Compound raw = img.raw();
+        String tex = raw.getString("image", "");
+        if (tex.isEmpty() || raw.getBool("dev", false) && !isEditing()) {
+            return null;
+        }
+        net.minecraft.util.ResourceLocation loc;
+        try {
+            loc = new net.minecraft.util.ResourceLocation(tex);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+        double w = raw.getDouble("width", 1) * GRID * IMAGE_SCALE * v.zoom();
+        double h = raw.getDouble("height", 1) * GRID * IMAGE_SCALE * v.zoom();
+        double cx = v.screenX((raw.getDouble("x", 0) + shiftX) * GRID);
+        double cy = v.screenY((raw.getDouble("y", 0) + shiftY) * GRID);
+        double reach = Math.max(w, h) * 0.75;
+        net.minecraft.entity.item.EntityPainting.EnumArt art = paintingArt(tex);
+        if (cx + reach < map.x() || cx - reach > map.x() + map.width() || cy + reach < map.y() || cy - reach > map.y() + map.height()
+                || !DescriptionView.textureExists(mc, loc) && art == null) {
+            return null;
+        }
+        double[] where = {cx, cy, w, h, raw.getDouble("rotation", 0)};
+        int alpha = Math.max(0, Math.min(255, Math.round(Math.max(0, Math.min(255, raw.getInt("alpha", 255))) * alphaScale)));
+        if (art != null && !DescriptionView.textureExists(mc, loc)) {
             GlStateManager.pushMatrix();
             GlStateManager.translate(cx, cy, 0);
             GlStateManager.rotate((float) raw.getDouble("rotation", 0), 0, 0, 1);
-
-            mc.getTextureManager().bindTexture(loc);
-            boolean sprite = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH) <= 128
-                    && GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT) <= 128;
-            if (sprite) {
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-            }
-            QuestArt.quad(loc, -w / 2, -h / 2, w, h, alpha << 24 | 0xFFFFFF, !sprite);
+            mc.getTextureManager().bindTexture(PAINTING_SHEET);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+            GlStateManager.enableBlend();
+            GlStateManager.color(1f, 1f, 1f, alpha / 255f);
+            float u0 = art.offsetX / 256f;
+            float v0 = art.offsetY / 256f;
+            float u1 = (art.offsetX + art.sizeX) / 256f;
+            float v1 = (art.offsetY + art.sizeY) / 256f;
+            net.minecraft.client.renderer.Tessellator tess = net.minecraft.client.renderer.Tessellator.getInstance();
+            net.minecraft.client.renderer.BufferBuilder buf = tess.getBuffer();
+            buf.begin(GL11.GL_QUADS, net.minecraft.client.renderer.vertex.DefaultVertexFormats.POSITION_TEX);
+            buf.pos(-w / 2, h / 2, 0).tex(u0, v1).endVertex();
+            buf.pos(w / 2, h / 2, 0).tex(u1, v1).endVertex();
+            buf.pos(w / 2, -h / 2, 0).tex(u1, v0).endVertex();
+            buf.pos(-w / 2, -h / 2, 0).tex(u0, v0).endVertex();
+            tess.draw();
+            GlStateManager.color(1f, 1f, 1f, 1f);
             GlStateManager.popMatrix();
-            if (isEditing() && (img.id().equals(hoverImage) || img.id().equals(movingImage))) {
-
-                double a = Math.toRadians(raw.getDouble("rotation", 0));
-                double cs = Math.cos(a);
-                double sn = Math.sin(a);
-                double[][] c = {{-w / 2, -h / 2}, {w / 2, -h / 2}, {w / 2, h / 2}, {-w / 2, h / 2}};
-                for (int k = 0; k < 4; k++) {
-                    double[] p1 = c[k];
-                    double[] p2 = c[(k + 1) % 4];
-                    slantedLine(cx + p1[0] * cs - p1[1] * sn, cy + p1[0] * sn + p1[1] * cs,
-                            cx + p2[0] * cs - p2[1] * sn, cy + p2[0] * sn + p2[1] * cs, 2.0, img.id().equals(movingImage) ? 0xFF6BD36B : 0xFFFFFFFF);
-                }
-            }
+            return where;
         }
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(cx, cy, 0);
+        GlStateManager.rotate((float) raw.getDouble("rotation", 0), 0, 0, 1);
+
+        mc.getTextureManager().bindTexture(loc);
+        boolean sprite = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH) <= 128
+                && GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT) <= 128;
+        if (sprite) {
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        }
+        QuestArt.quad(loc, -w / 2, -h / 2, w, h, alpha << 24 | 0xFFFFFF, !sprite);
+        GlStateManager.popMatrix();
+        return where;
     }
 
     private static void slantedLine(double x1, double y1, double x2, double y2, double thickness, int argb) {
@@ -3391,8 +3707,9 @@ final class QuestBookWidget extends Widget {
         double cy = v.worldY(map.y() + map.height() / 2.0) / GRID;
         double mx = snapUnits(v.worldX(mouseX) / GRID);
         double my = snapUnits(v.worldY(mouseY) / GRID);
-        int selected = SELECTION.isEmpty() ? (chapter.quests.stream().anyMatch(q -> q.id.equals(selectedQuest)) ? 1 : 0)
-                : (int) chapter.quests.stream().filter(q -> SELECTION.contains(q.id)).count();
+        int selected = SELECTION.isEmpty() && IMAGE_SELECTION.isEmpty() ? (chapter.quests.stream().anyMatch(q -> q.id.equals(selectedQuest)) ? 1 : 0)
+                : (int) chapter.quests.stream().filter(q -> SELECTION.contains(q.id)).count()
+                        + (int) chapter.images.stream().filter(img -> IMAGE_SELECTION.contains(img.id())).count();
         ClientPrefs.ensureLoaded();
         String lang = ClientPrefs.localeOverride.isEmpty()
                 ? mc().gameSettings.language.toLowerCase(java.util.Locale.ROOT) + " [Auto]"
@@ -4075,7 +4392,7 @@ final class QuestBookWidget extends Widget {
     private void updateGhost() {
         QuestBook book = ClientQuests.book();
         Chapter chapter = book == null ? null : currentChapter(book);
-        if (chapter == null || movingQuest == null) {
+        if (chapter == null || !moving()) {
             return;
         }
         double factor = new ScaledResolution(mc()).getScaleFactor();
@@ -4405,20 +4722,11 @@ final class QuestBookWidget extends Widget {
             inlineKind = "";
             return true;
         }
-        if (movingQuest != null) {
+        if (moving()) {
 
-            endQuestMove(button == 0 || button == 2);
+            endMove(button == 0 || button == 2);
             if (button == 1) {
                 selectedQuest = "";
-            }
-            return true;
-        }
-        if (!movingImage.isEmpty()) {
-            if (button == 0 || button == 2) {
-                playClick();
-                dropImage();
-            } else {
-                cancelMove();
             }
             return true;
         }
@@ -4520,9 +4828,8 @@ final class QuestBookWidget extends Widget {
                 Chapter here = currentChapter(ClientQuests.book());
                 Definitions.ChapterImage image = here == null ? null : imageAt(here, viewFor(here, mapRect()), mouseX, mouseY, true);
                 if (image != null) {
-                    if (startImageMove(image)) {
-                        playClick();
-                    }
+                    // Picks the picture up when the button comes back up without the mouse having moved; moving it makes a box.
+                    pressOnImage(image, 2, PRESS_PICK, mouseX, mouseY);
                     return true;
                 }
                 boxing = true;
@@ -4533,6 +4840,13 @@ final class QuestBookWidget extends Widget {
             }
             boolean alt = org.lwjgl.input.Keyboard.isKeyDown(Keyboard.KEY_LMENU) || org.lwjgl.input.Keyboard.isKeyDown(Keyboard.KEY_RMENU);
             if (button == 0 && alt && hit == null) {
+                Chapter here = currentChapter(ClientQuests.book());
+                Definitions.ChapterImage image = here == null ? null : imageAt(here, viewFor(here, mapRect()), mouseX, mouseY, true);
+                if (image != null) {
+                    // Right Alt copies the picture and Left Alt opens its properties, unless the mouse moves: then it is a box.
+                    pressOnImage(image, 0, Keyboard.isKeyDown(Keyboard.KEY_RMENU) ? PRESS_COPY : PRESS_PROPERTIES, mouseX, mouseY);
+                    return true;
+                }
                 boxing = true;
                 boxButton = 0;
                 boxX0 = mouseX;
@@ -4542,6 +4856,7 @@ final class QuestBookWidget extends Widget {
             if (button == 0 && Keyboard.isKeyDown(Keyboard.KEY_RMENU) && hit != null) {
 
                 COPIED.clear();
+                COPIED_IMAGES.clear();
                 COPIED.add(hit.id);
                 mc().getToastGui().add(new QuestToast("Copied object:", QuestText.titlePlain(hit), null, true));
                 return true;
@@ -4566,6 +4881,47 @@ final class QuestBookWidget extends Widget {
         return overPanel(mouseX, mouseY) || listRect().contains(mouseX, mouseY);
     }
 
+    private void pressOnImage(Definitions.ChapterImage image, int button, int kind, int mouseX, int mouseY) {
+        boxPending = true;
+        pendingImage = image.id();
+        pendingKind = kind;
+        boxButton = button;
+        boxX0 = mouseX;
+        boxY0 = mouseY;
+    }
+
+    /** What a press on a picture does when the button comes back up without the mouse having moved. */
+    private void finishImagePress() {
+        QuestBook book = ClientQuests.book();
+        Chapter chapter = book == null ? null : currentChapter(book);
+        Definitions.ChapterImage image = chapter == null ? null : imageById(chapter, pendingImage);
+        int kind = pendingKind;
+        boxPending = false;
+        pendingImage = "";
+        if (image == null) {
+            return;
+        }
+        if (kind == PRESS_PICK) {
+            if (startImageMove(image)) {
+                playClick();
+            }
+        } else if (kind == PRESS_PROPERTIES) {
+            mc().displayGuiScreen(new ImagePropertiesScreen(mc().currentScreen, image));
+        } else {
+            copyImage(image);
+        }
+    }
+
+    /** Copies just this picture, and says which one: its title, or "Image X (ID)" with X the pictures selected (1 at least). */
+    private void copyImage(Definitions.ChapterImage image) {
+        COPIED.clear();
+        COPIED_IMAGES.clear();
+        COPIED_IMAGES.add(image.id());
+        String title = RichText.stripCodes(image.raw().getString("title", "")).strip();
+        String shown = title.isEmpty() ? "Image " + Math.max(1, IMAGE_SELECTION.size()) + " (" + image.id() + ")" : title;
+        mc().getToastGui().add(new QuestToast("Copied object:", shown, null, true));
+    }
+
     @Override
     protected boolean onDrag(int mouseX, int mouseY, int button, int dx, int dy) {
         if (draggingListBar) {
@@ -4581,6 +4937,10 @@ final class QuestBookWidget extends Widget {
             draggingListBar = false;
             return true;
         }
+        if (boxPending && button == boxButton) {
+            finishImagePress();
+            return true;
+        }
         if (boxing && button == boxButton) {
             boxing = false;
             QuestBook book = ClientQuests.book();
@@ -4594,6 +4954,18 @@ final class QuestBookWidget extends Widget {
                 boolean toggle = GuiScreen.isCtrlKeyDown();
                 if (!toggle) {
                     SELECTION.clear();
+                    IMAGE_SELECTION.clear();
+                }
+                for (Definitions.ChapterImage img : chapter.images) {
+                    double[] g = imageGeo(img, v);
+                    if (g == null || !boxSelects(img, g, x0, y0, x1, y1)) {
+                        continue;
+                    }
+                    if (toggle && !IMAGE_SELECTION.add(img.id())) {
+                        IMAGE_SELECTION.remove(img.id());
+                    } else if (!toggle) {
+                        IMAGE_SELECTION.add(img.id());
+                    }
                 }
                 for (Quest q : chapter.quests) {
                     double qx = v.screenX(q.x * GRID);
@@ -4639,6 +5011,24 @@ final class QuestBookWidget extends Widget {
                     SELECTION.add(q.id);
                 }
                 return true;
+            }
+            if (isEditing() && q == null) {
+                Chapter here = ClientQuests.book() == null ? null : currentChapter(ClientQuests.book());
+                Definitions.ChapterImage clicked = here == null ? null : imageAt(here, viewFor(here, mapRect()), mouseX, mouseY, true);
+                if (clicked != null) {
+                    playClick();
+                    if (GuiScreen.isCtrlKeyDown()) {
+                        if (!IMAGE_SELECTION.remove(clicked.id())) {
+                            IMAGE_SELECTION.add(clicked.id());
+                        }
+                    } else {
+                        SELECTION.clear();
+                        IMAGE_SELECTION.clear();
+                        IMAGE_SELECTION.add(clicked.id());
+                    }
+                    selectedQuest = "";
+                    return true;
+                }
             }
             selectedQuest = q == null ? "" : q.id;
             if (q != null) {
@@ -4725,7 +5115,7 @@ final class QuestBookWidget extends Widget {
         }
         Quest q = questAt(mouseX, mouseY);
         if (q == null) {
-            if (hoverImage.isEmpty() || !movingImage.isEmpty()) {
+            if (hoverImage.isEmpty() || moving()) {
                 return null;
             }
             Chapter here = currentChapter(book);
@@ -4862,15 +5252,19 @@ final class QuestBookWidget extends Widget {
         syncSelection(chapter);
         boolean ctrl = GuiScreen.isCtrlKeyDown();
         SELECTION.removeIf(id -> chapter.quests.stream().noneMatch(q -> q.id.equals(id)) && book.quest(id) == null);
+        IMAGE_SELECTION.removeIf(id -> chapter.images.stream().noneMatch(img -> img.id().equals(id)));
+        boolean anySelected = !SELECTION.isEmpty() || !IMAGE_SELECTION.isEmpty();
         if (ctrl && keyCode == Keyboard.KEY_A) {
             chapter.quests.forEach(q -> SELECTION.add(q.id));
+            chapter.images.forEach(img -> IMAGE_SELECTION.add(img.id()));
             return true;
         }
-        if (!SELECTION.isEmpty() && (keyCode == Keyboard.KEY_ESCAPE || ctrl && keyCode == Keyboard.KEY_D)) {
+        if (anySelected && (keyCode == Keyboard.KEY_ESCAPE || ctrl && keyCode == Keyboard.KEY_D)) {
             SELECTION.clear();
+            IMAGE_SELECTION.clear();
             return true;
         }
-        if (!SELECTION.isEmpty() && (keyCode == Keyboard.KEY_LEFT || keyCode == Keyboard.KEY_RIGHT
+        if (anySelected && (keyCode == Keyboard.KEY_LEFT || keyCode == Keyboard.KEY_RIGHT
                 || keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN)) {
 
             double stepX = keyCode == Keyboard.KEY_LEFT ? -gridStep() : keyCode == Keyboard.KEY_RIGHT ? gridStep() : 0;
@@ -4881,52 +5275,50 @@ final class QuestBookWidget extends Widget {
                     moves.add(DataNode.Compound.empty().with("id", q.id).with("x", q.x + stepX).with("y", q.y + stepY));
                 }
             }
-            if (!moves.isEmpty()) {
+            // Locked pictures stay where they are while the rest of the selection moves.
+            List<DataNode> imageMoves = new ArrayList<>();
+            int locked = 0;
+            for (Definitions.ChapterImage img : chapter.images) {
+                if (!IMAGE_SELECTION.contains(img.id())) {
+                    continue;
+                }
+                if (com.levviata.reflibquests.model.BookEditor.isLocked(img)) {
+                    locked++;
+                } else {
+                    imageMoves.add(placed(img.id(), img.raw().getDouble("x", 0) + stepX, img.raw().getDouble("y", 0) + stepY));
+                }
+            }
+            if (locked > 0) {
+                ChangeLog.add(lockedMoveText(locked), "", "");
+            }
+            if (imageMoves.isEmpty() && !moves.isEmpty()) {
                 send("move_quests", DataNode.Compound.empty().with("moves", new DataNode.Lst(moves)));
+            } else if (!imageMoves.isEmpty()) {
+                send("move_items", DataNode.Compound.empty().with("moves", new DataNode.Lst(moves)).with("images", new DataNode.Lst(imageMoves)));
             }
             return true;
         }
         if (ctrl && keyCode == Keyboard.KEY_C) {
             COPIED.clear();
-            if (!SELECTION.isEmpty()) {
+            COPIED_IMAGES.clear();
+            if (anySelected) {
                 COPIED.addAll(SELECTION);
+                COPIED_IMAGES.addAll(IMAGE_SELECTION);
             } else if (!hoverQuest.isEmpty()) {
                 COPIED.add(hoverQuest);
+            } else if (!hoverImage.isEmpty()) {
+                COPIED_IMAGES.add(hoverImage);
             }
-            return !COPIED.isEmpty();
+            return !COPIED.isEmpty() || !COPIED_IMAGES.isEmpty();
         }
-        if (ctrl && keyCode == Keyboard.KEY_V && !COPIED.isEmpty()
+        if (ctrl && keyCode == Keyboard.KEY_V && (!COPIED.isEmpty() || !COPIED_IMAGES.isEmpty())
                 && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU))) {
 
-            ViewTransform lv = viewFor(chapter, mapRect());
-            double lx = snapUnits(lv.worldX(lastMouseX) / GRID);
-            double ly = snapUnits(lv.worldY(lastMouseY) / GRID);
-            double minX = Double.MAX_VALUE;
-            double minY = Double.MAX_VALUE;
-            for (String cid : COPIED) {
-                Quest src = book.quest(cid);
-                if (src != null) {
-                    minX = Math.min(minX, src.x);
-                    minY = Math.min(minY, src.y);
-                }
-            }
-            for (String cid : COPIED) {
-                Quest src = book.quest(cid);
-                if (src != null) {
-                    send("create_link", args("chapter", chapter.id, "quest", cid, "x", lx + (src.x - minX), "y", ly + (src.y - minY)));
-                }
-            }
+            pasteCopied(chapter, book, true);
             return true;
         }
-        if (ctrl && keyCode == Keyboard.KEY_V && !COPIED.isEmpty()) {
-            ViewTransform v = viewFor(chapter, mapRect());
-            double px = snapUnits(v.worldX(lastMouseX) / GRID);
-            double py = snapUnits(v.worldY(lastMouseY) / GRID);
-            List<DataNode> ids = new ArrayList<>();
-            COPIED.forEach(id -> ids.add(new DataNode.Str(id)));
-
-            send("paste_quests", args("chapter", chapter.id, "x", px, "y", py, "deps", !GuiScreen.isShiftKeyDown())
-                    .with("ids", new DataNode.Lst(ids)));
+        if (ctrl && keyCode == Keyboard.KEY_V && (!COPIED.isEmpty() || !COPIED_IMAGES.isEmpty())) {
+            pasteCopied(chapter, book, false);
             return true;
         }
         boolean alt = Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
@@ -4943,23 +5335,62 @@ final class QuestBookWidget extends Widget {
             send("save_now", DataNode.Compound.empty());
             return true;
         }
-        if (keyCode == Keyboard.KEY_DELETE && (!SELECTION.isEmpty() || !hoverQuest.isEmpty())) {
+        if (keyCode == Keyboard.KEY_DELETE && (anySelected || !hoverQuest.isEmpty() || !hoverImage.isEmpty())) {
             final List<String> doomed = new ArrayList<>(SELECTION);
-            if (doomed.isEmpty()) {
-                doomed.add(hoverQuest);
+            final List<String> doomedImages = new ArrayList<>(IMAGE_SELECTION);
+            if (doomed.isEmpty() && doomedImages.isEmpty()) {
+                if (!hoverQuest.isEmpty()) {
+                    doomed.add(hoverQuest);
+                } else {
+                    doomedImages.add(hoverImage);
+                }
+            }
+            // Locked pictures are kept: they are left out of the count and of the delete.
+            final List<String> deletable = new ArrayList<>();
+            int lockedCount = 0;
+            for (String id : doomedImages) {
+                Definitions.ChapterImage img = imageById(chapter, id);
+                if (img == null) {
+                    continue;
+                }
+                if (com.levviata.reflibquests.model.BookEditor.isLocked(img)) {
+                    lockedCount++;
+                } else {
+                    deletable.add(id);
+                }
+            }
+            final int locked = lockedCount;
+            if (doomed.isEmpty() && deletable.isEmpty()) {
+                if (locked > 0) {
+                    ChangeLog.add(lockedDeleteText(locked), "", "");
+                }
+                return true;
             }
             Runnable doDelete = () -> {
                 List<DataNode> doomedIds = new ArrayList<>();
                 doomed.forEach(id -> doomedIds.add(new DataNode.Str(id)));
-                send("delete_quests", DataNode.Compound.empty().with("ids", new DataNode.Lst(doomedIds)));
+                if (deletable.isEmpty()) {
+                    send("delete_quests", DataNode.Compound.empty().with("ids", new DataNode.Lst(doomedIds)));
+                } else {
+                    List<DataNode> imageIds = new ArrayList<>();
+                    deletable.forEach(id -> imageIds.add(new DataNode.Str(id)));
+                    send("delete_items", DataNode.Compound.empty().with("ids", new DataNode.Lst(doomedIds)).with("images", new DataNode.Lst(imageIds)));
+                }
+                if (locked > 0) {
+                    ChangeLog.add(lockedDeleteText(locked), "", "");
+                }
                 SELECTION.clear();
+                IMAGE_SELECTION.clear();
                 selectedQuest = "";
             };
             if (GuiScreen.isShiftKeyDown()) {
                 doDelete.run();
             } else {
+                String what = (doomed.isEmpty() ? "" : doomed.size() + " quest" + (doomed.size() == 1 ? "" : "s"))
+                        + (doomed.isEmpty() || deletable.isEmpty() ? "" : " and ")
+                        + (deletable.isEmpty() ? "" : deletable.size() + " image" + (deletable.size() == 1 ? "" : "s"));
                 openMenu(lastMouseX, lastMouseY,
-                        new MenuItem("Delete " + doomed.size() + " quest" + (doomed.size() == 1 ? "" : "s") + "?", "", "lib:remove", true, doDelete),
+                        new MenuItem("Delete " + what + "?", "", "lib:remove", true, doDelete),
                         new MenuItem("Keep them", "", "", false, () -> { }));
             }
             return true;
@@ -4993,8 +5424,10 @@ final class QuestBookWidget extends Widget {
             }
             return true;
         }
-        if (boxing && keyCode == Keyboard.KEY_ESCAPE) {
+        if ((boxing || boxPending) && keyCode == Keyboard.KEY_ESCAPE) {
             boxing = false;
+            boxPending = false;
+            pendingImage = "";
             return true;
         }
         if (keyCode == Keyboard.KEY_ESCAPE && (!linkFrom.isEmpty() || confirmDelete || confirmDeleteChapter)) {
@@ -5003,19 +5436,15 @@ final class QuestBookWidget extends Widget {
             confirmDeleteChapter = false;
             return true;
         }
-        if (!movingImage.isEmpty() && keyCode == Keyboard.KEY_ESCAPE) {
-            cancelMove();
-            return true;
-        }
-        if (movingQuest != null && keyCode == Keyboard.KEY_ESCAPE) {
-            endQuestMove(false);
+        if (moving() && keyCode == Keyboard.KEY_ESCAPE) {
+            endMove(false);
             return true;
         }
         if (keyCode == Keyboard.KEY_ESCAPE && detailOpen() && inlineKind.isEmpty() && !searching) {
             selectedQuest = "";
             return true;
         }
-        if (isEditing() && inlineKind.isEmpty() && movingQuest == null && !searching && GuiScreen.isCtrlKeyDown()
+        if (isEditing() && inlineKind.isEmpty() && !moving() && !searching && GuiScreen.isCtrlKeyDown()
                 && (keyCode == Keyboard.KEY_Z || keyCode == Keyboard.KEY_Y)) {
             if (keyCode == Keyboard.KEY_Z) {
                 undoEdit();
@@ -5024,10 +5453,10 @@ final class QuestBookWidget extends Widget {
             }
             return true;
         }
-        if (isEditing() && inlineKind.isEmpty() && movingQuest == null && !searching && menu.isEmpty() && selectionKey(keyCode)) {
+        if (isEditing() && inlineKind.isEmpty() && !moving() && !searching && menu.isEmpty() && selectionKey(keyCode)) {
             return true;
         }
-        if (inlineKind.isEmpty() && movingQuest == null && !searching && menu.isEmpty() && !detailOpen() && generalKey(keyCode)) {
+        if (inlineKind.isEmpty() && !moving() && !searching && menu.isEmpty() && !detailOpen() && generalKey(keyCode)) {
             return true;
         }
         if (keyCode == Keyboard.KEY_BACK && inlineKind.isEmpty() && !searching && menu.isEmpty()) {

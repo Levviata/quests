@@ -34,7 +34,7 @@ final class TableEdits {
 
     private static final Set<String> LOCAL = Set.of(
             "create_table", "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry",
-            "move_quest", "delete_quest", "move_quests", "delete_quests", "set_bezier", "delete_chapter", "rename_chapter", "set_chapter_prop", "set_text", "set_title", "set_subtitle",
+            "move_quest", "delete_quest", "move_quests", "delete_quests", "move_items", "delete_items", "set_bezier", "delete_chapter", "rename_chapter", "set_chapter_prop", "set_text", "set_title", "set_subtitle",
             "set_prop", "set_flag", "set_shape", "toggle_dep", "task_value", "remove_task", "remove_reward", "move_image", "delete_image", "set_image_props", "delete_link",
             "set_task_prop", "set_reward_prop", "set_book_prop", "move_task", "move_reward",
             "create_group", "rename_group", "delete_group", "set_chapter_group", "move_chapter", "move_group", "set_group_chapter");
@@ -106,6 +106,8 @@ final class TableEdits {
             case "move_quests" -> ed.moveQuests(a);
             case "set_bezier" -> ed.setBezier(a.getString("id", ""), a.getCompound("points"));
             case "delete_quests" -> ed.deleteQuests(a);
+            case "move_items" -> ed.moveItems(a);
+            case "delete_items" -> ed.deleteItems(a);
             case "delete_chapter" -> ed.deleteChapter(a.getString("id", ""));
             case "rename_chapter" -> ed.renameChapter(a.getString("id", ""), a.getString("title", ""));
             case "set_chapter_prop" -> ed.setChapterProp(a.getString("id", ""), a.getString("key", ""), a.getString("value", ""));

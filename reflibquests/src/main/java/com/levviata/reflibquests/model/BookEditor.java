@@ -71,6 +71,7 @@ public final class BookEditor {
                 q.tasks.forEach(t -> ids.add(t.id()));
                 q.rewards.forEach(r -> ids.add(r.id()));
             }
+            c.images.forEach(img -> ids.add(img.id()));
         }
         book.groups().forEach(g -> ids.add(g.id));
         book.tables().forEach((id, t) -> {
@@ -671,19 +672,40 @@ public final class BookEditor {
 
     public static final int MAX_PASTE = 200;
 
+    /** The most pictures one chapter can hold. */
+    public static final int MAX_IMAGES = 500;
+
     public List<String> pasteQuests(String chapterId, List<String> sourceIds, double x, double y, boolean keepDependencies) {
+        return pasteItems(chapterId, sourceIds, List.of(), x, y, keepDependencies);
+    }
+
+    /**
+     * Copies quests and pictures together. The group's top-left corner (the smallest x and the smallest y of the copied
+     * centres) lands on the given spot and every copy keeps its distance from it. Copies keep all the original's
+     * properties, so a copy of a position-locked picture is locked too. Returns the new ids, quests first, or null when
+     * nothing could be pasted.
+     */
+    public List<String> pasteItems(String chapterId, List<String> questIds, List<String> imageIds, double x, double y, boolean keepDependencies) {
         Chapter target = book.chapter(chapterId);
-        if (target == null || !coordOk(x) || !coordOk(y) || sourceIds.isEmpty() || sourceIds.size() > MAX_PASTE) {
+        int total = questIds.size() + imageIds.size();
+        if (target == null || !coordOk(x) || !coordOk(y) || total == 0 || total > MAX_PASTE) {
             return null;
         }
         List<Quest> sources = new ArrayList<>();
-        for (String id : sourceIds) {
+        for (String id : questIds) {
             Quest src = book.quest(id);
             if (src != null && sources.stream().noneMatch(o -> o.id.equals(id))) {
                 sources.add(src);
             }
         }
-        if (sources.isEmpty()) {
+        List<Definitions.ChapterImage> pictures = new ArrayList<>();
+        for (String id : imageIds) {
+            Definitions.ChapterImage src = imageById(id);
+            if (src != null && pictures.stream().noneMatch(o -> o.id().equals(id))) {
+                pictures.add(src);
+            }
+        }
+        if (sources.isEmpty() && pictures.isEmpty()) {
             return null;
         }
         double minX = Double.MAX_VALUE;
@@ -691,6 +713,10 @@ public final class BookEditor {
         for (Quest src : sources) {
             minX = Math.min(minX, src.x);
             minY = Math.min(minY, src.y);
+        }
+        for (Definitions.ChapterImage src : pictures) {
+            minX = Math.min(minX, src.raw().getDouble("x", 0));
+            minY = Math.min(minY, src.raw().getDouble("y", 0));
         }
         java.util.Map<String, String> renamed = new java.util.LinkedHashMap<>();
         for (Quest src : sources) {
@@ -724,6 +750,17 @@ public final class BookEditor {
             created.add(cp.id);
         }
         book.reindex();
+        for (Definitions.ChapterImage src : pictures) {
+            if (target.images.size() >= MAX_IMAGES) {
+                break;
+            }
+            String id = newId();
+            DataNode.Compound raw = src.raw().with("id", id)
+                    .with("x", snap(x + (src.raw().getDouble("x", 0) - minX)))
+                    .with("y", snap(y + (src.raw().getDouble("y", 0) - minY)));
+            target.images.add(new Definitions.ChapterImage(id, raw));
+            created.add(id);
+        }
         return created;
     }
 
@@ -761,6 +798,81 @@ public final class BookEditor {
             moveQuest(m.getString("id", ""), m.getDouble("x", Double.NaN), m.getDouble("y", Double.NaN));
         }
         return Result.OK;
+    }
+
+    /**
+     * Moves quests ("moves") and pictures ("images") in one go, each entry being {id, x, y}. A picture whose position is
+     * locked stays where it is without making the rest fail; only when nothing at all could move is the result INVALID.
+     */
+    public Result moveItems(DataNode.Compound a) {
+        List<DataNode> quests = a.getList("moves");
+        List<DataNode> images = a.getList("images");
+        if (quests.size() + images.size() == 0 || quests.size() > MAX_PASTE || images.size() > MAX_PASTE) {
+            return Result.INVALID;
+        }
+        for (DataNode n : quests) {
+            if (!(n instanceof DataNode.Compound m)) {
+                return Result.INVALID;
+            }
+            if (book.quest(m.getString("id", "")) == null) {
+                return Result.NOT_FOUND;
+            }
+            if (!coordOk(m.getDouble("x", Double.NaN)) || !coordOk(m.getDouble("y", Double.NaN))) {
+                return Result.INVALID;
+            }
+        }
+        for (DataNode n : images) {
+            if (!(n instanceof DataNode.Compound m)) {
+                return Result.INVALID;
+            }
+            if (imageById(m.getString("id", "")) == null) {
+                return Result.NOT_FOUND;
+            }
+            if (!coordOk(m.getDouble("x", Double.NaN)) || !coordOk(m.getDouble("y", Double.NaN))) {
+                return Result.INVALID;
+            }
+        }
+        int moved = 0;
+        for (DataNode n : quests) {
+            DataNode.Compound m = (DataNode.Compound) n;
+            if (moveQuest(m.getString("id", ""), m.getDouble("x", Double.NaN), m.getDouble("y", Double.NaN)) == Result.OK) {
+                moved++;
+            }
+        }
+        for (DataNode n : images) {
+            DataNode.Compound m = (DataNode.Compound) n;
+            if (moveImage(m.getString("id", ""), m.getDouble("x", Double.NaN), m.getDouble("y", Double.NaN)) == Result.OK) {
+                moved++;
+            }
+        }
+        return moved > 0 ? Result.OK : Result.INVALID;
+    }
+
+    /**
+     * Deletes quests ("ids") and pictures ("images") in one go. Pictures whose position is locked are kept. The result
+     * is INVALID when nothing was deleted only because everything left was locked.
+     */
+    public Result deleteItems(DataNode.Compound a) {
+        List<DataNode> ids = a.getList("ids");
+        List<DataNode> images = a.getList("images");
+        if (ids.size() + images.size() == 0 || ids.size() > 1000 || images.size() > 1000) {
+            return Result.INVALID;
+        }
+        boolean any = false;
+        boolean kept = false;
+        for (DataNode n : ids) {
+            if (n instanceof DataNode.Str s && deleteQuest(s.value()) == Result.OK) {
+                any = true;
+            }
+        }
+        for (DataNode n : images) {
+            if (n instanceof DataNode.Str s) {
+                Result r = deleteImage(s.value());
+                any |= r == Result.OK;
+                kept |= r == Result.INVALID;
+            }
+        }
+        return any ? Result.OK : kept ? Result.INVALID : Result.NOT_FOUND;
     }
 
     public Result deleteQuests(DataNode.Compound a) {
@@ -852,7 +964,7 @@ public final class BookEditor {
             for (int i = 0; i < c.images.size(); i++) {
                 Definitions.ChapterImage img = c.images.get(i);
                 if (img.id().equals(imageId)) {
-                    if (img.raw().getBool("position_locked", false)) {
+                    if (isLocked(img)) {
                         return Result.INVALID;
                     }
                     c.images.set(i, new Definitions.ChapterImage(img.id(), img.raw().with("x", snap(x)).with("y", snap(y))));
@@ -1036,7 +1148,7 @@ public final class BookEditor {
     public String createImage(String chapterId, String image, double x, double y, double width, double height) {
         Chapter c = book.chapter(chapterId);
         String name = clean(image, 200);
-        if (c == null || name == null || name.isEmpty() || !coordOk(x) || !coordOk(y) || c.images.size() >= 500
+        if (c == null || name == null || name.isEmpty() || !coordOk(x) || !coordOk(y) || c.images.size() >= MAX_IMAGES
                 || !(width >= 0.0625 && width <= 200) || !(height >= 0.0625 && height <= 200)) {
             return null;
         }
@@ -1048,13 +1160,36 @@ public final class BookEditor {
         return id;
     }
 
+    /** Deletes a picture. A picture whose position is locked is kept, and the result is INVALID. */
     public Result deleteImage(String imageId) {
         for (Chapter c : book.chapters()) {
-            if (c.images.removeIf(img -> img.id().equals(imageId))) {
-                return Result.OK;
+            for (Definitions.ChapterImage img : c.images) {
+                if (img.id().equals(imageId)) {
+                    if (isLocked(img)) {
+                        return Result.INVALID;
+                    }
+                    c.images.remove(img);
+                    return Result.OK;
+                }
             }
         }
         return Result.NOT_FOUND;
+    }
+
+    /** Whether the picture's position is locked, which keeps it from being moved or deleted. */
+    public static boolean isLocked(Definitions.ChapterImage image) {
+        return image.raw().getBool("position_locked", false);
+    }
+
+    private Definitions.ChapterImage imageById(String id) {
+        for (Chapter c : book.chapters()) {
+            for (Definitions.ChapterImage img : c.images) {
+                if (img.id().equals(id)) {
+                    return img;
+                }
+            }
+        }
+        return null;
     }
 
     public Result setText(String questId, String title, String subtitle, List<String> description) {

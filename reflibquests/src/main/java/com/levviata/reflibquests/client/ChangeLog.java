@@ -291,6 +291,12 @@ final class ChangeLog {
         return c == null ? "" : RichText.stripCodes(c.title.isEmpty() ? c.id : c.title);
     }
 
+    private static String items(int quests, int images) {
+        String q = quests + (quests == 1 ? " quest" : " quests");
+        String i = images + (images == 1 ? " image" : " images");
+        return images == 0 ? q : quests == 0 ? i : q + " and " + i;
+    }
+
     private static Desc describe(String op, DataNode.Compound a) {
         QuestBook book = ClientQuests.book();
         String id = a.getString("id", "");
@@ -309,6 +315,12 @@ final class ChangeLog {
                 return new Desc("Move", "Quest", a.getList("moves").size() + " quests");
             case "delete_quests":
                 return new Desc("Delete", "Quest", a.getList("ids").size() + " quests");
+            case "move_items":
+                return new Desc("Move", a.getList("moves").isEmpty() ? "Image" : "Quest", items(a.getList("moves").size(), a.getList("images").size()));
+            case "delete_items":
+                return new Desc("Delete", a.getList("ids").isEmpty() ? "Image" : "Quest", items(a.getList("ids").size(), a.getList("images").size()));
+            case "paste_items":
+                return new Desc("Create", a.getList("ids").isEmpty() ? "Image" : "Quest", items(a.getList("ids").size(), a.getList("images").size()));
             case "create_quest":
                 return new Desc("Create", "Quest", "");
             case "set_title":

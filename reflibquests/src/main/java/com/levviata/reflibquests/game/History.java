@@ -96,7 +96,38 @@ final class History {
                     }
                 }
             }
-            case "create_quest", "paste_quests" -> o.chapterIds.add(a.getString("chapter", ""));
+            case "create_quest", "paste_quests", "paste_items" -> o.chapterIds.add(a.getString("chapter", ""));
+            case "move_items" -> {
+                for (DataNode n : a.getList("moves")) {
+                    Chapter c = n instanceof DataNode.Compound m ? book.chapterOf(m.getString("id", "")) : null;
+                    if (c != null) {
+                        o.chapterIds.add(c.id);
+                    }
+                }
+                for (DataNode n : a.getList("images")) {
+                    if (n instanceof DataNode.Compound m) {
+                        addImageChapter(book, m.getString("id", ""), o);
+                    }
+                }
+            }
+            case "delete_items" -> {
+                Set<String> gone = new LinkedHashSet<>();
+                for (DataNode n : a.getList("ids")) {
+                    if (n instanceof DataNode.Str sid) {
+                        gone.add(sid.value());
+                        Chapter c = book.chapterOf(sid.value());
+                        if (c != null) {
+                            o.chapterIds.add(c.id);
+                        }
+                    }
+                }
+                for (DataNode n : a.getList("images")) {
+                    if (n instanceof DataNode.Str sid) {
+                        addImageChapter(book, sid.value(), o);
+                    }
+                }
+                addDependantChapters(book, gone, o);
+            }
             case "move_quests" -> {
                 for (DataNode n : a.getList("moves")) {
                     Chapter c = n instanceof DataNode.Compound m ? book.chapterOf(m.getString("id", "")) : null;
@@ -209,6 +240,16 @@ final class History {
         }
         o.label = label(book, op, a);
         return o;
+    }
+
+    private static void addImageChapter(QuestBook book, String imageId, Open o) {
+        for (Chapter c : book.chapters()) {
+            for (var img : c.images) {
+                if (img.id().equals(imageId)) {
+                    o.chapterIds.add(c.id);
+                }
+            }
+        }
     }
 
     private static void addDependantChapters(QuestBook book, Set<String> gone, Open o) {
@@ -353,6 +394,12 @@ final class History {
                 return "Moved " + a.getList("moves").size() + " quests";
             case "delete_quests":
                 return "Deleted " + a.getList("ids").size() + " quests";
+            case "move_items":
+                return "Moved " + items(a.getList("moves").size(), a.getList("images").size());
+            case "delete_items":
+                return "Deleted " + items(a.getList("ids").size(), a.getList("images").size());
+            case "paste_items":
+                return "Pasted " + items(a.getList("ids").size(), a.getList("images").size());
             case "create_quest":
                 return "Created a quest";
             case "create_chapter":
@@ -391,6 +438,12 @@ final class History {
             default:
                 return "Changed " + quoted(book, id.isEmpty() ? "" : id);
         }
+    }
+
+    private static String items(int quests, int images) {
+        String q = quests + (quests == 1 ? " quest" : " quests");
+        String i = images + (images == 1 ? " picture" : " pictures");
+        return images == 0 ? q : quests == 0 ? i : q + " and " + i;
     }
 
     static String pretty(String op) {

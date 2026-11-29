@@ -105,6 +105,10 @@ final class QuestEdits {
                 return fail(ed.moveQuests(a));
             case "delete_quests":
                 return fail(ed.deleteQuests(a));
+            case "move_items":
+                return fail(ed.moveItems(a));
+            case "delete_items":
+                return fail(ed.deleteItems(a));
             case "set_text":
                 return fail(ed.setText(a.getString("id", ""), a.getString("title", ""), a.getString("subtitle", ""), lines(a.getList("desc"))));
             case "set_title":
@@ -150,6 +154,10 @@ final class QuestEdits {
                 List<String> ids = lines(a.getList("ids"));
                 return ed.pasteQuests(a.getString("chapter", ""), ids, a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN),
                         a.getBool("deps", true)) != null ? null : "Nothing to paste.";
+            }
+            case "paste_items": {
+                return ed.pasteItems(a.getString("chapter", ""), lines(a.getList("ids")), lines(a.getList("images")),
+                        a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN), a.getBool("deps", true)) != null ? null : "Nothing to paste.";
             }
             case "move_task":
                 return fail(ed.moveTask(a.getString("id", ""), a.getInt("by", 0)));
