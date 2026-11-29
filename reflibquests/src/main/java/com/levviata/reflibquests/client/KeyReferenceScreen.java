@@ -64,6 +64,7 @@ final class KeyReferenceScreen extends GuiScreen {
             {"LEFT ALT + Left Mouse", "Properties Editor"},
             {"RIGHT ALT + Left Mouse", "Copy Quest"},
             {"Middle Mouse", "Move Selected Quest(s)"},
+            {"SHIFT + Move", "Move Without Grid Snapping"},
             {"Right Mouse", "Context Menu"},
             {"Middle Mouse: Drag", "Select Quests in Drag Box"},
             {"CTRL + Middle Mouse: Drag", "Toggle Selection in Box"},

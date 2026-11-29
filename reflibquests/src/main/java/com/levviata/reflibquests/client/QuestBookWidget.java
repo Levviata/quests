@@ -206,6 +206,9 @@ final class QuestBookWidget extends Widget {
     private double ghostX;
     private double ghostY;
 
+    /** Shift is held while a quest or picture is being moved: the preview follows the cursor off the grid. */
+    private boolean ghostFree;
+
     /** Where the picked-up item stood when it was picked up; the others in the move keep their distance from it. */
     private double anchorX;
     private double anchorY;
@@ -254,6 +257,7 @@ final class QuestBookWidget extends Widget {
         anchorY = q.y;
         ghostX = q.x;
         ghostY = q.y;
+        ghostFree = false;
         pressedOnMap = false;
         collectMoveGroup(SELECTION.contains(q.id));
     }
@@ -276,6 +280,7 @@ final class QuestBookWidget extends Widget {
         anchorY = target.raw().getDouble("y", 0);
         ghostX = anchorX;
         ghostY = anchorY;
+        ghostFree = false;
         pressedOnMap = false;
         collectMoveGroup(selected);
         return true;
@@ -326,6 +331,7 @@ final class QuestBookWidget extends Widget {
         }
         Quest q = movingQuest;
         String imageId = movingImage;
+        boolean free = ghostFree;
         List<Quest> group = new ArrayList<>(moveGroup);
         List<String> others = new ArrayList<>(moveImages);
         movingQuest = null;
@@ -366,12 +372,12 @@ final class QuestBookWidget extends Widget {
             }
         }
         if (group.isEmpty() && others.isEmpty() && q != null) {
-            send("move_quest", args("id", q.id, "x", q.x + dx, "y", q.y + dy));
+            send("move_quest", args("id", q.id, "x", q.x + dx, "y", q.y + dy, "free", free));
         } else if (group.isEmpty() && others.isEmpty() && imageMoves.size() == 1) {
             DataNode.Compound m = (DataNode.Compound) imageMoves.get(0);
-            send("move_image", args("id", m.getString("id", ""), "x", m.getDouble("x", 0), "y", m.getDouble("y", 0)));
+            send("move_image", args("id", m.getString("id", ""), "x", m.getDouble("x", 0), "y", m.getDouble("y", 0), "free", free));
         } else if (!questMoves.isEmpty() || !imageMoves.isEmpty()) {
-            send("move_items", DataNode.Compound.empty().with("moves", new DataNode.Lst(questMoves)).with("images", new DataNode.Lst(imageMoves)));
+            send("move_items", DataNode.Compound.empty().with("moves", new DataNode.Lst(questMoves)).with("images", new DataNode.Lst(imageMoves)).with("free", free));
         }
         SELECTION.clear();
         IMAGE_SELECTION.clear();
@@ -3890,8 +3896,9 @@ final class QuestBookWidget extends Widget {
         Rect map = mapRect();
         double cx = v.worldX(map.x() + map.width() / 2.0) / GRID;
         double cy = v.worldY(map.y() + map.height() / 2.0) / GRID;
-        double mx = snapUnits(v.worldX(mouseX) / GRID);
-        double my = snapUnits(v.worldY(mouseY) / GRID);
+        boolean free = freeMove();
+        double mx = free ? v.worldX(mouseX) / GRID : snapUnits(v.worldX(mouseX) / GRID);
+        double my = free ? v.worldY(mouseY) / GRID : snapUnits(v.worldY(mouseY) / GRID);
         int selected = SELECTION.isEmpty() && IMAGE_SELECTION.isEmpty() ? (chapter.quests.stream().anyMatch(q -> q.id.equals(selectedQuest)) ? 1 : 0)
                 : (int) chapter.quests.stream().filter(q -> SELECTION.contains(q.id)).count()
                         + (int) chapter.images.stream().filter(img -> IMAGE_SELECTION.contains(img.id())).count();
@@ -4584,8 +4591,17 @@ final class QuestBookWidget extends Widget {
         double px = Mouse.getX() / factor;
         double py = (mc().displayHeight - Mouse.getY()) / factor;
         ViewTransform v = viewFor(chapter, mapRect());
-        ghostX = snapUnits(v.worldX(px) / GRID);
-        ghostY = snapUnits(v.worldY(py) / GRID);
+        ghostFree = freeMove();
+        ghostX = ghostFree ? v.worldX(px) / GRID : snapUnits(v.worldX(px) / GRID);
+        ghostY = ghostFree ? v.worldY(py) / GRID : snapUnits(v.worldY(py) / GRID);
+    }
+
+    /**
+     * Shift while moving quests or pictures turns grid snapping off. A paste being placed is left out: Shift already
+     * means "skip dependencies" for a paste.
+     */
+    private boolean freeMove() {
+        return (movingQuest != null || !movingImage.isEmpty()) && !pasting && GuiScreen.isShiftKeyDown();
     }
 
     private void pickImageAt(int mouseX, int mouseY) {

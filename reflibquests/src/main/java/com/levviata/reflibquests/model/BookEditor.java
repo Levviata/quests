@@ -105,6 +105,11 @@ public final class BookEditor {
         return Math.round(v / step) * step;
     }
 
+    /** Snaps to the grid, or, for a free placement (Shift held while moving), keeps the spot, trimmed of float noise. */
+    private double place(double v, boolean free) {
+        return free ? Math.round(v * 1000.0) / 1000.0 : snap(v);
+    }
+
     private static boolean coordOk(double v) {
         return !Double.isNaN(v) && !Double.isInfinite(v) && Math.abs(v) <= MAX_COORD;
     }
@@ -762,6 +767,11 @@ public final class BookEditor {
     }
 
     public Result moveQuest(String id, double x, double y) {
+        return moveQuest(id, x, y, false);
+    }
+
+    /** Moves a quest; with free it lands exactly where it was dropped instead of on the grid. */
+    public Result moveQuest(String id, double x, double y, boolean free) {
         Quest q = book.quest(id);
         if (q == null) {
             return Result.NOT_FOUND;
@@ -769,13 +779,14 @@ public final class BookEditor {
         if (!coordOk(x) || !coordOk(y)) {
             return Result.INVALID;
         }
-        q.x = snap(x);
-        q.y = snap(y);
+        q.x = place(x, free);
+        q.y = place(y, free);
         return Result.OK;
     }
 
     public Result moveQuests(DataNode.Compound a) {
         List<DataNode> moves = a.getList("moves");
+        boolean free = a.getBool("free", false);
         if (moves.isEmpty() || moves.size() > MAX_PASTE) {
             return Result.INVALID;
         }
@@ -792,7 +803,7 @@ public final class BookEditor {
         }
         for (DataNode n : moves) {
             DataNode.Compound m = (DataNode.Compound) n;
-            moveQuest(m.getString("id", ""), m.getDouble("x", Double.NaN), m.getDouble("y", Double.NaN));
+            moveQuest(m.getString("id", ""), m.getDouble("x", Double.NaN), m.getDouble("y", Double.NaN), free);
         }
         return Result.OK;
     }
@@ -804,6 +815,7 @@ public final class BookEditor {
     public Result moveItems(DataNode.Compound a) {
         List<DataNode> quests = a.getList("moves");
         List<DataNode> images = a.getList("images");
+        boolean free = a.getBool("free", false);
         if (quests.size() + images.size() == 0 || quests.size() > MAX_PASTE || images.size() > MAX_PASTE) {
             return Result.INVALID;
         }
@@ -832,13 +844,13 @@ public final class BookEditor {
         int moved = 0;
         for (DataNode n : quests) {
             DataNode.Compound m = (DataNode.Compound) n;
-            if (moveQuest(m.getString("id", ""), m.getDouble("x", Double.NaN), m.getDouble("y", Double.NaN)) == Result.OK) {
+            if (moveQuest(m.getString("id", ""), m.getDouble("x", Double.NaN), m.getDouble("y", Double.NaN), free) == Result.OK) {
                 moved++;
             }
         }
         for (DataNode n : images) {
             DataNode.Compound m = (DataNode.Compound) n;
-            if (moveImage(m.getString("id", ""), m.getDouble("x", Double.NaN), m.getDouble("y", Double.NaN)) == Result.OK) {
+            if (moveImage(m.getString("id", ""), m.getDouble("x", Double.NaN), m.getDouble("y", Double.NaN), free) == Result.OK) {
                 moved++;
             }
         }
@@ -954,6 +966,11 @@ public final class BookEditor {
     }
 
     public Result moveImage(String imageId, double x, double y) {
+        return moveImage(imageId, x, y, false);
+    }
+
+    /** Moves a picture; with free it lands exactly where it was dropped instead of on the grid. */
+    public Result moveImage(String imageId, double x, double y, boolean free) {
         if (!coordOk(x) || !coordOk(y)) {
             return Result.INVALID;
         }
@@ -964,7 +981,7 @@ public final class BookEditor {
                     if (isLocked(img)) {
                         return Result.INVALID;
                     }
-                    c.images.set(i, new Definitions.ChapterImage(img.id(), img.raw().with("x", snap(x)).with("y", snap(y))));
+                    c.images.set(i, new Definitions.ChapterImage(img.id(), img.raw().with("x", place(x, free)).with("y", place(y, free))));
                     return Result.OK;
                 }
             }

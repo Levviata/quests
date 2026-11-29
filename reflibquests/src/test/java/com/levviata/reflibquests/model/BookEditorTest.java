@@ -52,6 +52,26 @@ class BookEditorTest {
     }
 
     @Test
+    void freeMovesSkipTheGrid() {
+        Quest q = ed.createQuest(chapter.id, 0, 0);
+        assertEquals(OK, ed.moveQuest(q.id, 5.1, 5.9, true));
+        assertEquals(5.1, q.x, "Shift-moves keep the dropped spot");
+        assertEquals(5.9, q.y);
+        assertEquals(OK, ed.moveQuest(q.id, 5.1, 5.9, false));
+        assertEquals(5.0, q.x, "ordinary moves still snap to the grid");
+        assertEquals(6.0, q.y);
+        DataNode.Compound moves = DataNode.Compound.empty().with("free", true)
+                .with("moves", new DataNode.Lst(List.of(DataNode.Compound.empty().with("id", q.id).with("x", 2.3).with("y", 4.7))));
+        assertEquals(OK, ed.moveQuests(moves));
+        assertEquals(2.3, q.x, "the free flag also applies to batch moves");
+        assertEquals(4.7, q.y);
+        chapter.images.add(new Definitions.ChapterImage("imgF", DataNode.Compound.empty().with("image", "a:b.png").with("x", 1.0).with("y", 2.0)));
+        assertEquals(OK, ed.moveImage("imgF", 3.13, -4.2, true));
+        assertEquals(3.13, chapter.images.get(0).raw().getDouble("x", 0));
+        assertEquals(-4.2, chapter.images.get(0).raw().getDouble("y", 0));
+    }
+
+    @Test
     void picturesCanBeMovedAndDeleted() {
         chapter.images.add(new Definitions.ChapterImage("img1", DataNode.Compound.empty().with("image", "a:b.png").with("x", 1.0).with("y", 2.0)));
         assertEquals(OK, ed.moveImage("img1", 3.13, -4.0));

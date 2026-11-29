@@ -101,7 +101,7 @@ final class TableEdits {
             case "remove_table_entry" -> ed.removeTableEntry(a.getString("id", ""), a.getString("entry", ""));
             case "add_table_entry" -> ed.addTableEntry(a.getString("id", ""), a.getString("type", ""), a.getCompound("params"),
                     (float) a.getDouble("weight", 1), a.getString("entry", ""));
-            case "move_quest" -> ed.moveQuest(a.getString("id", ""), a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN));
+            case "move_quest" -> ed.moveQuest(a.getString("id", ""), a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN), a.getBool("free", false));
             case "delete_quest" -> ed.deleteQuest(a.getString("id", ""));
             case "move_quests" -> ed.moveQuests(a);
             case "set_bezier" -> ed.setBezier(a.getString("id", ""), a.getCompound("points"));
@@ -121,7 +121,7 @@ final class TableEdits {
             case "task_value" -> ed.setTaskValue(a.getString("id", ""), a.getLong("value", 0));
             case "remove_task" -> ed.removeTask(a.getString("id", ""));
             case "remove_reward" -> ed.removeReward(a.getString("id", ""));
-            case "move_image" -> ed.moveImage(a.getString("id", ""), a.getDouble("x", 0), a.getDouble("y", 0));
+            case "move_image" -> ed.moveImage(a.getString("id", ""), a.getDouble("x", 0), a.getDouble("y", 0), a.getBool("free", false));
             case "delete_image" -> ed.deleteImage(a.getString("id", ""));
             case "set_image_props" -> ed.setImageProps(a.getString("id", ""), a.getCompound("props"));
             case "delete_link" -> ed.deleteLink(a.getString("id", ""));

@@ -96,7 +96,7 @@ final class QuestEdits {
                 return null;
             }
             case "move_quest":
-                return fail(ed.moveQuest(a.getString("id", ""), a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN)));
+                return fail(ed.moveQuest(a.getString("id", ""), a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN), a.getBool("free", false)));
             case "delete_quest":
                 return fail(ed.deleteQuest(a.getString("id", "")));
             case "set_bezier":
@@ -118,7 +118,7 @@ final class QuestEdits {
             case "add_lines":
                 return fail(ed.addLines(a.getString("id", ""), lines(a.getList("lines"))));
             case "move_image":
-                return fail(ed.moveImage(a.getString("id", ""), a.getDouble("x", 0), a.getDouble("y", 0)));
+                return fail(ed.moveImage(a.getString("id", ""), a.getDouble("x", 0), a.getDouble("y", 0), a.getBool("free", false)));
             case "create_image":
                 return ed.createImage(a.getString("chapter", ""), a.getString("image", ""), a.getDouble("x", Double.NaN),
                         a.getDouble("y", Double.NaN), a.getDouble("width", 1), a.getDouble("height", 1)) != null
