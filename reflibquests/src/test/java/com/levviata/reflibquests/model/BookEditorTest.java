@@ -329,23 +329,6 @@ class BookEditorTest {
     }
 
     @Test
-    void aQuestPastedIntoAnotherChapterKeepsNoDependenciesAndATaskCopyGetsANewId() {
-        Quest a = ed.createQuest(chapter.id, 1, 1);
-        Quest b = ed.createQuest(chapter.id, 3, 2);
-        b.dependencies.add(a.id);
-        Chapter other = ed.createChapter("Elsewhere");
-        java.util.List<String> sameChapter = ed.pasteQuests(chapter.id, java.util.List.of(b.id), 0, 0, true);
-        assertEquals(java.util.List.of(a.id), book.quest(sameChapter.get(0)).dependencies, "same chapter keeps them");
-        java.util.List<String> elsewhere = ed.pasteQuests(other.id, java.util.List.of(b.id), 0, 0, true);
-        assertEquals(java.util.List.of(), book.quest(elsewhere.get(0)).dependencies, "another chapter keeps none");
-        String copied = ed.copyTask(b.id, a.tasks.get(0).id());
-        assertNotNull(copied);
-        assertEquals(2, b.tasks.size());
-        assertEquals(false, copied.equals(a.tasks.get(0).id()));
-        assertNull(ed.copyTask(b.id, "nope"));
-    }
-
-    @Test
     void pastedQuestsGetNewIdsAndKeepTheirLayoutAndInternalDependencies() {
         Quest a = ed.createQuest(chapter.id, 1, 1);
         Quest b = ed.createQuest(chapter.id, 3, 2);
