@@ -487,7 +487,10 @@ final class QuestBookWidget extends Widget {
 
     /** Pastes what was copied: at once, or after a preview when a picture in it is locked. */
     private void pasteCopied(Chapter chapter, QuestBook book, boolean link) {
-        boolean deps = !GuiScreen.isShiftKeyDown();
+        pasteCopied(chapter, book, link, !GuiScreen.isShiftKeyDown(), lastMouseX, lastMouseY);
+    }
+
+    private void pasteCopied(Chapter chapter, QuestBook book, boolean link, boolean deps, int mouseX, int mouseY) {
         boolean locked = false;
         for (String id : COPIED_IMAGES) {
             Definitions.ChapterImage img = findImage(book, id);
@@ -499,7 +502,126 @@ final class QuestBookWidget extends Widget {
         }
         ViewTransform v = viewFor(chapter, mapRect());
         sendPaste(chapter, book, new ArrayList<>(COPIED), new ArrayList<>(COPIED_IMAGES), link, deps,
-                snapUnits(v.worldX(lastMouseX) / GRID), snapUnits(v.worldY(lastMouseY) / GRID));
+                snapUnits(v.worldX(mouseX) / GRID), snapUnits(v.worldY(mouseY) / GRID));
+    }
+
+    /** The system clipboard text, which is what "Copy ID" fills. */
+    private static String clipboardText() {
+        String s = GuiScreen.getClipboardString();
+        return s == null ? "" : s.strip();
+    }
+
+    /** The clipboard when the internal copy was made; a clipboard that has changed since is the newer copy. */
+    private static String clipAtCopy = null;
+
+    private static void noteInternalCopy() {
+        clipAtCopy = clipboardText();
+    }
+
+    /** True when the system clipboard, not the internal copy (Ctrl+C), is the latest thing copied. */
+    private static boolean clipboardWins() {
+        boolean internal = !COPIED.isEmpty() || !COPIED_IMAGES.isEmpty();
+        return !internal || !clipboardText().equals(clipAtCopy == null ? "" : clipAtCopy);
+    }
+
+    /** The id of a quest on the clipboard when the clipboard is the latest copy, else "". */
+    private static String clipboardQuest(QuestBook book) {
+        String clip = clipboardText();
+        return clipboardWins() && !clip.isEmpty() && book.quest(clip) != null ? clip : "";
+    }
+
+    /** The id of a task on the clipboard when the clipboard is the latest copy, else "". */
+    private static String clipboardTask(QuestBook book) {
+        String clip = clipboardText();
+        return clipboardWins() && !clip.isEmpty() && book.task(clip) != null ? clip : "";
+    }
+
+    private void pasteQuestId(Chapter chapter, QuestBook book, String questId, boolean link, boolean deps, int mouseX, int mouseY) {
+        ViewTransform v = viewFor(chapter, mapRect());
+        sendPaste(chapter, book, new ArrayList<>(List.of(questId)), new ArrayList<>(), link, deps,
+                snapUnits(v.worldX(mouseX) / GRID), snapUnits(v.worldY(mouseY) / GRID));
+    }
+
+    private static String awaitChapter = "";
+    private static long awaitSince;
+    private static final java.util.Set<String> AWAIT_KNOWN = new java.util.HashSet<>();
+
+    /** Makes a quest holding a copy of the task at the spot, and opens its panel once the server has made it. */
+    private void pasteTaskAt(Chapter chapter, String taskId, int mouseX, int mouseY) {
+        ViewTransform v = viewFor(chapter, mapRect());
+        AWAIT_KNOWN.clear();
+        chapter.quests.forEach(q -> AWAIT_KNOWN.add(q.id));
+        awaitChapter = chapter.id;
+        awaitSince = System.currentTimeMillis();
+        send("paste_task", args("chapter", chapter.id, "x", snapUnits(v.worldX(mouseX) / GRID), "y", snapUnits(v.worldY(mouseY) / GRID), "task", taskId));
+    }
+
+    private void checkAwaitedQuest(QuestBook book) {
+        if (awaitChapter.isEmpty()) {
+            return;
+        }
+        Chapter c = book.chapter(awaitChapter);
+        if (c == null || System.currentTimeMillis() - awaitSince > 5000) {
+            awaitChapter = "";
+            return;
+        }
+        for (Quest q : c.quests) {
+            if (!AWAIT_KNOWN.contains(q.id)) {
+                selectedQuest = q.id;
+                awaitChapter = "";
+                return;
+            }
+        }
+    }
+
+    /** The paste entries of the empty-spot menu: what is on the clipboard (or was copied) decides which ones show. */
+    private MenuItem[] pasteEntries(QuestBook book, Chapter chapter, int mouseX, int mouseY) {
+        List<MenuItem> out = new ArrayList<>();
+        String clipQuest = clipboardQuest(book);
+        boolean internal = clipQuest.isEmpty() && !clipboardWins() && !COPIED.isEmpty();
+        if (!clipQuest.isEmpty() || internal) {
+            List<String> ids = internal ? new ArrayList<>(COPIED) : List.of(clipQuest);
+            List<String> tip = List.of();
+            Quest first = ids.size() == 1 ? book.quest(ids.get(0)) : null;
+            if (first != null) {
+                tip = List.of("§f\"" + RichText.stripCodes(QuestText.titlePlain(first)) + "\"", "§8" + first.id);
+            }
+            boolean hasDeps = ids.stream().map(book::quest).anyMatch(q -> q != null && !q.dependencies.isEmpty());
+            out.add(new MenuItem("Paste Quest", "", "lib:add", true,
+                    () -> pasteFromMenu(chapter, book, clipQuest, internal, false, true, mouseX, mouseY), tip));
+            if (hasDeps) {
+                out.add(new MenuItem("Paste Quest (no dependencies)", "", "paste:nodeps", false,
+                        () -> pasteFromMenu(chapter, book, clipQuest, internal, false, false, mouseX, mouseY)));
+            }
+            out.add(new MenuItem("Paste Quest Link", "", "paste:link", false,
+                    () -> pasteFromMenu(chapter, book, clipQuest, internal, true, true, mouseX, mouseY), tip));
+        } else {
+            String task = clipboardTask(book);
+            if (!task.isEmpty()) {
+                out.add(new MenuItem("Paste Task", "", "lib:add", true, () -> pasteTaskAt(chapter, task, mouseX, mouseY)));
+            }
+        }
+        return out.toArray(new MenuItem[0]);
+    }
+
+    private void pasteFromMenu(Chapter chapter, QuestBook book, String clipQuest, boolean internal, boolean link, boolean deps, int mouseX, int mouseY) {
+        if (internal) {
+            pasteCopied(chapter, book, link, deps, mouseX, mouseY);
+        } else {
+            pasteQuestId(chapter, book, clipQuest, link, deps, mouseX, mouseY);
+        }
+    }
+
+    /** The task menu of a quest panel with "Paste Task" added when a task id is on the clipboard. */
+    private MenuItem[] withPasteTask(MenuItem[] types, String owner) {
+        QuestBook book = ClientQuests.book();
+        String task = book == null ? "" : clipboardTask(book);
+        if (task.isEmpty()) {
+            return types;
+        }
+        MenuItem[] all = java.util.Arrays.copyOf(types, types.length + 1);
+        all[types.length] = new MenuItem("Paste Task", "", "lib:add", true, () -> send("paste_task", args("id", owner, "task", task)));
+        return all;
     }
 
     private double previewDx() {
@@ -580,7 +702,11 @@ final class QuestBookWidget extends Widget {
         }
     }
 
-    private record MenuItem(String label, String shortcut, String icon, boolean separator, Runnable action) {
+    private record MenuItem(String label, String shortcut, String icon, boolean separator, Runnable action, List<String> tip) {
+        MenuItem(String label, String shortcut, String icon, boolean separator, Runnable action) {
+            this(label, shortcut, icon, separator, action, List.of());
+        }
+
         MenuItem(String label, Runnable action) {
             this(label, "", "", false, action);
         }
@@ -660,7 +786,18 @@ final class QuestBookWidget extends Widget {
         return detailOpen() && detailRect().contains(mx, my) || propsOpen() && propsRect().contains(mx, my);
     }
 
-    private static final int TITLE_MARGIN = 25;
+    private static final int TITLE_MARGIN = 32;
+
+    /** Room the title leaves at each side of the bar: the pin, and the link icon where there is one. */
+    private int titleMargin(QuestBook book, Quest q) {
+        if (linkFamily(book, q.id).size() < 2) {
+            return TITLE_MARGIN;
+        }
+        Chapter home = book.chapterOf(q.id);
+        Chapter viewing = currentChapter(book);
+        boolean away = home != null && viewing != null && !home.id.equals(viewing.id);
+        return away ? TITLE_MARGIN + 2 : TITLE_MARGIN + 14;
+    }
 
     private static double gridStep() {
         QuestBook b = ClientQuests.book();
@@ -684,7 +821,7 @@ final class QuestBookWidget extends Widget {
         int w = shownIn == null ? DETAIL_W : Math.min(bounds.width() - 20, Math.max(DETAIL_W, shownIn.minWindowWidth));
         if (rb != null && !selectedQuest.isEmpty() && rb.quest(selectedQuest) != null) {
 
-            int titleNeed = Ui.width(mc().fontRenderer, QuestText.titleRainbow(rb.quest(selectedQuest))) + 2 * TITLE_MARGIN;
+            int titleNeed = Ui.width(mc().fontRenderer, QuestText.titleRainbow(rb.quest(selectedQuest))) + 2 * titleMargin(rb, rb.quest(selectedQuest));
             w = Math.min(bounds.width() - 20, Math.max(w, titleNeed));
         }
         return new Rect(cx - w / 2, bounds.y() + (bounds.height() - h) / 2, w, h);
@@ -885,7 +1022,29 @@ final class QuestBookWidget extends Widget {
         if (tip != null && !tip.isEmpty() && !overMenu) {
             ScaledResolution res = new ScaledResolution(mc());
             Ui.drawTooltip(fr, tip, mouseX, mouseY, res.getScaledWidth(), res.getScaledHeight());
+        } else if (overMenu) {
+            List<String> menuTip = menuTipAt(mouseX, mouseY);
+            if (!menuTip.isEmpty()) {
+                ScaledResolution res = new ScaledResolution(mc());
+                Ui.drawTooltip(fr, menuTip, mouseX, mouseY, res.getScaledWidth(), res.getScaledHeight());
+            }
         }
+    }
+
+    private List<String> menuTipAt(int mouseX, int mouseY) {
+        Rect box = menuRect(menu);
+        if (!box.contains(mouseX, mouseY)) {
+            return List.of();
+        }
+        int y = box.y() + 2;
+        for (MenuItem m : menu) {
+            y += m.separator() ? 6 : 0;
+            if (mouseY >= y && mouseY < y + MENU_ROW) {
+                return m.action() == null ? List.of() : m.tip();
+            }
+            y += MENU_ROW;
+        }
+        return List.of();
     }
 
     private void applyDragFromMouse() {
@@ -1595,6 +1754,7 @@ final class QuestBookWidget extends Widget {
         }
         hoverImage = nowOver;
         refreshLinkNodes(book, chapter);
+        checkAwaitedQuest(book);
         // Pictures and quests share one Z: at each value the pictures go first, then the quests. The dependency lines are
         // drawn once, before the quests of the lowest Z, so they lie under every quest and over the pictures behind them.
         List<Quest> nodes = drawOrder(chapter);
@@ -1679,6 +1839,13 @@ final class QuestBookWidget extends Widget {
                     GlStateManager.pushMatrix();
                     GlStateManager.translate(0, 0, 400);
                     Ui.questsGui("quest_locked", x + s - lock - 1, y + s - lock - 1, lock, lock, 0xFFFFFFFF);
+                    GlStateManager.popMatrix();
+                }
+                if (linkIds.containsKey(q) && s >= 10) {
+                    int chain = Math.max(7, s / 3);
+                    GlStateManager.pushMatrix();
+                    GlStateManager.translate(0, 0, 400);
+                    drawChainIcon(fr, new Rect(x + 1, y + s - chain - 1, chain, chain));
                     GlStateManager.popMatrix();
                 }
                 if (s >= 14) {
@@ -3286,7 +3453,8 @@ final class QuestBookWidget extends Widget {
             drawInlineField(fr, r.x() + 24, r.y() + 4, r.width() - 64);
         } else {
             String title = QuestText.titleRainbow(q);
-            int maxTitle = r.width() - 2 * TITLE_MARGIN;
+            final int margin = titleMargin(book, q);
+            int maxTitle = r.width() - 2 * margin;
             int fullWidth = Ui.width(fr, title);
             if (fullWidth <= maxTitle) {
                 Ui.drawText(fr, title, r.x() + r.width() / 2 - fullWidth / 2, r.y() + 7, 0xBBBBBB, maxTitle, false);
@@ -3297,8 +3465,8 @@ final class QuestBookWidget extends Widget {
                 double t = (System.currentTimeMillis() / 1000.0) % cycle;
                 double leg = t < travel + 1.6 ? t : cycle - t;
                 double frac = Math.max(0, Math.min(1, (leg - 0.8) / travel));
-                scissor(new Rect(r.x() + TITLE_MARGIN, r.y() + 1, maxTitle, 18));
-                Ui.drawText(fr, title, r.x() + TITLE_MARGIN - (int) Math.round(diff * frac), r.y() + 7, 0xBBBBBB, Integer.MAX_VALUE, false);
+                scissor(new Rect(r.x() + margin, r.y() + 1, maxTitle, 18));
+                Ui.drawText(fr, title, r.x() + margin - (int) Math.round(diff * frac), r.y() + 7, 0xBBBBBB, Integer.MAX_VALUE, false);
                 scissor(detailRect());
             }
         }
@@ -3314,6 +3482,22 @@ final class QuestBookWidget extends Widget {
             fr.drawStringWithShadow("x", closeBox.x() + 2, closeBox.y() + 1, 0xFF5555);
         }
         hits.add(new Hit(closeBox, () -> selectedQuest = "", "Close"));
+        if (linkFamily(book, q.id).size() > 1) {
+            Chapter home = book.chapterOf(q.id);
+            Chapter viewing = currentChapter(book);
+            if (home != null && viewing != null && !home.id.equals(viewing.id)) {
+                // A link in another chapter: the icon sits at the left and goes to the original.
+                Rect jump = new Rect(r.x() + 18, r.y() + 5, 10, 10);
+                drawChainIcon(fr, jump);
+                final double qx = q.x;
+                final double qy = q.y;
+                hits.add(new Hit(jump, () -> focusLink(home, qx, qy), "Go to Linked Quest (in chapter: §e" + chapterName(home) + "§r)"));
+            } else {
+                Rect view = new Rect(pinBox.x() - 12, r.y() + 5, 10, 10);
+                drawChainIcon(fr, view);
+                hits.add(new Hit(view, () -> depPopup = depPopup.equals("links") ? "" : "links", "View Quest Link(s)"));
+            }
+        }
 
         Rect content = new Rect(r.x() + 1, r.y() + bar + 1, r.width() - 2, r.height() - bar - 2);
         scissor(content);
@@ -3481,7 +3665,7 @@ final class QuestBookWidget extends Widget {
                 iconBox(fr, "+", sx, sy);
             }
             final String owner = q.id;
-            addHit(plus, () -> openMenu(lastMouseX, lastMouseY, taskTypeMenu(a -> send("add_task", a.with("id", owner)))),
+            addHit(plus, () -> openMenu(lastMouseX, lastMouseY, withPasteTask(taskTypeMenu(a -> send("add_task", a.with("id", owner))), owner)),
                     "Add a task");
         }
         for (int i = 0; i < shownRewards.size(); i++) {
@@ -3658,7 +3842,11 @@ final class QuestBookWidget extends Widget {
         unscissor();
         if (!depPopup.isEmpty()) {
             GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
-            drawDependencyPopup(fr, book, p, q, r, y, dependants);
+            if (depPopup.equals("links")) {
+                drawLinkPopup(fr, book, q, r);
+            } else {
+                drawDependencyPopup(fr, book, p, q, r, y, dependants);
+            }
         }
         scissor(detailRect());
     }
@@ -3672,6 +3860,83 @@ final class QuestBookWidget extends Widget {
 
     private static void appendPage(Quest q) {
         addLocalLines(q, List.of(RichText.PAGE_BREAK, "(new page placeholder text)"));
+    }
+
+    private record LinkEntry(Chapter chapter, double x, double y) {}
+
+    /** The original quest and each of its links, in the order of the chapters they sit in. */
+    private static List<LinkEntry> linkFamily(QuestBook book, String questId) {
+        List<LinkEntry> out = new ArrayList<>();
+        Quest q = book.quest(questId);
+        Chapter home = book.chapterOf(questId);
+        if (q == null || home == null) {
+            return out;
+        }
+        for (Chapter c : book.chapters()) {
+            if (c == home) {
+                out.add(new LinkEntry(c, q.x, q.y));
+            }
+            for (Definitions.QuestLink l : c.links) {
+                if (l.linkedQuest().equals(questId)) {
+                    out.add(new LinkEntry(c, l.x(), l.y()));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String chapterName(Chapter c) {
+        String name = RichText.stripCodes(c.title).strip();
+        return name.isEmpty() ? c.id : name;
+    }
+
+    private void drawChainIcon(FontRenderer fr, Rect box) {
+        if (!Ui.questsGui("chain_link", box.x(), box.y(), box.width(), box.height(), 0xFFFFFFFF)) {
+            fr.drawStringWithShadow("L", box.x() + 2, box.y() + 1, 0xDBDBDB);
+        }
+    }
+
+    /** Opens the chapter and centres the map on a quest or on one of its links. */
+    private void focusLink(Chapter chapter, double x, double y) {
+        chapterId = chapter.id;
+        selectedQuest = "";
+        Rect map = mapRect();
+        viewFor(chapter, map).centerOn(x * GRID, y * GRID, map.x() + map.width() / 2.0, map.y() + map.height() / 2.0);
+    }
+
+    /** The dropdown of the link icon: the original and each link, as "title: chapter". */
+    private void drawLinkPopup(FontRenderer fr, QuestBook book, Quest q, Rect r) {
+        List<LinkEntry> family = linkFamily(book, q.id);
+        if (family.size() < 2) {
+            depPopup = "";
+            return;
+        }
+        String title = RichText.stripCodes(QuestText.titlePlain(q));
+        int w = 40;
+        for (LinkEntry e : family) {
+            w = Math.max(w, 22 + fr.getStringWidth(title + ": " + chapterName(e.chapter())) + 8);
+        }
+        int h = 4 + family.size() * MENU_ROW;
+        int x = r.x() + r.width() - 33;
+        int y = r.y() + 2;
+        popupRect = new Rect(x, y, w, h);
+        Ui.shadow(popupRect);
+        Ui.box(popupRect, 0xFF2F343B);
+        int ry = y + 2;
+        for (LinkEntry e : family) {
+            Rect row = new Rect(x + 1, ry, w - 2, MENU_ROW);
+            boolean hover = row.contains(lastMouseX, lastMouseY);
+            drawQuestIcon(q, x + 6, ry + 1, 12, false);
+            String head = title + ": ";
+            fr.drawStringWithShadow(head, x + 22, ry + 4, hover ? 0xFFFF55 : 0xFFFFFF);
+            fr.drawStringWithShadow(chapterName(e.chapter()), x + 22 + fr.getStringWidth(head), ry + 4, 0xFFFF55);
+            final LinkEntry target = e;
+            hits.add(new Hit(row, () -> {
+                depPopup = "";
+                focusLink(target.chapter(), target.x(), target.y());
+            }, null));
+            ry += MENU_ROW;
+        }
     }
 
     private void focusQuest(String questId) {
@@ -4542,6 +4807,8 @@ final class QuestBookWidget extends Widget {
                     }
                 } else if (iconName.startsWith("gui:")) {
                     Ui.icon(Ui.LIBRARY, "textures/gui/" + iconName.substring(4) + ".png", tx, y + 2, 12, 12, iconColor);
+                } else if (iconName.startsWith("paste:")) {
+                    Ui.plus(iconName.substring(6), tx, y + 2, 12);
                 } else if (iconName.startsWith("lib:")) {
                     Ui.icon(Ui.LIBRARY, "textures/icons/" + iconName.substring(4) + ".png", tx, y + 2, 12, 12, iconColor);
                 } else {
@@ -5020,8 +5287,10 @@ final class QuestBookWidget extends Widget {
                     final int cy = mouseY;
 
                     MenuItem[] types = taskTypeMenu(task -> createQuestAt(cx, cy, task));
-                    MenuItem[] all = java.util.Arrays.copyOf(types, types.length + 1);
+                    MenuItem[] pastes = here == null ? new MenuItem[0] : pasteEntries(ClientQuests.book(), here, cx, cy);
+                    MenuItem[] all = java.util.Arrays.copyOf(types, types.length + 1 + pastes.length);
                     all[types.length] = new MenuItem("Image", "", "lib:art", false, () -> pickImageAt(cx, cy));
+                    System.arraycopy(pastes, 0, all, types.length + 1, pastes.length);
                     openMenu(mouseX, mouseY, all);
                 } else if (linkIds.containsKey(hit)) {
                     linkMenu(hit);
@@ -5078,6 +5347,7 @@ final class QuestBookWidget extends Widget {
                 COPIED.clear();
                 COPIED_IMAGES.clear();
                 COPIED.add(hit.id);
+                noteInternalCopy();
                 mc().getToastGui().add(new QuestToast("Copied object:", QuestText.titlePlain(hit), null, true));
                 return true;
             }
@@ -5137,6 +5407,7 @@ final class QuestBookWidget extends Widget {
         COPIED.clear();
         COPIED_IMAGES.clear();
         COPIED_IMAGES.add(image.id());
+        noteInternalCopy();
         String title = RichText.stripCodes(image.raw().getString("title", "")).strip();
         String shown = title.isEmpty() ? "Image " + Math.max(1, IMAGE_SELECTION.size()) + " (" + image.id() + ")" : title;
         mc().getToastGui().add(new QuestToast("Copied object:", shown, null, true));
@@ -5266,7 +5537,8 @@ final class QuestBookWidget extends Widget {
                 }
             }
             selectedQuest = q == null ? "" : q.id;
-            if (q != null) {
+            // A link in another chapter only opens its panel; the left link icon is what goes to the original.
+            if (q != null && !linkIds.containsKey(q)) {
                 Chapter owner = ClientQuests.book() == null ? null : ClientQuests.book().chapterOf(q.id);
                 if (owner != null && !owner.id.equals(chapterId)) {
                     focusQuest(q.id);
@@ -5544,7 +5816,13 @@ final class QuestBookWidget extends Widget {
             } else if (!hoverImage.isEmpty()) {
                 COPIED_IMAGES.add(hoverImage);
             }
+            noteInternalCopy();
             return !COPIED.isEmpty() || !COPIED_IMAGES.isEmpty();
+        }
+        if (ctrl && keyCode == Keyboard.KEY_V && !clipboardQuest(book).isEmpty()) {
+            boolean altDown = Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
+            pasteQuestId(chapter, book, clipboardQuest(book), altDown, !GuiScreen.isShiftKeyDown(), lastMouseX, lastMouseY);
+            return true;
         }
         if (ctrl && keyCode == Keyboard.KEY_V && (!COPIED.isEmpty() || !COPIED_IMAGES.isEmpty())
                 && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU))) {
