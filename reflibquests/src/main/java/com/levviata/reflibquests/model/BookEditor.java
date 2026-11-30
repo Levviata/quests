@@ -744,7 +744,8 @@ public final class BookEditor {
             for (String d : deps) {
                 if (renamed.containsKey(d)) {
                     cp.dependencies.add(renamed.get(d));
-                } else if (keepDependencies && book.quest(d) != null) {
+                } else if (keepDependencies && book.quest(d) != null && book.chapterOf(src.id) == target) {
+                    // Pasted into another chapter, a copy keeps none of the dependencies of the chapter it came from.
                     cp.dependencies.add(d);
                 }
             }
@@ -1496,6 +1497,19 @@ public final class BookEditor {
         }
         String id = newId();
         q.tasks.add(new Task(id, type, p));
+        book.reindex();
+        return id;
+    }
+
+    /** Puts a copy of a task, with a new id, at the end of a quest. Returns the new id, or null when it can't be done. */
+    public String copyTask(String questId, String sourceTaskId) {
+        Quest q = book.quest(questId);
+        Task src = book.task(sourceTaskId);
+        if (q == null || src == null || q.tasks.size() >= 20) {
+            return null;
+        }
+        String id = newId();
+        q.tasks.add(new Task(id, src.type(), src.params()));
         book.reindex();
         return id;
     }

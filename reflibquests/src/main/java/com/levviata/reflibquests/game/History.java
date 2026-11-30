@@ -97,6 +97,12 @@ final class History {
                 }
             }
             case "create_quest", "paste_quests", "paste_items" -> o.chapterIds.add(a.getString("chapter", ""));
+            case "paste_task" -> {
+                Chapter c = id.isEmpty() ? book.chapter(a.getString("chapter", "")) : book.chapterOf(id);
+                if (c != null) {
+                    o.chapterIds.add(c.id);
+                }
+            }
             case "move_items" -> {
                 for (DataNode n : a.getList("moves")) {
                     Chapter c = n instanceof DataNode.Compound m ? book.chapterOf(m.getString("id", "")) : null;
@@ -402,6 +408,8 @@ final class History {
                 return "Pasted " + items(a.getList("ids").size(), a.getList("images").size());
             case "create_quest":
                 return "Created a quest";
+            case "paste_task":
+                return "Pasted a task";
             case "create_chapter":
                 return "Created a chapter";
             case "create_group":

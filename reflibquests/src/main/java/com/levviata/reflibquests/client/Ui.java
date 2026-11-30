@@ -38,6 +38,46 @@ final class Ui {
         return true;
     }
 
+    private static final Map<String, net.minecraft.util.ResourceLocation> PLUS = new HashMap<>();
+
+    /** The library's add icon recoloured as FTB's paste entries show it: "nodeps" is dark green, "link" is the dark one. */
+    static boolean plus(String variant, double x, double y, double size) {
+        net.minecraft.util.ResourceLocation tex = PLUS.get(variant);
+        if (tex == null) {
+            byte[] raw = QuestArt.available() ? SuppliedAssets.read(LIBRARY, "textures/icons/add.png") : null;
+            if (raw == null) {
+                return false;
+            }
+            try {
+                java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(raw));
+                boolean green = variant.equals("nodeps");
+                int fill = green ? 0xFF003800 : 0xFF353841;
+                int border = green ? 0xFF001C00 : 0xFF1C1C2A;
+                for (int py = 0; py < img.getHeight(); py++) {
+                    for (int px = 0; px < img.getWidth(); px++) {
+                        int argb = img.getRGB(px, py);
+                        if ((argb >>> 24) == 0) {
+                            continue;
+                        }
+                        int rgb = argb & 0xFFFFFF;
+                        if (rgb == 0x98C600) {
+                            img.setRGB(px, py, fill);
+                        } else if (rgb == 0x383838) {
+                            img.setRGB(px, py, border);
+                        }
+                    }
+                }
+                tex = net.minecraft.client.Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation("reflibquests_plus_" + variant,
+                        new net.minecraft.client.renderer.texture.DynamicTexture(img));
+            } catch (java.io.IOException ex) {
+                return false;
+            }
+            PLUS.put(variant, tex);
+        }
+        QuestArt.quad(tex, x, y, size, size, 0xFFFFFFFF);
+        return true;
+    }
+
     static boolean questsGui(String name, double x, double y, double w, double h, int argb) {
         return icon(QUESTS, "textures/gui/" + name + ".png", x, y, w, h, argb);
     }
