@@ -135,6 +135,17 @@ public final class QuestRules {
         return satisfied >= needed;
     }
 
+    /** Whether at least one of the quest's dependencies is unlocked: completed, or with its own dependencies met. */
+    public static boolean anyDependencyUnlocked(QuestBook book, TeamProgress p, Quest q) {
+        for (String id : q.dependencies) {
+            Quest dep = book.quest(id);
+            if (dep != null && (p.isCompleted(dep.id) || dependenciesMet(book, p, dep))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean canProgress(QuestBook book, TeamProgress p, Quest q) {
         if (p.isLocked()) {
             return false;

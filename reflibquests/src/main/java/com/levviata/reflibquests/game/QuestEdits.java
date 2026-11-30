@@ -232,6 +232,8 @@ final class QuestEdits {
                 return fail(ed.setEntryWeight(a.getString("id", ""), a.getString("entry", ""), (float) a.getDouble("weight", 0)));
             case "remove_table_entry":
                 return fail(ed.removeTableEntry(a.getString("id", ""), a.getString("entry", "")));
+            case "set_table_groups":
+                return fail(ed.setTableGroups(a.getString("id", ""), a.getList("groups"), a.getCompound("weights")));
             default:
                 return "Unknown edit '" + op + "'.";
         }

@@ -25,6 +25,22 @@ final class ClientPrefs {
     static boolean chapterPanelPinned = false;
     static boolean oldScrollWheel = false;
     static boolean showLockIcon = true;
+    /** Whether reward table entries are sorted into weight groups on their own; shared by all tables. */
+    static boolean autoWeightGroups = false;
+    private static final java.util.Set<String> COLLAPSED_GROUPS = new java.util.TreeSet<>();
+
+    static boolean groupCollapsed(String groupId) {
+        ensureLoaded();
+        return COLLAPSED_GROUPS.contains(groupId);
+    }
+
+    static void toggleGroupCollapsed(String groupId) {
+        ensureLoaded();
+        if (!COLLAPSED_GROUPS.remove(groupId)) {
+            COLLAPSED_GROUPS.add(groupId);
+        }
+        save();
+    }
 
     static String completionNotification = "Toast";
     static boolean completionSounds = true;
@@ -180,7 +196,8 @@ final class ClientPrefs {
                 .with("highlightMissing", highlightMissing).with("localeOverride", localeOverride)
                 .with("alwaysShowHistory", alwaysShowHistory).with("historySeconds", historySeconds)
                 .with("changelogScale", changelogScale).with("maxLines", maxLines)
-                .with("bookButtonFraction", bookButtonText()).with("selectorSort", sortText());
+                .with("bookButtonFraction", bookButtonText()).with("selectorSort", sortText())
+                .with("autoWeightGroups", autoWeightGroups).with("collapsedWeightGroups", String.join(",", COLLAPSED_GROUPS));
     }
 
     static void restore(DataNode.Compound c) {
@@ -208,6 +225,13 @@ final class ClientPrefs {
         maxLines = c.getInt("maxLines", 10);
         restoreBookButton(c.getString("bookButtonFraction", ""));
         restoreSorts(c.getString("selectorSort", ""));
+        autoWeightGroups = c.getBool("autoWeightGroups", false);
+        COLLAPSED_GROUPS.clear();
+        for (String id : c.getString("collapsedWeightGroups", "").split(",")) {
+            if (!id.isEmpty()) {
+                COLLAPSED_GROUPS.add(id);
+            }
+        }
     }
 
     static void save() {

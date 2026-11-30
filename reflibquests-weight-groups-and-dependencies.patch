@@ -1,0 +1,3120 @@
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/ChangeLog.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/ChangeLog.java
+index a38570c..31eaece 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/ChangeLog.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/ChangeLog.java
+@@ -400,6 +400,7 @@ final class ChangeLog {
+             case "add_table_entry":
+             case "remove_table_entry":
+             case "set_entry_weight":
++            case "set_table_groups":
+                 return new Desc("Update", "Reward Table", "");
+             case "reset_progress":
+                 return new Desc("Reset", "Progress", quest(book, id));
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientPrefs.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientPrefs.java
+index ad38995..4246d94 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientPrefs.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientPrefs.java
+@@ -25,6 +25,22 @@ final class ClientPrefs {
+     static boolean chapterPanelPinned = false;
+     static boolean oldScrollWheel = false;
+     static boolean showLockIcon = true;
++    /** Whether reward table entries are sorted into weight groups on their own; shared by all tables. */
++    static boolean autoWeightGroups = false;
++    private static final java.util.Set<String> COLLAPSED_GROUPS = new java.util.TreeSet<>();
++
++    static boolean groupCollapsed(String groupId) {
++        ensureLoaded();
++        return COLLAPSED_GROUPS.contains(groupId);
++    }
++
++    static void toggleGroupCollapsed(String groupId) {
++        ensureLoaded();
++        if (!COLLAPSED_GROUPS.remove(groupId)) {
++            COLLAPSED_GROUPS.add(groupId);
++        }
++        save();
++    }
+ 
+     static String completionNotification = "Toast";
+     static boolean completionSounds = true;
+@@ -180,7 +196,8 @@ final class ClientPrefs {
+                 .with("highlightMissing", highlightMissing).with("localeOverride", localeOverride)
+                 .with("alwaysShowHistory", alwaysShowHistory).with("historySeconds", historySeconds)
+                 .with("changelogScale", changelogScale).with("maxLines", maxLines)
+-                .with("bookButtonFraction", bookButtonText()).with("selectorSort", sortText());
++                .with("bookButtonFraction", bookButtonText()).with("selectorSort", sortText())
++                .with("autoWeightGroups", autoWeightGroups).with("collapsedWeightGroups", String.join(",", COLLAPSED_GROUPS));
+     }
+ 
+     static void restore(DataNode.Compound c) {
+@@ -208,6 +225,13 @@ final class ClientPrefs {
+         maxLines = c.getInt("maxLines", 10);
+         restoreBookButton(c.getString("bookButtonFraction", ""));
+         restoreSorts(c.getString("selectorSort", ""));
++        autoWeightGroups = c.getBool("autoWeightGroups", false);
++        COLLAPSED_GROUPS.clear();
++        for (String id : c.getString("collapsedWeightGroups", "").split(",")) {
++            if (!id.isEmpty()) {
++                COLLAPSED_GROUPS.add(id);
++            }
++        }
+     }
+ 
+     static void save() {
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/Confirm.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/Confirm.java
+new file mode 100644
+index 0000000..7e7039a
+--- /dev/null
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/Confirm.java
+@@ -0,0 +1,37 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.client;
++
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.GuiScreen;
++import net.minecraft.client.gui.GuiYesNo;
++import net.minecraftforge.fml.relauncher.Side;
++import net.minecraftforge.fml.relauncher.SideOnly;
++
++import org.lwjgl.input.Keyboard;
++
++/** A yes or no question that returns to the screen that asked it; Escape answers no. */
++@SideOnly(Side.CLIENT)
++final class Confirm {
++
++    private Confirm() {}
++
++    static GuiScreen screen(GuiScreen back, String question, Runnable yes) {
++        return new GuiYesNo((result, id) -> {
++            Minecraft.getMinecraft().displayGuiScreen(back);
++            if (result) {
++                yes.run();
++            }
++        }, question, "", 0) {
++            @Override
++            protected void keyTyped(char typed, int keyCode) {
++                if (keyCode == Keyboard.KEY_ESCAPE) {
++                    Minecraft.getMinecraft().displayGuiScreen(back);
++                }
++            }
++        };
++    }
++}
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/GroupColorPicker.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/GroupColorPicker.java
+new file mode 100644
+index 0000000..cab7a62
+--- /dev/null
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/GroupColorPicker.java
+@@ -0,0 +1,94 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.client;
++
++import java.io.IOException;
++import java.util.function.IntConsumer;
++
++import net.minecraft.client.gui.Gui;
++import net.minecraft.client.gui.GuiScreen;
++import net.minecraftforge.fml.relauncher.Side;
++import net.minecraftforge.fml.relauncher.SideOnly;
++
++import org.lwjgl.input.Keyboard;
++
++import com.levviata.reflib.gui.Rect;
++
++/** Minecraft's 16 text colours in a small grid, for a weight group's title. */
++@SideOnly(Side.CLIENT)
++final class GroupColorPicker extends GuiScreen {
++
++    static final int[] COLORS = {
++        0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
++        0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
++
++    private static final int CELL = 14;
++    private static final int COLUMNS = 4;
++
++    private final GuiScreen parent;
++    private final int anchorX;
++    private final int anchorY;
++    private final IntConsumer picked;
++
++    GroupColorPicker(GuiScreen parent, int x, int y, IntConsumer picked) {
++        this.parent = parent;
++        this.anchorX = x;
++        this.anchorY = y;
++        this.picked = picked;
++    }
++
++    @Override
++    public boolean doesGuiPauseGame() {
++        return false;
++    }
++
++    private Rect box() {
++        int side = COLUMNS * CELL + 4;
++        return new Rect(Math.min(anchorX, width - side - 2), Math.min(anchorY, height - side - 2), side, side);
++    }
++
++    private Rect cell(Rect box, int i) {
++        return new Rect(box.x() + 2 + i % COLUMNS * CELL, box.y() + 2 + i / COLUMNS * CELL, CELL, CELL);
++    }
++
++    @Override
++    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
++        parent.drawScreen(-1000, -1000, partialTicks);
++        Rect b = box();
++        net.minecraft.client.renderer.GlStateManager.pushMatrix();
++        net.minecraft.client.renderer.GlStateManager.translate(0, 0, 300);
++        Ui.shadow(b);
++        Ui.box(b, 0xFF2F343B);
++        for (int i = 0; i < COLORS.length; i++) {
++            Rect c = cell(b, i);
++            if (c.contains(mouseX, mouseY)) {
++                Gui.drawRect(c.x(), c.y(), c.x() + c.width(), c.y() + c.height(), 0xFFFFFFFF);
++            }
++            Gui.drawRect(c.x() + 1, c.y() + 1, c.x() + c.width() - 1, c.y() + c.height() - 1, 0xFF000000 | COLORS[i]);
++        }
++        net.minecraft.client.renderer.GlStateManager.popMatrix();
++    }
++
++    @Override
++    protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
++        Rect b = box();
++        for (int i = 0; button == 0 && i < COLORS.length; i++) {
++            if (cell(b, i).contains(mouseX, mouseY)) {
++                mc.displayGuiScreen(parent);
++                picked.accept(i);
++                return;
++            }
++        }
++        mc.displayGuiScreen(parent);
++    }
++
++    @Override
++    protected void keyTyped(char typed, int keyCode) throws IOException {
++        if (keyCode == Keyboard.KEY_ESCAPE) {
++            mc.displayGuiScreen(parent);
++        }
++    }
++}
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
+index 6473746..9492709 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
+@@ -38,7 +38,9 @@ import com.levviata.reflibquests.model.Definitions.Quest;
+ import com.levviata.reflibquests.model.Definitions.Reward;
+ import com.levviata.reflibquests.model.Definitions.RewardTable;
+ import com.levviata.reflibquests.model.Definitions.Task;
++import com.levviata.reflibquests.model.Definitions.WeightGroup;
+ import com.levviata.reflibquests.model.Definitions.WeightedReward;
++import com.levviata.reflibquests.model.DependencyFocus;
+ import com.levviata.reflibquests.model.ImageDepth;
+ import com.levviata.reflibquests.model.PathClip;
+ import com.levviata.reflibquests.model.ProgressEngine;
+@@ -48,6 +50,7 @@ import com.levviata.reflibquests.model.Definitions.Tristate;
+ import com.levviata.reflibquests.model.QuestRules;
+ import com.levviata.reflibquests.model.QuestSearch;
+ import com.levviata.reflibquests.model.TeamProgress;
++import com.levviata.reflibquests.model.WeightGroups;
+ import com.levviata.reflibquests.net.QuestNet;
+ 
+ @SideOnly(Side.CLIENT)
+@@ -79,6 +82,11 @@ final class QuestBookWidget extends Widget {
+     private static final List<String> COPIED_IMAGES = new ArrayList<>();
+     private static String selectionChapter = "";
+ 
++    /** The selection was made by "See all Dependencies" outside edit mode, the only way to select there. */
++    private static boolean viewSelection;
++    /** The quests "See all Dependencies" selected last; while they are the selection, links to them stay unmarked. */
++    private static final java.util.Set<String> SHORTCUT_PICK = new java.util.LinkedHashSet<>();
++
+     private static boolean crosshairs;
+ 
+     private static final List<String> VIEWED = new ArrayList<>();
+@@ -88,6 +96,7 @@ final class QuestBookWidget extends Widget {
+         if (!chapter.id.equals(selectionChapter)) {
+             SELECTION.clear();
+             IMAGE_SELECTION.clear();
++            viewSelection = false;
+             selectionChapter = chapter.id;
+         }
+         // A quest's panel being open, whichever way it was opened, leaves no picture selected.
+@@ -721,6 +730,19 @@ final class QuestBookWidget extends Widget {
+     private static String lastPropsQuest = "";
+ 
+     private final List<Hit> hits = new ArrayList<>();
++
++    /** A reward slot showing a reward table, whose tooltip Shift can focus. */
++    private record TableSlot(Rect rect, TableTip.Content content) {}
++
++    private final List<TableSlot> tableSlots = new ArrayList<>();
++    private final TableTip.Focus tableFocus = new TableTip.Focus();
++
++    private static final long GLIDE_NANOS = 400_000_000L;
++
++    /** The camera on its way to the dependencies of a quest. */
++    private record Glide(String chapterId, double fromX, double fromY, double toX, double toY, double fromZoom, double toZoom, long start) {}
++
++    private Glide glide;
+     private boolean pressedOnMap;
+     private boolean moved;
+     private double movedDistance;
+@@ -934,6 +956,7 @@ final class QuestBookWidget extends Widget {
+     @Override
+     protected void drawSelf(int mouseX, int mouseY, float partialTicks) {
+         hits.clear();
++        tableSlots.clear();
+         FontRenderer fr = mc().fontRenderer;
+         QuestArt.background(bounds);
+         QuestBook book = ClientQuests.book();
+@@ -976,12 +999,17 @@ final class QuestBookWidget extends Widget {
+             }
+         }
+         Rect map = mapRect();
++        // Opening a quest ends a selection made outside edit mode, and so does switching to edit mode.
++        if (viewSelection && (isEditing() || detailOpen())) {
++            clearViewSelection();
++        }
+         if (chapter == null) {
+             fr.drawStringWithShadow("This book has no chapters.", map.x() + 140, map.y() + 10, 0xAAAAAA);
+         } else {
+ 
+             Rect visibleMap = propsOpen() ? new Rect(map.x(), map.y(), map.width() - DETAIL_W, map.height()) : map;
+             applyDragFromMouse();
++            stepGlide(chapter, map);
+             if (pasting && !chapter.id.equals(pasteChapter)) {
+                 pasting = false;
+             }
+@@ -1019,13 +1047,17 @@ final class QuestBookWidget extends Widget {
+         GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
+         List<String> tip = computeTooltip(mouseX, mouseY);
+         boolean overMenu = !menu.isEmpty() && menuRect(menu).contains(mouseX, mouseY);
+-        if (tip != null && !tip.isEmpty() && !overMenu) {
+-            ScaledResolution res = new ScaledResolution(mc());
++        ScaledResolution res = new ScaledResolution(mc());
++        if (!detailOpen() || searching || !menu.isEmpty()) {
++            tableFocus.cancel();
++        }
++        TableTip.Content table = overMenu || searching ? null : tableUnder(mouseX, mouseY);
++        if (!tableFocus.draw(fr, table, mouseX, mouseY, res.getScaledWidth(), res.getScaledHeight())
++                && tip != null && !tip.isEmpty() && !overMenu) {
+             Ui.drawTooltip(fr, tip, mouseX, mouseY, res.getScaledWidth(), res.getScaledHeight());
+         } else if (overMenu) {
+             List<String> menuTip = menuTipAt(mouseX, mouseY);
+             if (!menuTip.isEmpty()) {
+-                ScaledResolution res = new ScaledResolution(mc());
+                 Ui.drawTooltip(fr, menuTip, mouseX, mouseY, res.getScaledWidth(), res.getScaledHeight());
+             }
+         }
+@@ -1047,6 +1079,18 @@ final class QuestBookWidget extends Widget {
+         return List.of();
+     }
+ 
++    private TableTip.Content tableUnder(int mouseX, int mouseY) {
++        if (!detailOpen() || !insideFocusWindow(mouseX, mouseY)) {
++            return null;
++        }
++        for (TableSlot slot : tableSlots) {
++            if (slot.rect().contains(mouseX, mouseY)) {
++                return slot.content();
++            }
++        }
++        return null;
++    }
++
+     private void applyDragFromMouse() {
+         if (boxPending && Math.abs(lastMouseX - boxX0) + Math.abs(lastMouseY - boxY0) > 4) {
+             boxPending = false;
+@@ -1081,6 +1125,7 @@ final class QuestBookWidget extends Widget {
+         movedDistance += Math.abs(dx) + Math.abs(dy);
+         if (movedDistance > 4) {
+             moved = true;
++            glide = null;
+         }
+     }
+ 
+@@ -1803,20 +1848,20 @@ final class QuestBookWidget extends Widget {
+ 
+                 boolean lockedByDeps = state != State.DONE && !QuestRules.dependenciesMet(book, p, q);
+                 int body = lockedByDeps ? 0xFF4A4C52 : 0xFF9C9EA6;
+-                int edge = selected ? 0xFFFFFFFF : state == State.DONE ? 0xFF6BD36B : lockedByDeps ? 0xFF5E6066 : 0xFFC9CBD2;
+-                if (!selected && Theme.has("quest_completed_color")) {
++                int edge = state == State.DONE ? 0xFF6BD36B : lockedByDeps ? 0xFF5E6066 : 0xFFC9CBD2;
++                if (Theme.has("quest_completed_color")) {
+                     String themeKey = state == State.DONE ? "quest_completed_color" : lockedByDeps || state == State.LOCKED ? "quest_locked_color"
+                             : state == State.ACTIVE ? "quest_started_color" : "quest_not_started_color";
+                     edge = Theme.color(themeKey, edge, q);
+                 }
+ 
+                 boolean beingMoved = movingQuest != null && movingQuest.id.equals(q.id) || moveGroup.contains(q);
+-                boolean picked = isEditing() && SELECTION.contains(q.id);
+-                float glow = beingMoved ? questPulse() : q.id.equals(hoverQuest) ? 1f : selected || picked ? questPulse() : 0f;
+-                if (glow > 0f) {
+-                    float strength = q.id.equals(hoverQuest) && !selected && !picked && !beingMoved ? 0.24f : 0.7f;
+-                    body = lighten(body, strength * glow);
+-                    edge = lighten(edge, strength * glow);
++                boolean picked = SELECTION.contains(q.id) && (isEditing() ? !(linkIds.containsKey(q) && SELECTION.equals(SHORTCUT_PICK))
++                        : viewSelection && !linkIds.containsKey(q));
++                boolean marked = selected || picked || beingMoved;
++                if (!marked && q.id.equals(hoverQuest)) {
++                    body = lighten(body, 0.24f);
++                    edge = lighten(edge, 0.24f);
+                 }
+ 
+                 if (QuestArt.hasShape(shape)) {
+@@ -1833,6 +1878,10 @@ final class QuestBookWidget extends Widget {
+                     float iconSize = (float) (s * ICON_FRACTION * q.iconScale);
+                     drawQuestIcon(q, x + (s - iconSize) / 2f, y + (s - iconSize) / 2f, iconSize, state == State.DONE);
+                 }
++                if (marked) {
++                    // Held at its brightest under the mouse, pulsing otherwise. The badges are drawn over it.
++                    drawSelectionWash(shape, x, y, s, !beingMoved && q.id.equals(hoverQuest) ? 1f : questPulse());
++                }
+ 
+                 if (lockedByDeps && s >= 14 && book.settings.getBool("show_lock_icons", ClientPrefs.showLockIcon) && !q.hideLockIcon) {
+                     int lock = Math.max(7, s / 3);
+@@ -1925,6 +1974,34 @@ final class QuestBookWidget extends Widget {
+         }
+     }
+ 
++    /** The white wash and rim of a quest that is selected or being moved, over its whole node and icon. */
++    private static void drawSelectionWash(String shape, int x, int y, int s, float pulse) {
++        int wash = Math.round(0xB3 * pulse) << 24 | 0xFFFFFF;
++        int rim = (int) (80 + 175 * pulse) << 24 | 0xFFFFFF;
++        GlStateManager.disableLighting();
++        GlStateManager.disableDepth();
++        if (QuestArt.hasShape(shape)) {
++            net.minecraft.util.ResourceLocation fill = Ui.whiteShape(shape, "background");
++            net.minecraft.util.ResourceLocation line = Ui.whiteShape(shape, "outline");
++            if (fill != null) {
++                QuestArt.quad(fill, x, y, s, s, wash);
++            } else if (line == null) {
++                rect(x, y, s, s, wash);
++            }
++            if (line != null) {
++                QuestArt.quad(line, x, y, s, s, rim);
++            }
++        } else {
++            rect(x, y, s, s, wash);
++            rect(x - 1, y - 1, s + 2, 1, rim);
++            rect(x - 1, y + s, s + 2, 1, rim);
++            rect(x - 1, y, 1, s, rim);
++            rect(x + s, y, 1, s, rim);
++        }
++        GlStateManager.enableDepth();
++        GlStateManager.enableBlend();
++    }
++
+     /** The grid while a quest or picture is being moved, and the shaded place a quest will land on. */
+     private void drawMoveGuides(QuestBook book, Chapter chapter, ViewTransform v, Rect map) {
+         if (moving()) {
+@@ -2928,11 +3005,7 @@ final class QuestBookWidget extends Widget {
+             if (ready && rw.type().equals("choice")) {
+                 RewardTable table = book.tables().get(QuestText.tableId(rw));
+                 if (table != null) {
+-                    int i = 0;
+-                    for (WeightedReward wr : table.entries) {
+-                        final int index = i++;
+-                        y = button(fr, x + 8, y, "Take: " + QuestText.reward(wr.reward()), () -> QuestNet.claim(rw.id(), index));
+-                    }
++                    y = choiceButtons(fr, x + 8, y, table, "Take: ", index -> QuestNet.claim(rw.id(), index));
+                 }
+             } else if (ready) {
+                 y = button(fr, x + 4, y, "Claim", () -> QuestNet.claim(rw.id(), -1));
+@@ -3280,32 +3353,9 @@ final class QuestBookWidget extends Widget {
+         return sb.toString();
+     }
+ 
+-    private static String tableTip(QuestBook book, Reward rw) {
+-        RewardTable table = book.tables().get(QuestText.tableId(rw));
+-        if (table == null) {
+-            return QuestText.reward(rw);
+-        }
+-        double total = table.emptyWeight;
+-        for (WeightedReward wr : table.entries) {
+-            total += wr.weight();
+-        }
+-        StringBuilder sb = new StringBuilder();
++    private static TableTip.Content tableTip(RewardTable table, Reward rw) {
+         String head = table.title.isEmpty() ? QuestText.reward(rw) : RichText.toRainbowAware(table.title);
+-        sb.append(head);
+-        int shown = 0;
+-        for (WeightedReward wr : table.entries) {
+-            if (shown++ >= 14) {
+-                sb.append("\n§7+ ").append(table.entries.size() - 14).append(" more");
+-                break;
+-            }
+-
+-            sb.append("\n§7- ").append(rewardLine(wr.reward())).append(" §8[")
+-                    .append(String.format(java.util.Locale.getDefault(), "%.2f", total <= 0 ? 0 : wr.weight() * 100.0 / total)).append("%]");
+-        }
+-        if (table.emptyWeight > 0 && total > 0) {
+-            sb.append("\n§7- Nothing §8[").append(String.format(java.util.Locale.getDefault(), "%.2f", table.emptyWeight * 100.0 / total)).append("%]");
+-        }
+-        return sb.toString();
++        return TableTip.content(table, head, QuestBookWidget::rewardLine, 14, "+ %d more");
+     }
+ 
+     private static String rewardLine(Reward rw) {
+@@ -3528,9 +3578,10 @@ final class QuestBookWidget extends Widget {
+         double leftX = left.x() + (16 - arrow) / 2;
+         double leftY = left.y() + (16 - arrow) / 2;
+ 
+-        int leftTint = !hasDeps ? 0xFF1B1D1E : 0xFFFFFFFF;
+-        if (hasDeps && !ClientQuests.progress().isCompleted(q.id) && !QuestRules.dependenciesMet(book, ClientQuests.progress(), q)) {
+-            leftTint = mixColour(0xFFFFFFFF, 0xFFAA0000, (float) (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 400.0)));
++        // White when at least one dependency is unlocked, near black when all are locked or there are none.
++        int leftTint = QuestRules.anyDependencyUnlocked(book, p, q) ? 0xFFFFFFFF : 0xFF1B1D1E;
++        if (hasDeps && !p.isCompleted(q.id) && !QuestRules.dependenciesMet(book, p, q)) {
++            leftTint = mixColour(leftTint, 0xFFAA0000, (float) (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 400.0)));
+         }
+         if (!Ui.questsGui("arrow_left", leftX, leftY, arrow, arrow, leftTint)) {
+             fr.drawString("<", left.x() + 5, left.y() + 4, hasDeps ? 0xFFFFFF : 0x555555);
+@@ -3544,7 +3595,16 @@ final class QuestBookWidget extends Widget {
+         int hitSize = (int) Math.ceil(arrow) + 2 * leeway;
+         Rect leftHit = new Rect((int) Math.round(leftX) - leeway, (int) Math.round(leftY) - leeway, hitSize, hitSize);
+         Rect rightHit = new Rect((int) Math.round(rightX) - leeway, (int) Math.round(rightY) - leeway, hitSize, hitSize);
+-        hits.add(new Hit(leftHit, () -> depPopup = hasDeps ? (depPopup.equals("deps") ? "" : "deps") : "", hasDeps ? "View Dependencies" : "No Dependencies"));
++        boolean several = shownDependencies(book, p, q).size() > 1;
++        final Quest opened = q;
++        String leftTip = !hasDeps ? "No Dependencies" : several ? "View Dependencies\n\u00a77[Shift+Left Click] See all Dependencies" : "View Dependencies";
++        hits.add(new Hit(leftHit, () -> {
++            if (several && GuiScreen.isShiftKeyDown()) {
++                selectDependencies(opened);
++            } else {
++                depPopup = hasDeps ? (depPopup.equals("deps") ? "" : "deps") : "";
++            }
++        }, leftTip));
+         hits.add(new Hit(rightHit, () -> depPopup = !dependants.isEmpty() ? (depPopup.equals("dependants") ? "" : "dependants") : "", !dependants.isEmpty() ? "View Dependants" : "No Dependants"));
+         String th = "Tasks";
+         String rh = "Rewards";
+@@ -3683,13 +3743,18 @@ final class QuestBookWidget extends Widget {
+                 Ui.alert(sx + 11, sy - 3, 8);
+             }
+             String tip;
++            TableTip.Content tableContent = null;
+             ItemStack rewardStack = rw.type().equals("item") ? QuestText.stackOf(rw.params().get("item")) : null;
+             if (rw.type().equals("xp") || rw.type().equals("xp_levels")) {
+                 tip = "\u00a7f" + (rw.type().equals("xp") ? "XP: " : "XP Levels: ") + "\u00a7a+" + Math.max(1, rw.params().getInt(rw.type(), 1));
+             } else if (rewardStack != null) {
+                 tip = itemTip(rewardStack, jeiEnabled(book, q));
+             } else if (rw.type().equals("choice") || rw.type().equals("random") || rw.type().equals("loot") || rw.type().equals("all_table")) {
+-                tip = tableTip(book, rw);
++                RewardTable table = book.tables().get(QuestText.tableId(rw));
++                tip = QuestText.reward(rw);
++                if (table != null) {
++                    tableContent = tableTip(table, rw);
++                }
+             } else if (rw.type().equals("custom") && rw.params().getString("title", "").isEmpty()) {
+                 tip = "Custom";
+             } else {
+@@ -3702,7 +3767,15 @@ final class QuestBookWidget extends Widget {
+                     : () -> QuestNet.claim(target.id(), -1))
+                     : recipeOf != null && jeiEnabled(book, q) ? () -> JeiBridge.showRecipes(recipeOf) : () -> { };
+             final String rewardId = rw.id();
+-            addHitR(new Rect(sx, sy, 18, 18), act, tip, !isEditing() ? null
++            Rect slot = new Rect(sx, sy, 18, 18);
++            if (tableContent != null) {
++                if (ready && !claimed) {
++                    tableContent.foot().add("\u00a7eClick to claim");
++                }
++                tableSlots.add(new TableSlot(slot, tableContent));
++                tip = null;
++            }
++            addHitR(slot, act, tip, !isEditing() ? null
+                     : () -> rewardMenu(q, target));
+         }
+         if (isEditing()) {
+@@ -3771,15 +3844,11 @@ final class QuestBookWidget extends Widget {
+                         if (table != null) {
+                             fr.drawStringWithShadow("Choose one:", r.x() + 7, y + 2, 0xFFAA00);
+                             y += 14;
+-                            int idx = 0;
+-                            for (WeightedReward wr : table.entries) {
+-                                final int index = idx++;
+-                                final Reward owner = rw;
+-                                y = button(fr, r.x() + 7, y, QuestText.reward(wr.reward()), () -> {
+-                                    QuestNet.claim(owner.id(), index);
+-                                    choiceFor = "";
+-                                });
+-                            }
++                            final Reward owner = rw;
++                            y = choiceButtons(fr, r.x() + 7, y, table, "", index -> {
++                                QuestNet.claim(owner.id(), index);
++                                choiceFor = "";
++                            });
+                         }
+                     }
+                 }
+@@ -3885,6 +3954,19 @@ final class QuestBookWidget extends Widget {
+         return out;
+     }
+ 
++    /** The direct dependencies of a quest that can be seen: hidden quests and chapters count only in edit mode. */
++    private static List<Quest> shownDependencies(QuestBook book, TeamProgress p, Quest q) {
++        List<Chapter> chapters = visibleChapters(book);
++        List<Quest> out = new ArrayList<>();
++        for (String id : q.dependencies) {
++            Quest d = book.quest(id);
++            if (d != null && shown(book, p, d) && chapters.contains(book.chapterOf(id))) {
++                out.add(d);
++            }
++        }
++        return out;
++    }
++
+     private static String chapterName(Chapter c) {
+         String name = RichText.stripCodes(c.title).strip();
+         return name.isEmpty() ? c.id : name;
+@@ -3898,6 +3980,7 @@ final class QuestBookWidget extends Widget {
+ 
+     /** Opens the chapter and centres the map on a quest or on one of its links. */
+     private void focusLink(Chapter chapter, double x, double y) {
++        glide = null;
+         chapterId = chapter.id;
+         selectedQuest = "";
+         Rect map = mapRect();
+@@ -3939,8 +4022,78 @@ final class QuestBookWidget extends Widget {
+         }
+     }
+ 
++    /** Closes the quest, selects its dependencies in one chapter and glides the map over to them. */
++    private void selectDependencies(Quest q) {
++        QuestBook book = ClientQuests.book();
++        TeamProgress p = ClientQuests.progress();
++        if (book == null || p == null) {
++            return;
++        }
++        List<Quest> deps = shownDependencies(book, p, q);
++        Map<String, DependencyFocus.Candidate> chapters = new java.util.LinkedHashMap<>();
++        for (Quest d : deps) {
++            Chapter c = book.chapterOf(d.id);
++            chapters.computeIfAbsent(c.id, id -> new DependencyFocus.Candidate(id, RichText.stripCodes(c.title.isEmpty() ? id : c.title),
++                    (int) c.quests.stream().filter(cq -> p.isCompleted(cq.id)).count(), c.quests.size()));
++        }
++        String target = DependencyFocus.chapter(new ArrayList<>(chapters.values()), chapterId);
++        Chapter chapter = target == null ? null : book.chapter(target);
++        if (chapter == null) {
++            return;
++        }
++        selectedQuest = "";
++        depPopup = "";
++        chapterId = chapter.id;
++        selectionChapter = chapter.id;
++        SELECTION.clear();
++        IMAGE_SELECTION.clear();
++        SHORTCUT_PICK.clear();
++        List<Quest> picked = deps.stream().filter(d -> book.chapterOf(d.id).id.equals(chapter.id)).toList();
++        picked.forEach(d -> SHORTCUT_PICK.add(d.id));
++        SELECTION.addAll(SHORTCUT_PICK);
++        viewSelection = !isEditing();
++        double x = picked.stream().mapToDouble(d -> d.x * GRID).average().orElse(0);
++        double y = picked.stream().mapToDouble(d -> d.y * GRID).average().orElse(0);
++        Rect map = mapRect();
++        double midX = map.x() + map.width() / 2.0;
++        double midY = map.y() + map.height() / 2.0;
++        // The view starts where this chapter's camera was left.
++        ViewTransform view = viewFor(chapter, map);
++        List<double[]> nodes = picked.stream().map(d -> new double[] {d.x * GRID - x, d.y * GRID - y,
++                NODE * com.levviata.reflibquests.model.Presets.size(book, d) / 2}).toList();
++        // The room is kept clear of the chapter list on the left and the bars above and below.
++        double zoom = DependencyFocus.fitZoom(view.zoom(), nodes, map.width() / 2.0 - listWidth() - 8, map.height() / 2.0 - HEADER - 8);
++        glide = new Glide(chapter.id, view.worldX(midX), view.worldY(midY), x, y, view.zoom(), Math.max(0.3, zoom), System.nanoTime());
++    }
++
++    private void stepGlide(Chapter chapter, Rect map) {
++        if (glide == null) {
++            return;
++        }
++        if (!glide.chapterId().equals(chapter.id) || detailOpen()) {
++            glide = null;
++            return;
++        }
++        double t = Math.max(0, Math.min(1, (System.nanoTime() - glide.start()) / (double) GLIDE_NANOS));
++        double midX = map.x() + map.width() / 2.0;
++        double midY = map.y() + map.height() / 2.0;
++        ViewTransform v = viewFor(chapter, map);
++        v.zoomAt(midX, midY, (glide.fromZoom() + (glide.toZoom() - glide.fromZoom()) * t) / v.zoom());
++        sharedZoom = v.zoom();
++        v.centerOn(glide.fromX() + (glide.toX() - glide.fromX()) * t, glide.fromY() + (glide.toY() - glide.fromY()) * t, midX, midY);
++        if (t >= 1) {
++            glide = null;
++        }
++    }
++
++    private static void clearViewSelection() {
++        SELECTION.clear();
++        viewSelection = false;
++    }
++
+     private void focusQuest(String questId) {
+         QuestBook book = ClientQuests.book();
++        glide = null;
+         Quest q = book == null ? null : book.quest(questId);
+         Chapter c = q == null ? null : book.chapterOf(questId);
+         if (q == null || c == null) {
+@@ -5055,6 +5208,43 @@ final class QuestBookWidget extends Widget {
+         return q.hideTextUntilComplete.resolve(in != null && in.hideTextUntilComplete);
+     }
+ 
++    /** The buttons of a choice reward, by weight group and then the groupless entries. Returns where they end. */
++    private int choiceButtons(FontRenderer fr, int x, int y, RewardTable table, String prefix, java.util.function.IntConsumer claim) {
++        boolean grouped = false;
++        for (WeightGroup g : table.groups) {
++            List<WeightedReward> members = WeightGroups.members(table, g);
++            if (members.isEmpty()) {
++                continue;
++            }
++            grouped = true;
++            Ui.drawText(fr, "\u00a7" + Integer.toHexString(g.color() & 15) + RichText.toRainbowAware(g.title()), x, y + 1, 0xFFFFFFFF,
++                    Integer.MAX_VALUE);
++            y += 12;
++            for (WeightedReward wr : members) {
++                y = choiceButton(fr, x, y, table, wr, prefix, claim);
++            }
++        }
++        List<WeightedReward> loose = WeightGroups.loose(table);
++        if (grouped && !loose.isEmpty()) {
++            y += 5;
++        }
++        for (WeightedReward wr : loose) {
++            y = choiceButton(fr, x, y, table, wr, prefix, claim);
++        }
++        return y;
++    }
++
++    private int choiceButton(FontRenderer fr, int x, int y, RewardTable table, WeightedReward wr, String prefix,
++                             java.util.function.IntConsumer claim) {
++        // The server is told the entry's place in the table, whatever order the buttons are in.
++        int at = 0;
++        while (at < table.entries.size() - 1 && table.entries.get(at) != wr) {
++            at++;
++        }
++        final int index = at;
++        return button(fr, x, y, prefix + QuestText.reward(wr.reward()), () -> claim.accept(index));
++    }
++
+     private int button(FontRenderer fr, int x, int y, String label, Runnable action) {
+         int w = fr.getStringWidth(label) + 10;
+         Rect r = new Rect(x, y, w, 12);
+@@ -5167,6 +5357,9 @@ final class QuestBookWidget extends Widget {
+ 
+     @Override
+     protected boolean onClick(int mouseX, int mouseY, int button) {
++        if (tableFocus.press(mouseX, mouseY, button)) {
++            return true;
++        }
+         if (!imgMode.isEmpty()) {
+             QuestBook ib = ClientQuests.book();
+             Chapter ic = ib == null ? null : currentChapter(ib);
+@@ -5415,6 +5608,9 @@ final class QuestBookWidget extends Widget {
+ 
+     @Override
+     protected boolean onDrag(int mouseX, int mouseY, int button, int dx, int dy) {
++        if (tableFocus.drag(mouseY)) {
++            return true;
++        }
+         if (panelKind != 0) {
+             dragPanel(mouseY);
+             return true;
+@@ -5428,6 +5624,9 @@ final class QuestBookWidget extends Widget {
+ 
+     @Override
+     protected boolean onRelease(int mouseX, int mouseY, int button) {
++        if (tableFocus.release()) {
++            return true;
++        }
+         if (panelKind != 0 && button == 0) {
+             boolean dragged = panelDrag.release();
+             Hit held = pendingHit;
+@@ -5511,6 +5710,8 @@ final class QuestBookWidget extends Widget {
+             Quest q = questAt(mouseX, mouseY);
+             if (q != null) {
+                 playClick();
++            } else if (viewSelection) {
++                clearViewSelection();
+             }
+             if (isEditing() && GuiScreen.isCtrlKeyDown() && q != null) {
+                 if (!SELECTION.remove(q.id)) {
+@@ -5550,6 +5751,9 @@ final class QuestBookWidget extends Widget {
+ 
+     @Override
+     protected boolean onScroll(int mouseX, int mouseY, int delta) {
++        if (tableFocus.wheel(delta)) {
++            return true;
++        }
+         QuestBook book = ClientQuests.book();
+         if (book == null) {
+             return false;
+@@ -5579,6 +5783,7 @@ final class QuestBookWidget extends Widget {
+         Chapter chapter = currentChapter(book);
+         if (chapter != null && mapRect().contains(mouseX, mouseY)) {
+             ViewTransform zv = viewFor(chapter, mapRect());
++            glide = null;
+ 
+             if (ClientPrefs.oldScrollWheel || GuiScreen.isCtrlKeyDown()) {
+                 zv.zoomAt(mouseX, mouseY, delta > 0 ? 1.15 : 1 / 1.15);
+@@ -5698,6 +5903,7 @@ final class QuestBookWidget extends Widget {
+                 || keyCode == Keyboard.KEY_ADD || keyCode == Keyboard.KEY_0 || keyCode == Keyboard.KEY_NUMPAD0)) {
+ 
+             Chapter zoomed = currentChapter(book);
++            glide = null;
+             if (zoomed != null) {
+                 Rect zm = mapRect();
+                 ViewTransform zv = viewFor(zoomed, zm);
+@@ -5731,6 +5937,7 @@ final class QuestBookWidget extends Widget {
+         if (!GuiScreen.isCtrlKeyDown() && (keyCode == Keyboard.KEY_LEFT || keyCode == Keyboard.KEY_RIGHT
+                 || keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN)) {
+             Chapter chapter = currentChapter(book);
++            glide = null;
+             if (chapter != null) {
+ 
+                 Rect map = mapRect();
+@@ -5744,6 +5951,7 @@ final class QuestBookWidget extends Widget {
+             return true;
+         }
+         if (keyCode == Keyboard.KEY_SPACE && !chapterId.isEmpty()) {
++            glide = null;
+             VIEWS.remove(chapterId);
+             return true;
+         }
+@@ -5913,6 +6121,10 @@ final class QuestBookWidget extends Widget {
+ 
+     @Override
+     protected boolean onKey(char typed, int keyCode) {
++        if (keyCode == Keyboard.KEY_ESCAPE && tableFocus.focused()) {
++            tableFocus.cancel();
++            return true;
++        }
+         if (keyCode == Keyboard.KEY_ESCAPE && !menu.isEmpty()) {
+             menu = List.of();
+             return true;
+@@ -5953,6 +6165,10 @@ final class QuestBookWidget extends Widget {
+             endMove(false);
+             return true;
+         }
++        if (keyCode == Keyboard.KEY_ESCAPE && viewSelection && !SELECTION.isEmpty() && !detailOpen() && !searching) {
++            clearViewSelection();
++            return true;
++        }
+         if (keyCode == Keyboard.KEY_ESCAPE && detailOpen() && inlineKind.isEmpty() && !searching) {
+             selectedQuest = "";
+             return true;
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java
+index 540e0ed..7269374 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java
+@@ -35,12 +35,15 @@ import org.lwjgl.opengl.GL11;
+ import com.levviata.reflib.api.data.DataNode;
+ import com.levviata.reflib.gui.Rect;
+ import com.levviata.reflibquests.io.Ids;
++import com.levviata.reflibquests.model.DeepCopy;
+ import com.levviata.reflibquests.model.Definitions.Chapter;
+ import com.levviata.reflibquests.model.Definitions.Quest;
+ import com.levviata.reflibquests.model.Definitions.Reward;
+ import com.levviata.reflibquests.model.Definitions.RewardTable;
++import com.levviata.reflibquests.model.Definitions.WeightGroup;
+ import com.levviata.reflibquests.model.Definitions.WeightedReward;
+ import com.levviata.reflibquests.model.QuestBook;
++import com.levviata.reflibquests.model.WeightGroups;
+ import com.levviata.reflibquests.text.RichText;
+ 
+ @SideOnly(Side.CLIENT)
+@@ -61,6 +64,7 @@ final class RewardTablesScreen extends GuiScreen {
+     private String armedDelete = "";
+     private long armedUntil;
+     private List<String> pendingTip;
++    private final TableTip.Focus tableTip = new TableTip.Focus();
+ 
+     private TableEdits.Mark mark;
+ 
+@@ -77,10 +81,66 @@ final class RewardTablesScreen extends GuiScreen {
+ 
+     private void accept() {
+         commitEdit();
++        QuestBook book = ClientQuests.book();
++        int empty = 0;
++        if (book != null) {
++            for (RewardTable t : book.tables().values()) {
++                empty += (int) t.groups.stream().filter(g -> g.members().isEmpty()).count();
++            }
++        }
++        if (empty > 0) {
++            mc.displayGuiScreen(Confirm.screen(this, "Delete " + empty + (empty == 1 ? " empty group?" : " empty groups?"), () -> {
++                removeEmptyGroups();
++                finish();
++            }));
++            return;
++        }
++        finish();
++    }
++
++    private void finish() {
+         TableEdits.accept(mark);
+         mc.displayGuiScreen(parent);
+     }
+ 
++    private void removeEmptyGroups() {
++        QuestBook book = ClientQuests.book();
++        if (book == null) {
++            return;
++        }
++        for (RewardTable t : List.copyOf(book.tables().values())) {
++            RewardTable copy = DeepCopy.table(t);
++            if (copy.groups.removeIf(g -> g.members().isEmpty())) {
++                saveGroups(t, copy);
++            }
++        }
++    }
++
++    /** Records the difference between a table and an edited copy of it: removed entries, groups and new weights. */
++    static void saveGroups(RewardTable before, RewardTable after) {
++        if (before.groups.equals(after.groups) && before.entries.equals(after.entries)) {
++            return;
++        }
++        Map<String, Float> old = new HashMap<>();
++        before.entries.forEach(w -> old.put(w.reward().id(), w.weight()));
++        DataNode.Compound weights = DataNode.Compound.empty();
++        Set<String> kept = new HashSet<>();
++        for (WeightedReward w : after.entries) {
++            String id = w.reward().id();
++            kept.add(id);
++            Float was = old.get(id);
++            if (was != null && was != w.weight()) {
++                weights = weights.with(id, (double) w.weight());
++            }
++        }
++        for (String id : old.keySet()) {
++            if (!kept.contains(id)) {
++                TableEdits.record("remove_table_entry", args("id", before.id).with("entry", id));
++            }
++        }
++        TableEdits.record("set_table_groups", args("id", before.id).with("groups", WeightGroups.write(after.groups)).with("weights", weights));
++    }
++
+     private void cancel() {
+         editingId = "";
+         TableEdits.rollback(mark);
+@@ -110,6 +170,7 @@ final class RewardTablesScreen extends GuiScreen {
+     public void onGuiClosed() {
+         Keyboard.enableRepeatEvents(false);
+         commitEdit();
++        tableTip.cancel();
+         super.onGuiClosed();
+     }
+ 
+@@ -412,29 +473,15 @@ final class RewardTablesScreen extends GuiScreen {
+             pendingTip = List.of("[ESC]");
+         }
+ 
+-        if (pendingTip != null) {
+-            Ui.drawTooltip(fr, pendingTip, mouseX, mouseY, width, height);
+-            pendingTip = null;
+-        } else if (hoverTable != null) {
++        TableTip.Content content = null;
++        if (pendingTip == null && hoverTable != null) {
+             int uses = usage.getOrDefault(hoverTable.id, new int[1])[0];
+-            List<String> lines = new ArrayList<>();
+-            lines.add("Used in " + uses + " Quest Rewards");
+-            float total = hoverTable.emptyWeight;
+-            for (WeightedReward w : hoverTable.entries) {
+-                total += w.weight();
+-            }
+-            int shown = 0;
+-            for (WeightedReward w : hoverTable.entries) {
+-                if (shown++ >= 12) {
+-                    lines.add("§7...and " + (hoverTable.entries.size() - 12) + " more");
+-                    break;
+-                }
+-                int pct = total > 0 ? Math.round(1000 * w.weight() / total) : 0;
+-
+-                lines.add("§7- " + QuestText.reward(w.reward()) + " §8[" + String.format(java.util.Locale.getDefault(), "%.2f", total <= 0 ? 0 : w.weight() * 100.0 / total) + "%]");
+-            }
+-            Ui.drawTooltip(fr, lines, mouseX, mouseY, width, height);
++            content = TableTip.content(hoverTable, "Used in " + uses + " Quest Rewards", QuestText::reward, 12, "...and %d more");
+         }
++        if (!tableTip.draw(fr, content, mouseX, mouseY, width, height) && pendingTip != null) {
++            Ui.drawTooltip(fr, pendingTip, mouseX, mouseY, width, height);
++        }
++        pendingTip = null;
+     }
+ 
+     static void drawField(FontRenderer fr, Rect r, TextEditor edit) {
+@@ -574,6 +621,9 @@ final class RewardTablesScreen extends GuiScreen {
+ 
+     @Override
+     protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
++        if (tableTip.press(mouseX, mouseY, button)) {
++            return;
++        }
+         if (button == 1) {
+             for (Object[] r : rowRects) {
+                 if (((Rect) r[0]).contains(mouseX, mouseY)) {
+@@ -604,16 +654,24 @@ final class RewardTablesScreen extends GuiScreen {
+ 
+     @Override
+     protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
+-        scroller.drag(mouseY);
++        if (!tableTip.drag(mouseY)) {
++            scroller.drag(mouseY);
++        }
+     }
+ 
+     @Override
+     protected void mouseReleased(int mouseX, int mouseY, int state) {
+-        scroller.release();
++        if (!tableTip.release()) {
++            scroller.release();
++        }
+     }
+ 
+     @Override
+     protected void keyTyped(char typed, int keyCode) throws IOException {
++        if (keyCode == Keyboard.KEY_ESCAPE && tableTip.focused()) {
++            tableTip.cancel();
++            return;
++        }
+         if (!editingId.isEmpty()) {
+             if (keyCode == Keyboard.KEY_ESCAPE) {
+                 editingId = "";
+@@ -635,7 +693,7 @@ final class RewardTablesScreen extends GuiScreen {
+     public void handleMouseInput() throws IOException {
+         super.handleMouseInput();
+         int wheel = Mouse.getEventDWheel();
+-        if (wheel != 0) {
++        if (wheel != 0 && !tableTip.wheel(wheel)) {
+             scroller.wheel(wheel);
+         }
+     }
+@@ -644,15 +702,37 @@ final class RewardTablesScreen extends GuiScreen {
+     static final class TablePanel extends GuiScreen {
+ 
+         private static final int ROW = 26;
++        private static final int HEADER = 20;
++        private static final int INDENT = 8;
++        /** How far the mouse moves with the button held before a press on an entry becomes a drag. */
++        private static final int DRAG_START = 4;
++
++        private enum Field { NONE, ENTRY_WEIGHT, GROUP_WEIGHT, GROUP_TITLE }
++
++        /** A drawn row: a group header (no reward id), or an entry with the id of its group or "". */
++        private record Line(Rect rect, String groupId, String rewardId) {}
+ 
+         private final GuiScreen parent;
+         private final String tableId;
+         private final List<Object[]> hits = new ArrayList<>();
+-        private final List<Object[]> entryRects = new ArrayList<>();
++        private final List<Line> lines = new ArrayList<>();
+         private final Scroller scroller = new Scroller();
++        private final Set<String> known = new HashSet<>();
++        /** Entries dragged out of a group, which automatic sorting leaves alone until something calls for it again. */
++        private final Set<String> heldOut = new HashSet<>();
++        private boolean entered;
+         private boolean menuOpen;
+-        private String editingEntry = "";
+-        private TextEditor weightEdit = new TextEditor("", 12);
++        private Field field = Field.NONE;
++        private String editing = "";
++        private TextEditor edit = new TextEditor("", 12);
++        private Rect fieldRect;
++        private Rect listArea;
++        private String scrollToGroup = "";
++        private String pressed = "";
++        private Runnable pressedAction;
++        private int pressX;
++        private int pressY;
++        private boolean dragging;
+ 
+         TablePanel(GuiScreen parent, String tableId) {
+             this.parent = parent;
+@@ -668,12 +748,22 @@ final class RewardTablesScreen extends GuiScreen {
+         public void initGui() {
+             super.initGui();
+             Keyboard.enableRepeatEvents(true);
++            ClientPrefs.ensureLoaded();
++            RewardTable t = table();
++            if (!entered && t != null) {
++                entered = true;
++                t.entries.forEach(w -> known.add(w.reward().id()));
++                if (ClientPrefs.autoWeightGroups) {
++                    change(copy -> WeightGroups.sortAll(copy, RewardTablesScreen::newId));
++                }
++            }
+         }
+ 
+         @Override
+         public void onGuiClosed() {
+             Keyboard.enableRepeatEvents(false);
+-            commitWeight();
++            commitField();
++            stopDrag();
+             super.onGuiClosed();
+         }
+ 
+@@ -688,42 +778,171 @@ final class RewardTablesScreen extends GuiScreen {
+             return book == null ? null : book.tables().get(tableId);
+         }
+ 
+-        private void commitWeight() {
+-            if (editingEntry.isEmpty()) {
++        /** Applies a change to a copy of the table and records what differs. */
++        private void change(java.util.function.Consumer<RewardTable> action) {
++            RewardTable t = table();
++            if (t == null) {
+                 return;
+             }
+-            String rid = editingEntry;
+-            editingEntry = "";
++            RewardTable copy = DeepCopy.table(t);
++            action.accept(copy);
++            // An entry that is in a group again is no longer one that was dragged out.
++            heldOut.removeIf(id -> WeightGroups.groupOf(copy, id) != null);
++            saveGroups(t, copy);
++        }
++
++        /** With automatic sorting, an entry that has just been added looks for its group. */
++        private void sortNewEntries() {
+             RewardTable t = table();
+             if (t == null) {
+                 return;
+             }
+-            try {
+-                float v = Float.parseFloat(weightEdit.text().strip());
+-                for (WeightedReward w : t.entries) {
+-                    if (w.reward().id().equals(rid) && v > 0 && v <= 1_000_000f && v != w.weight()) {
+-                        TableEdits.record("set_entry_weight", args("id", tableId).with("entry", rid).with("weight", (double) v));
+-                    }
++            List<String> added = new ArrayList<>();
++            for (WeightedReward w : t.entries) {
++                if (known.add(w.reward().id())) {
++                    added.add(w.reward().id());
++                }
++            }
++            if (ClientPrefs.autoWeightGroups) {
++                for (String id : added) {
++                    change(copy -> WeightGroups.sortOne(copy, id, heldOut, RewardTablesScreen::newId));
+                 }
++            }
++        }
++
++        private void startField(Field kind, String id, String initial) {
++            commitField();
++            field = kind;
++            editing = id;
++            fieldRect = null;
++            edit = new TextEditor(initial, kind == Field.GROUP_TITLE ? WeightGroups.MAX_TITLE : 12);
++            edit.selectAll();
++        }
++
++        private void editEntryWeight(String rewardId) {
++            commitField();
++            RewardTable t = table();
++            if (t != null) {
++                t.entries.stream().filter(w -> w.reward().id().equals(rewardId)).findFirst()
++                        .ifPresent(w -> startField(Field.ENTRY_WEIGHT, rewardId, trim(w.weight())));
++            }
++        }
++
++        private void editGroupWeight(String groupId) {
++            commitField();
++            RewardTable t = table();
++            WeightGroup g = t == null ? null : WeightGroups.byId(t, groupId);
++            if (g != null) {
++                startField(Field.GROUP_WEIGHT, groupId, trim(g.weight()));
++            }
++        }
++
++        private void editTitle(String groupId) {
++            commitField();
++            RewardTable t = table();
++            WeightGroup g = t == null ? null : WeightGroups.byId(t, groupId);
++            if (g != null) {
++                startField(Field.GROUP_TITLE, groupId, g.title());
++            }
++        }
++
++        private void commitField() {
++            if (field == Field.NONE) {
++                return;
++            }
++            Field kind = field;
++            String id = editing;
++            String text = edit.text().strip();
++            boolean changed = edit.changed();
++            field = Field.NONE;
++            editing = "";
++            fieldRect = null;
++            if (!changed || text.isEmpty()) {
++                return;
++            }
++            if (kind == Field.GROUP_TITLE) {
++                change(t -> {
++                    WeightGroup g = WeightGroups.byId(t, id);
++                    if (g != null && !g.title().equals(text)) {
++                        WeightGroups.replace(t, g.withTitle(WeightGroups.uniqueTitle(t, text, id)));
++                    }
++                });
++                return;
++            }
++            float value;
++            try {
++                value = Float.parseFloat(text);
+             } catch (NumberFormatException ignored) {
++                return;
++            }
++            if (!(value > 0 && value <= 1_000_000f)) {
++                return;
++            }
++            boolean auto = ClientPrefs.autoWeightGroups;
++            if (kind == Field.ENTRY_WEIGHT) {
++                change(t -> WeightGroups.setEntryWeight(t, id, value, auto, heldOut, RewardTablesScreen::newId));
++            } else {
++                change(t -> WeightGroups.setGroupWeight(t, id, value, auto, heldOut));
++            }
++        }
++
++        private void createGroup(String rewardId) {
++            commitField();
++            String[] made = {""};
++            change(t -> made[0] = WeightGroups.create(t, rewardId, RewardTablesScreen::newId));
++            scrollToGroup = made[0];
++            editGroupWeight(made[0]);
++        }
+ 
++        private void sortPressed() {
++            if (isShiftKeyDown()) {
++                ClientPrefs.autoWeightGroups = !ClientPrefs.autoWeightGroups;
++                ClientPrefs.save();
++                if (!ClientPrefs.autoWeightGroups) {
++                    return;
++                }
+             }
++            heldOut.clear();
++            change(t -> WeightGroups.sortAll(t, RewardTablesScreen::newId));
+         }
+ 
+-        private void nudge(WeightedReward w, int by) {
+-            commitWeight();
+-            float next = w.weight() + by;
+-            if (next > 0 && next <= 1_000_000f) {
+-                TableEdits.record("set_entry_weight", args("id", tableId).with("entry", w.reward().id()).with("weight", (double) next));
++        private void deleteGroup(String groupId) {
++            commitField();
++            RewardTable t = table();
++            WeightGroup g = t == null ? null : WeightGroups.byId(t, groupId);
++            if (g == null) {
++                return;
+             }
++            if (!isShiftKeyDown()) {
++                change(copy -> WeightGroups.delete(copy, groupId, false));
++                return;
++            }
++            int n = g.members().size();
++            String question = "Delete \"" + RichText.stripCodes(g.title()) + "\" and its " + n + (n == 1 ? " entry?" : " entries?");
++            mc.displayGuiScreen(Confirm.screen(this, question, () -> change(copy -> WeightGroups.delete(copy, groupId, true))));
++        }
++
++        private void pickColor(String groupId) {
++            commitField();
++            ScaledResolution res = new ScaledResolution(mc);
++            int px = Mouse.getX() / res.getScaleFactor();
++            int py = (mc.displayHeight - Mouse.getY()) / res.getScaleFactor();
++            mc.displayGuiScreen(new GroupColorPicker(this, px, py, color -> change(t -> {
++                WeightGroup g = WeightGroups.byId(t, groupId);
++                if (g != null) {
++                    WeightGroups.replace(t, g.withColor(color));
++                }
++            })));
+         }
+ 
+         @Override
+         public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+             hits.clear();
+-            entryRects.clear();
++            lines.clear();
++            fieldRect = null;
+             drawDefaultBackground();
+             FontRenderer fr = fontRenderer;
++            sortNewEntries();
+             RewardTable table = table();
+             if (table == null) {
+                 mc.displayGuiScreen(parent);
+@@ -736,10 +955,19 @@ final class RewardTablesScreen extends GuiScreen {
+             itemRender.renderItemAndEffectIntoGUI(iconOf(table), win.x() + 8, win.y() + 7);
+             RenderHelper.disableStandardItemLighting();
+             GlStateManager.disableLighting();
+-            Ui.drawText(fr, RichText.toRainbowAware(table.title.isEmpty() ? table.id : table.title), win.x() + 30, win.y() + 11,
+-                    0xFFFFFFFF, win.width() - 30 - 56);
+             Rect cog = new Rect(win.x() + win.width() - 26, win.y() + 5, 20, 20);
+             Rect plus = new Rect(cog.x() - 24, cog.y(), 20, 20);
++            Rect sort = new Rect(plus.x() - 3 - 20, cog.y(), 20, 20);
++            Ui.drawText(fr, RichText.toRainbowAware(table.title.isEmpty() ? table.id : table.title), win.x() + 30, win.y() + 11,
++                    0xFFFFFFFF, sort.x() - win.x() - 34);
++            Ui.vanillaButton(sort, sort.contains(mouseX, mouseY));
++            RenderHelper.enableGUIStandardItemLighting();
++            itemRender.renderItemAndEffectIntoGUI(new ItemStack(Blocks.HOPPER), sort.x() + 2, sort.y() + 2);
++            RenderHelper.disableStandardItemLighting();
++            GlStateManager.disableLighting();
++            if (ClientPrefs.autoWeightGroups) {
++                Ui.outline(sort, 0xFF55FF55);
++            }
+             Ui.vanillaButton(plus, plus.contains(mouseX, mouseY));
+             if (!Ui.icon(Ui.LIBRARY, "textures/icons/add.png", plus.x() + 2, plus.y() + 2, 16, 16, 0xFFFFFFFF)) {
+                 fr.drawStringWithShadow("+", plus.x() + 7, plus.y() + 6, 0x7BD21E);
+@@ -750,153 +978,317 @@ final class RewardTablesScreen extends GuiScreen {
+             }
+ 
+             Rect list = new Rect(win.x() + 6, win.y() + 32, win.width() - 12, win.height() - 32 - 30);
++            listArea = list;
+             Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), 0xFF22252C);
+-            float total = table.emptyWeight;
+-            for (WeightedReward w : table.entries) {
+-                total += w.weight();
++            drawRows(fr, table, list, mouseX, mouseY);
++            scroller.draw();
++            Rect back = new Rect(win.x() + win.width() - 6 - 90, win.y() + win.height() - 26, 90, 20);
++            Ui.vanillaButton(back, back.contains(mouseX, mouseY));
++            fr.drawStringWithShadow("Back", back.x() + 45 - fr.getStringWidth("Back") / 2, back.y() + 6, 0xFFFFFF);
++            hits.add(new Object[] {back, (Runnable) () -> mc.displayGuiScreen(parent)});
++            hits.add(new Object[] {cog, (Runnable) () -> mc.displayGuiScreen(new TableProperties(this, table()))});
++            hits.add(new Object[] {plus, (Runnable) () -> menuOpen = !menuOpen});
++            hits.add(new Object[] {sort, (Runnable) this::sortPressed});
++
++            if (menuOpen) {
++                drawAddMenu(fr, plus, mouseX, mouseY);
++            } else if (dragging) {
++                drawDragged(fr, table, mouseX, mouseY);
++            } else if (sort.contains(mouseX, mouseY)) {
++                Ui.drawTooltip(fr, List.of("Sort into Weight Groups",
++                        "§7[Shift+Left Click] Automatic Sorting: " + (ClientPrefs.autoWeightGroups ? "§aOn" : "§cOff")),
++                        mouseX, mouseY, width, height);
++            }
++        }
++
++        private void drawRows(FontRenderer fr, RewardTable table, Rect list, int mouseX, int mouseY) {
++            int content = 0;
++            int scrollTarget = -1;
++            for (WeightGroup g : table.groups) {
++                if (g.id().equals(scrollToGroup)) {
++                    scrollTarget = content;
++                }
++                content += HEADER + (ClientPrefs.groupCollapsed(g.id()) ? 0 : WeightGroups.members(table, g).size() * ROW);
++            }
++            List<WeightedReward> loose = WeightGroups.loose(table);
++            content += loose.size() * ROW;
++            // While a grouped entry is dragged there is always empty room under the list to drop it out of its group.
++            if (dragging && WeightGroups.groupOf(table, pressed) != null) {
++                content += ROW;
++            }
++            scroller.layout(list, content, ROW);
++            if (scrollTarget >= 0) {
++                scroller.offset = Math.max(0, Math.min(scroller.max(), scrollTarget - (list.height() - HEADER) / 2));
++                scrollToGroup = "";
+             }
+-            scroller.layout(list, table.entries.size() * ROW, ROW);
+             int rowWidth = list.width() - (scroller.max() > 0 ? 12 : 2);
++            String dropGroup = dragging ? dropGroup(table, mouseX, mouseY) : "";
+             scissor(mc, list);
+-            for (int i = 0; i < table.entries.size(); i++) {
+-                WeightedReward w = table.entries.get(i);
+-                int y = list.y() + i * ROW - scroller.offset;
+-                if (y + ROW < list.y() || y > list.y() + list.height()) {
+-                    continue;
++            int y = list.y() - scroller.offset;
++            for (WeightGroup g : table.groups) {
++                boolean target = g.id().equals(dropGroup);
++                if (y + HEADER >= list.y() && y <= list.y() + list.height()) {
++                    drawHeader(fr, g, new Rect(list.x() + 1, y, rowWidth, HEADER - 1), list, target, mouseX, mouseY);
+                 }
+-                Rect row = new Rect(list.x() + 1, y, rowWidth, ROW - 1);
+-                entryRects.add(new Object[] {clip(row, list), w});
+-                boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
+-                if (over) {
+-                    Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x28FFFFFF);
++                y += HEADER;
++                if (ClientPrefs.groupCollapsed(g.id())) {
++                    continue;
+                 }
+-                Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, 0xFF3A3F4B);
+-                ItemStack icon = RewardsScreen.rewardIcon(w.reward());
+-                if (icon != null) {
+-                    RenderHelper.enableGUIStandardItemLighting();
+-                    GlStateManager.pushMatrix();
+-                    GlStateManager.translate(row.x() + 5, row.y() + 2, 0);
+-                    GlStateManager.scale(1.25f, 1.25f, 1f);
+-                    itemRender.renderItemAndEffectIntoGUI(icon, 0, 0);
+-                    GlStateManager.popMatrix();
+-                    RenderHelper.disableStandardItemLighting();
+-                    GlStateManager.disableLighting();
++                for (WeightedReward w : WeightGroups.members(table, g)) {
++                    if (y + ROW >= list.y() && y <= list.y() + list.height()) {
++                        drawEntry(fr, table, w, g.id(), new Rect(list.x() + 1, y, rowWidth, ROW - 1), list, target, mouseX, mouseY);
++                    }
++                    y += ROW;
+                 }
+-                int right = row.x() + row.width() - 4;
+-                Rect del = new Rect(right - 13, row.y() + 6, 13, 13);
+-                Rect more = new Rect(del.x() - 17, row.y() + 6, 13, 13);
+-                Rect weightBox = new Rect(more.x() - 4 - 36, row.y() + 5, 36, 15);
+-                Rect less = new Rect(weightBox.x() - 4 - 13, row.y() + 6, 13, 13);
+-                small(fr, del, "x", mouseX, mouseY, list);
+-                small(fr, more, "+", mouseX, mouseY, list);
+-                small(fr, less, "-", mouseX, mouseY, list);
+-                String rid = w.reward().id();
+-                if (rid.equals(editingEntry)) {
+-                    drawField(fr, weightBox, weightEdit);
+-                } else {
+-                    boolean overWeight = weightBox.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
+-                    Ui.box(weightBox, overWeight ? 0xFF3A4054 : 0xFF181A20);
+-                    String weight = trim(w.weight());
+-                    fr.drawString(fr.trimStringToWidth(weight, 32), weightBox.x() + weightBox.width() / 2 - Math.min(32, fr.getStringWidth(weight)) / 2,
+-                            weightBox.y() + 4, 0xFFFFFF);
++            }
++            for (WeightedReward w : loose) {
++                if (y + ROW >= list.y() && y <= list.y() + list.height()) {
++                    Rect row = new Rect(list.x() + 1, y, rowWidth, ROW - 1);
++                    boolean target = dragging && !w.reward().id().equals(pressed) && row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY)
++                            && sameWeight(table, pressed, w.weight());
++                    drawEntry(fr, table, w, "", row, list, target, mouseX, mouseY);
+                 }
+-                int pct = total > 0 ? Math.round(1000 * w.weight() / total) : 0;
+-                String pctText = pct / 10f + "%";
+-                fr.drawString(pctText, less.x() - 6 - fr.getStringWidth(pctText), row.y() + 9, 0x888899);
+-                int textRight = less.x() - 12 - fr.getStringWidth(pctText);
+-                Ui.drawText(fr, QuestText.reward(w.reward()), row.x() + 32, row.y() + 9, 0xFFFFFFFF, Math.max(10, textRight - row.x() - 34));
+-                hits.add(new Object[] {clip(del, list), (Runnable) () -> {
+-                    commitWeight();
+-                    TableEdits.record("remove_table_entry", args("id", tableId).with("entry", rid));
+-                }});
+-                hits.add(new Object[] {clip(more, list), (Runnable) () -> nudge(w, isShiftKeyDown() ? 10 : 1)});
+-                hits.add(new Object[] {clip(less, list), (Runnable) () -> nudge(w, isShiftKeyDown() ? -10 : -1)});
+-                hits.add(new Object[] {clip(weightBox, list), (Runnable) () -> {
+-                    if (!editingEntry.equals(rid)) {
+-                        commitWeight();
+-                        editingEntry = rid;
+-                        weightEdit = new TextEditor(trim(w.weight()), 12);
+-                        weightEdit.selectAll();
+-                    }
+-                }});
++                y += ROW;
+             }
+             unscissor();
+-            if (table.entries.isEmpty()) {
++            if (table.entries.isEmpty() && table.groups.isEmpty()) {
+                 fr.drawStringWithShadow("Nothing in this table yet. Press + to add.", list.x() + 8, list.y() + 8, 0x888899);
+             }
+-            scroller.draw();
+-            Rect back = new Rect(win.x() + win.width() - 6 - 90, win.y() + win.height() - 26, 90, 20);
+-            Ui.vanillaButton(back, back.contains(mouseX, mouseY));
+-            fr.drawStringWithShadow("Back", back.x() + 45 - fr.getStringWidth("Back") / 2, back.y() + 6, 0xFFFFFF);
+-            hits.add(new Object[] {back, (Runnable) () -> mc.displayGuiScreen(parent)});
+-            hits.add(new Object[] {cog, (Runnable) () -> {
+-                commitWeight();
+-                mc.displayGuiScreen(new TableProperties(this, table));
++        }
++
++        private static boolean sameWeight(RewardTable table, String rewardId, float weight) {
++            return table.entries.stream().anyMatch(w -> w.reward().id().equals(rewardId) && w.weight() == weight);
++        }
++
++        /** The group a drop at this point would put the dragged entry into, or "". */
++        private String dropGroup(RewardTable table, int mouseX, int mouseY) {
++            if (listArea == null || !listArea.contains(mouseX, mouseY)) {
++                return "";
++            }
++            // The rows of the frame before are used: the ones of this frame are still being drawn.
++            int y = listArea.y() - scroller.offset;
++            for (WeightGroup g : table.groups) {
++                int h = HEADER + (ClientPrefs.groupCollapsed(g.id()) ? 0 : WeightGroups.members(table, g).size() * ROW);
++                if (mouseY >= y && mouseY < y + h) {
++                    return g.members().contains(pressed) ? "" : g.id();
++                }
++                y += h;
++            }
++            return "";
++        }
++
++        private void drawHeader(FontRenderer fr, WeightGroup g, Rect row, Rect list, boolean target, int mouseX, int mouseY) {
++            lines.add(new Line(clip(row, list), g.id(), ""));
++            boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
++            Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), over || target ? 0xFF454C5C : 0xFF333946);
++            if (target) {
++                Ui.outline(row, 0xFFFFFFFF);
++            }
++            boolean collapsed = ClientPrefs.groupCollapsed(g.id());
++            int middle = row.x() + row.width() / 2;
++            Rect fold = new Rect(middle - 15, row.y() + 3, 13, 13);
++            Rect palette = new Rect(middle + 2, row.y() + 3, 13, 13);
++            Rect remove = new Rect(row.x() + row.width() - 17, row.y() + 3, 13, 13);
++            iconButton(fr, fold, mouseX, mouseY, list);
++            if (!Ui.questsGui(collapsed ? "arrow_collapsed" : "arrow_expanded", fold.x() + 2, fold.y() + 2, 9, 9, 0xFFDDDDDD)) {
++                fr.drawString(collapsed ? "+" : "-", fold.x() + 4, fold.y() + 3, 0xFFFFFF);
++            }
++            iconButton(fr, palette, mouseX, mouseY, list);
++            if (!Ui.icon(Ui.LIBRARY, "textures/icons/color_rgb.png", palette.x() + 1, palette.y() + 1, 11, 11, 0xFFFFFFFF)) {
++                Gui.drawRect(palette.x() + 3, palette.y() + 3, palette.x() + 10, palette.y() + 10, 0xFF000000 | GroupColorPicker.COLORS[g.color() & 15]);
++            }
++            iconButton(fr, remove, mouseX, mouseY, list);
++            if (!Ui.icon(Ui.LIBRARY, "textures/icons/cancel.png", remove.x() + 1, remove.y() + 1, 11, 11, 0xFFFFFFFF)) {
++                fr.drawString("x", remove.x() + 4, remove.y() + 3, 0xFF5555);
++            }
++
++            String label = "Weight ";
++            String value = trim(g.weight());
++            Rect weight;
++            if (field == Field.GROUP_WEIGHT && editing.equals(g.id())) {
++                Rect box = new Rect(remove.x() - 4 - 40, row.y() + 2, 40, 15);
++                weight = new Rect(box.x() - fr.getStringWidth(label), row.y() + 2, fr.getStringWidth(label) + box.width(), 15);
++                fr.drawStringWithShadow(label, weight.x(), row.y() + 6, 0xFFFFFF);
++                drawField(fr, box, edit);
++                fieldRect = clip(weight, list);
++            } else {
++                int w = fr.getStringWidth(label + value);
++                weight = new Rect(remove.x() - 6 - w, row.y() + 2, w + 2, 15);
++                boolean hover = weight.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
++                fr.drawStringWithShadow(label + value, weight.x() + 1, row.y() + 6, hover ? 0xFFE08A : 0xFFFFFF);
++            }
++
++            int right = Math.min(fold.x(), weight.x()) - 4;
++            Rect title = new Rect(row.x() + 3, row.y() + 2, Math.max(10, right - row.x() - 3), 15);
++            if (field == Field.GROUP_TITLE && editing.equals(g.id())) {
++                drawField(fr, title, edit);
++                fieldRect = clip(title, list);
++            } else {
++                String text = "§" + Integer.toHexString(g.color() & 15) + RichText.toRainbowAware(g.title());
++                title = new Rect(title.x(), title.y(), Math.min(title.width(), Ui.width(fr, text) + 4), title.height());
++                Ui.drawText(fr, text, title.x() + 2, row.y() + 6, 0xFFFFFFFF, right - title.x() - 2);
++            }
++            String id = g.id();
++            hits.add(new Object[] {clip(fold, list), (Runnable) () -> ClientPrefs.toggleGroupCollapsed(id)});
++            hits.add(new Object[] {clip(palette, list), (Runnable) () -> pickColor(id)});
++            hits.add(new Object[] {clip(remove, list), (Runnable) () -> deleteGroup(id)});
++            hits.add(new Object[] {clip(weight, list), (Runnable) () -> {
++                if (field != Field.GROUP_WEIGHT || !editing.equals(id)) {
++                    editGroupWeight(id);
++                }
+             }});
+-            hits.add(new Object[] {plus, (Runnable) () -> {
+-                commitWeight();
+-                menuOpen = !menuOpen;
++            hits.add(new Object[] {clip(title, list), (Runnable) () -> {
++                if (field != Field.GROUP_TITLE || !editing.equals(id)) {
++                    editTitle(id);
++                }
+             }});
++        }
+ 
+-            if (menuOpen) {
++        private void drawEntry(FontRenderer fr, RewardTable table, WeightedReward w, String groupId, Rect row, Rect list, boolean target,
++                               int mouseX, int mouseY) {
++            String rid = w.reward().id();
++            lines.add(new Line(clip(row, list), groupId, rid));
++            boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
++            if (over || target) {
++                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x28FFFFFF);
++            }
++            Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, 0xFF3A3F4B);
++            if (target && groupId.isEmpty()) {
++                Ui.outline(row, 0xFFFFFFFF);
++            }
++            int left = row.x() + (groupId.isEmpty() ? 0 : INDENT);
++            ItemStack icon = RewardsScreen.rewardIcon(w.reward());
++            if (icon != null) {
++                RenderHelper.enableGUIStandardItemLighting();
++                GlStateManager.pushMatrix();
++                GlStateManager.translate(left + 5, row.y() + 2, 0);
++                GlStateManager.scale(1.25f, 1.25f, 1f);
++                itemRender.renderItemAndEffectIntoGUI(icon, 0, 0);
++                GlStateManager.popMatrix();
++                RenderHelper.disableStandardItemLighting();
++                GlStateManager.disableLighting();
++            }
++            Rect del = new Rect(row.x() + row.width() - 4 - 13, row.y() + 6, 13, 13);
++            Rect chance = new Rect(del.x() - 4 - 42, row.y() + 5, 42, 15);
++            small(fr, del, "x", mouseX, mouseY, list);
++            if (field == Field.ENTRY_WEIGHT && editing.equals(rid)) {
++                drawField(fr, chance, edit);
++                fieldRect = clip(chance, list);
++            } else {
++                boolean hover = chance.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
++                Ui.box(chance, hover ? 0xFF3A4054 : 0xFF181A20);
++                String text = Math.round(10 * WeightGroups.chance(table, w.weight())) / 10.0 + "%";
++                fr.drawString(text, chance.x() + chance.width() / 2 - fr.getStringWidth(text) / 2, chance.y() + 4, 0xFFFFFF);
++            }
++            Ui.drawText(fr, QuestText.reward(w.reward()), left + 32, row.y() + 9, 0xFFFFFFFF, Math.max(10, chance.x() - left - 38));
++            hits.add(new Object[] {clip(del, list), (Runnable) () -> TableEdits.record("remove_table_entry", args("id", tableId).with("entry", rid))});
++            hits.add(new Object[] {clip(chance, list), (Runnable) () -> {
++                if (field != Field.ENTRY_WEIGHT || !editing.equals(rid)) {
++                    editEntryWeight(rid);
++                }
++            }});
++        }
+ 
+-                int menuW = 40;
+-                for (String[] type : TYPES) {
+-                    menuW = Math.max(menuW, fr.getStringWidth(type[0]) + 32);
++        private void drawDragged(FontRenderer fr, RewardTable table, int mouseX, int mouseY) {
++            for (WeightedReward w : table.entries) {
++                if (!w.reward().id().equals(pressed)) {
++                    continue;
+                 }
+-                Rect menu = new Rect(Math.min(plus.x() - 40, width - menuW - 2), plus.y() + 22, menuW, 4 + TYPES.length * 13);
+-
+-                hits.add(0, new Object[] {menu, (Runnable) () -> { }});
+-                Ui.shadow(menu);
+-                Ui.box(menu, 0xFF2F343B);
+-                for (int i = 0; i < TYPES.length; i++) {
+-                    Rect r = new Rect(menu.x() + 1, menu.y() + 2 + i * 13, menu.width() - 2, 13);
+-                    String icon = TYPES[i][1];
+-                    if (icon.startsWith("item:")) {
+-                        net.minecraft.item.Item it = net.minecraft.item.Item.getByNameOrId(icon.substring(5));
+-                        if (it != null) {
+-                            GlStateManager.pushMatrix();
+-                            GlStateManager.translate(r.x() + 5, r.y() + 1, 0);
+-                            GlStateManager.scale(0.75f, 0.75f, 1f);
+-                            RenderHelper.enableGUIStandardItemLighting();
+-                            itemRender.renderItemAndEffectIntoGUI(new ItemStack(it), 0, 0);
+-                            RenderHelper.disableStandardItemLighting();
+-                            GlStateManager.popMatrix();
+-                            GlStateManager.disableLighting();
+-                        }
+-                    } else {
+-                        Ui.icon(Ui.LIBRARY, "textures/icons/" + icon.substring(4) + ".png", r.x() + 5, r.y() + 2, 12, 12, 0xFFFFFFFF);
+-                    }
+-                    fr.drawStringWithShadow(TYPES[i][0], r.x() + 21, r.y() + 3, r.contains(mouseX, mouseY) ? 0xFFFF55 : 0xFFFFFF);
+-                    final int which = i;
+-                    hits.add(0, new Object[] {r, (Runnable) () -> {
+-                        menuOpen = false;
+-                        addEntry(which);
+-                    }});
++                String name = QuestText.reward(w.reward());
++                GlStateManager.pushMatrix();
++                GlStateManager.translate(0, 0, 300);
++                GlStateManager.disableDepth();
++                Gui.drawRect(mouseX + 6, mouseY - 4, mouseX + 30 + Ui.width(fr, name), mouseY + 16, 0xE02F343B);
++                ItemStack icon = RewardsScreen.rewardIcon(w.reward());
++                if (icon != null) {
++                    RenderHelper.enableGUIStandardItemLighting();
++                    itemRender.renderItemAndEffectIntoGUI(icon, mouseX + 8, mouseY - 2);
++                    RenderHelper.disableStandardItemLighting();
++                    GlStateManager.disableLighting();
++                    GlStateManager.disableDepth();
+                 }
++                Ui.drawText(fr, name, mouseX + 27, mouseY + 2, 0xFFFFFFFF, Integer.MAX_VALUE);
++                GlStateManager.enableDepth();
++                GlStateManager.popMatrix();
+             }
+         }
+ 
++        private static final String GROUP_ICON = "item:heavy_weighted_pressure_plate";
++
+         private static final String[][] TYPES = {
+-            {"Item", "item:diamond"}, {"Command", "item:command_block"}, {"Custom", "lib:color_hsb"}, {"XP", "item:experience_bottle"},
+-            {"XP Levels", "item:experience_bottle"}, {"Advancement", "item:wheat"}, {"Toast", "item:sign"}, {"Stage", "lib:controller"}};
++            {"Create Weight Group", GROUP_ICON}, {"Item", "item:diamond"}, {"Command", "item:command_block"}, {"Custom", "lib:color_hsb"},
++            {"XP", "item:experience_bottle"}, {"XP Levels", "item:experience_bottle"}, {"Advancement", "item:wheat"}, {"Toast", "item:sign"},
++            {"Stage", "lib:controller"}};
++
++        private void drawAddMenu(FontRenderer fr, Rect plus, int mouseX, int mouseY) {
++            int menuW = 40;
++            for (String[] type : TYPES) {
++                menuW = Math.max(menuW, fr.getStringWidth(type[0]) + 32);
++            }
++            Rect menu = new Rect(Math.min(plus.x() - 40, width - menuW - 2), plus.y() + 22, menuW, 4 + TYPES.length * 13);
++
++            hits.add(0, new Object[] {menu, (Runnable) () -> { }});
++            GlStateManager.pushMatrix();
++            GlStateManager.translate(0, 0, 200);
++            Ui.shadow(menu);
++            Ui.box(menu, 0xFF2F343B);
++            for (int i = 0; i < TYPES.length; i++) {
++                Rect r = new Rect(menu.x() + 1, menu.y() + 2 + i * 13, menu.width() - 2, 13);
++                String icon = TYPES[i][1];
++                if (icon.startsWith("item:")) {
++                    net.minecraft.item.Item it = net.minecraft.item.Item.getByNameOrId(icon.substring(5));
++                    if (it != null) {
++                        GlStateManager.pushMatrix();
++                        GlStateManager.translate(r.x() + 5, r.y() + 1, 0);
++                        GlStateManager.scale(0.75f, 0.75f, 1f);
++                        RenderHelper.enableGUIStandardItemLighting();
++                        itemRender.renderItemAndEffectIntoGUI(new ItemStack(it), 0, 0);
++                        RenderHelper.disableStandardItemLighting();
++                        GlStateManager.popMatrix();
++                        GlStateManager.disableLighting();
++                    }
++                } else {
++                    Ui.icon(Ui.LIBRARY, "textures/icons/" + icon.substring(4) + ".png", r.x() + 5, r.y() + 2, 12, 12, 0xFFFFFFFF);
++                }
++                fr.drawStringWithShadow(TYPES[i][0], r.x() + 21, r.y() + 3, r.contains(mouseX, mouseY) ? 0xFFFF55 : 0xFFFFFF);
++                final int which = i;
++                hits.add(0, new Object[] {r, (Runnable) () -> {
++                    menuOpen = false;
++                    addEntry(which);
++                }});
++            }
++            GlStateManager.popMatrix();
++        }
+ 
+         private void addWith(String type, DataNode.Compound params) {
+             mc.displayGuiScreen(TaskRewardScreen.forRewardDraft(this, new TaskRewardScreen.RewardDraft(tableId, newId(), type, params)));
+             scroller.offset = Integer.MAX_VALUE;
+         }
+ 
+-        private void entryMenu(WeightedReward w, int x, int y) {
+-            commitWeight();
+-            final String rid = w.reward().id();
++        private void entryMenu(String rid, int x, int y) {
++            commitField();
++            RewardTable t = table();
++            if (t == null) {
++                return;
++            }
++            for (WeightedReward w : t.entries) {
++                if (w.reward().id().equals(rid)) {
++                    mc.displayGuiScreen(new PopupMenu(this, x, y, List.of(
++                            new PopupMenu.Item("Edit", "quests:editor_white", () -> mc.displayGuiScreen(TaskRewardScreen.forTableEntry(this, w.reward()))),
++                            new PopupMenu.Item("Set Weight", "item:anvil", () -> editEntryWeight(rid)),
++                            new PopupMenu.Item("Create Weight Group", GROUP_ICON, () -> createGroup(rid)),
++                            new PopupMenu.Item("Remove", "lib:bin", () -> TableEdits.record("remove_table_entry", args("id", tableId).with("entry", rid))))));
++                    return;
++                }
++            }
++        }
++
++        private void groupMenu(String groupId, int x, int y) {
++            commitField();
+             mc.displayGuiScreen(new PopupMenu(this, x, y, List.of(
+-                    new PopupMenu.Item("Edit", "quests:editor_white", () -> mc.displayGuiScreen(TaskRewardScreen.forTableEntry(this, w.reward()))),
+-                    new PopupMenu.Item("Set Weight", "item:anvil", () -> {
+-                        editingEntry = rid;
+-                        weightEdit = new TextEditor(trim(w.weight()), 12);
+-                        weightEdit.selectAll();
+-                    }),
+-                    new PopupMenu.Item("Remove", "lib:bin", () -> TableEdits.record("remove_table_entry", args("id", tableId).with("entry", rid))))));
++                    new PopupMenu.Item("Rename", "item:name_tag", () -> editTitle(groupId)),
++                    new PopupMenu.Item("Delete", "lib:cancel", () -> deleteGroup(groupId)),
++                    new PopupMenu.Item("Set Weight", "item:anvil", () -> editGroupWeight(groupId)))));
+         }
+ 
+         private void ask(String title, String initial, int max, java.util.function.Consumer<String> done) {
+@@ -909,7 +1301,8 @@ final class RewardTablesScreen extends GuiScreen {
+         private void addEntry(int which) {
+             DataNode.Compound none = DataNode.Compound.empty();
+             switch (which) {
+-                case 0 -> mc.displayGuiScreen(SelectorScreen.items(this, true, (stack, n) -> {
++                case 0 -> createGroup(null);
++                case 1 -> mc.displayGuiScreen(SelectorScreen.items(this, true, (stack, n) -> {
+                     DataNode.Compound item = DataNode.Compound.empty().with("id", String.valueOf(stack.getItem().getRegistryName()));
+                     if (stack.getMetadata() != 0) {
+                         item = item.with("damage", stack.getMetadata());
+@@ -919,12 +1312,12 @@ final class RewardTablesScreen extends GuiScreen {
+                     }
+                     addWith("item", DataNode.Compound.empty().with("item", item).with("count", n));
+                 }));
+-                case 1 -> addWith("command", none.with("command", "/say Hi, @p!"));
+-                case 2 -> addWith("custom", none);
+-                case 3 -> ask("XP", "100", 9, text -> addWith("xp", none.with("xp", parsePositive(text, 100))));
+-                case 4 -> ask("XP Levels", "5", 9, text -> addWith("xp_levels", none.with("xp_levels", parsePositive(text, 5))));
+-                case 5 -> addWith("advancement", none.with("advancement", "minecraft:story/root"));
+-                case 6 -> addWith("toast", none.with("description", "Well done!"));
++                case 2 -> addWith("command", none.with("command", "/say Hi, @p!"));
++                case 3 -> addWith("custom", none);
++                case 4 -> ask("XP", "100", 9, text -> addWith("xp", none.with("xp", parsePositive(text, 100))));
++                case 5 -> ask("XP Levels", "5", 9, text -> addWith("xp_levels", none.with("xp_levels", parsePositive(text, 5))));
++                case 6 -> addWith("advancement", none.with("advancement", "minecraft:story/root"));
++                case 7 -> addWith("toast", none.with("description", "Well done!"));
+                 default -> ask("Stage", "", 100, text -> addWith("gamestage", none.with("stage", text.strip())));
+             }
+         }
+@@ -938,18 +1331,32 @@ final class RewardTablesScreen extends GuiScreen {
+         }
+ 
+         private void small(FontRenderer fr, Rect r, String label, int mx, int my, Rect clipTo) {
++            iconButton(fr, r, mx, my, clipTo);
++            fr.drawString(label, r.x() + r.width() / 2 - fr.getStringWidth(label) / 2, r.y() + 3, 0xFFFFFF);
++        }
++
++        private void iconButton(FontRenderer fr, Rect r, int mx, int my, Rect clipTo) {
+             boolean over = r.contains(mx, my) && clipTo.contains(mx, my);
+             Ui.box(r, over ? 0xFF3A4054 : 0xFF23262F);
+-            fr.drawString(label, r.x() + r.width() / 2 - fr.getStringWidth(label) / 2, r.y() + 3, 0xFFFFFF);
+         }
+ 
+         @Override
+         protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
++            if (dragging) {
++                return;
++            }
++            if (field != Field.NONE && (fieldRect == null || !fieldRect.contains(mouseX, mouseY))) {
++                commitField();
++            }
+             if (button == 1) {
+-
+-                for (Object[] r : entryRects) {
+-                    if (((Rect) r[0]).contains(mouseX, mouseY)) {
+-                        entryMenu((WeightedReward) r[1], mouseX, mouseY);
++                for (Line line : lines) {
++                    if (line.rect().contains(mouseX, mouseY)) {
++                        menuOpen = false;
++                        if (line.rewardId().isEmpty()) {
++                            groupMenu(line.groupId(), mouseX, mouseY);
++                        } else {
++                            entryMenu(line.rewardId(), mouseX, mouseY);
++                        }
+                         return;
+                     }
+                 }
+@@ -961,17 +1368,35 @@ final class RewardTablesScreen extends GuiScreen {
+             if (scroller.press(mouseX, mouseY)) {
+                 return;
+             }
++            Runnable action = null;
+             for (Object[] hit : hits) {
+                 if (((Rect) hit[0]).contains(mouseX, mouseY)) {
+-                    Runnable action = (Runnable) hit[1];
+-                    if (!scroller.deferPress(mouseX, mouseY, action)) {
+-                        action.run();
++                    action = (Runnable) hit[1];
++                    break;
++                }
++            }
++            // A press on an entry may become a drag, so its click waits for the button to come up. The remove button
++            // acts at once, as does anything under the open menu.
++            if (!menuOpen) {
++                for (Line line : lines) {
++                    if (!line.rewardId().isEmpty() && line.rect().contains(mouseX, mouseY)
++                            && mouseX < line.rect().x() + line.rect().width() - 17
++                            && (fieldRect == null || !fieldRect.contains(mouseX, mouseY))) {
++                        pressed = line.rewardId();
++                        pressedAction = action;
++                        pressX = mouseX;
++                        pressY = mouseY;
++                        return;
+                     }
+-                    return;
+                 }
+             }
+-            scroller.beginDrag(mouseX, mouseY);
+-            commitWeight();
++            if (action != null) {
++                action.run();
++                return;
++            }
++            if (fieldRect != null && fieldRect.contains(mouseX, mouseY)) {
++                return;
++            }
+             menuOpen = false;
+             if (!window().contains(mouseX, mouseY)) {
+                 mc.displayGuiScreen(parent);
+@@ -980,23 +1405,76 @@ final class RewardTablesScreen extends GuiScreen {
+ 
+         @Override
+         protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
+-            scroller.drag(mouseY);
++            if (pressed.isEmpty()) {
++                scroller.drag(mouseY);
++            } else if (!dragging && Math.abs(mouseX - pressX) + Math.abs(mouseY - pressY) >= DRAG_START) {
++                commitField();
++                dragging = true;
++            }
+         }
+ 
+         @Override
+         protected void mouseReleased(int mouseX, int mouseY, int state) {
++            if (state == 0 && !pressed.isEmpty()) {
++                String id = pressed;
++                boolean dragged = dragging;
++                Runnable action = pressedAction;
++                stopDrag();
++                if (dragged) {
++                    drop(id, mouseX, mouseY);
++                } else if (action != null) {
++                    action.run();
++                }
++                return;
++            }
+             scroller.release();
+         }
+ 
++        private void stopDrag() {
++            pressed = "";
++            pressedAction = null;
++            dragging = false;
++        }
++
++        /** Where a dragged entry lands. Outside the list nothing happens. */
++        private void drop(String id, int mouseX, int mouseY) {
++            if (listArea == null || !listArea.contains(mouseX, mouseY)) {
++                return;
++            }
++            for (Line line : lines) {
++                if (!line.rect().contains(mouseX, mouseY)) {
++                    continue;
++                }
++                if (line.rewardId().equals(id)) {
++                    return;
++                }
++                if (!line.groupId().isEmpty()) {
++                    change(t -> WeightGroups.join(t, id, line.groupId()));
++                } else {
++                    change(t -> WeightGroups.dropOnEntry(t, id, line.rewardId(), heldOut, RewardTablesScreen::newId));
++                }
++                return;
++            }
++            change(t -> WeightGroups.dragOut(t, id, heldOut));
++        }
++
+         @Override
+         protected void keyTyped(char typed, int keyCode) throws IOException {
+-            if (!editingEntry.isEmpty()) {
++            if (dragging) {
++                if (keyCode == Keyboard.KEY_ESCAPE) {
++                    stopDrag();
++                }
++                return;
++            }
++            if (field != Field.NONE) {
+                 if (keyCode == Keyboard.KEY_ESCAPE) {
+-                    editingEntry = "";
++                    field = Field.NONE;
++                    editing = "";
++                    fieldRect = null;
+                 } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+-                    commitWeight();
++                    commitField();
+                 } else {
+-                    typeInto(weightEdit, typed, keyCode, true);
++                    typeInto(edit, typed, keyCode, field != Field.GROUP_TITLE);
+                 }
+                 return;
+             }
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/TableEdits.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/TableEdits.java
+index e4054e0..5d8c7f3 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/TableEdits.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/TableEdits.java
+@@ -33,7 +33,7 @@ final class TableEdits {
+     private static final long AUTOSAVE_MS = 5 * 60_000L;
+ 
+     private static final Set<String> LOCAL = Set.of(
+-            "create_table", "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry",
++            "create_table", "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry", "set_table_groups",
+             "move_quest", "delete_quest", "move_quests", "delete_quests", "move_items", "delete_items", "set_bezier", "delete_chapter", "rename_chapter", "set_chapter_prop", "set_text", "set_title", "set_subtitle",
+             "set_prop", "set_flag", "set_shape", "toggle_dep", "task_value", "remove_task", "remove_reward", "move_image", "delete_image", "set_image_props", "delete_link",
+             "set_task_prop", "set_reward_prop", "set_book_prop", "move_task", "move_reward",
+@@ -99,6 +99,7 @@ final class TableEdits {
+             case "set_table_prop" -> ed.setTableProp(a.getString("id", ""), a.getString("key", ""), a.getString("value", ""));
+             case "set_entry_weight" -> ed.setEntryWeight(a.getString("id", ""), a.getString("entry", ""), (float) a.getDouble("weight", 0));
+             case "remove_table_entry" -> ed.removeTableEntry(a.getString("id", ""), a.getString("entry", ""));
++            case "set_table_groups" -> ed.setTableGroups(a.getString("id", ""), a.getList("groups"), a.getCompound("weights"));
+             case "add_table_entry" -> ed.addTableEntry(a.getString("id", ""), a.getString("type", ""), a.getCompound("params"),
+                     (float) a.getDouble("weight", 1), a.getString("entry", ""));
+             case "move_quest" -> ed.moveQuest(a.getString("id", ""), a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN), a.getBool("free", false));
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java
+new file mode 100644
+index 0000000..6f8ac56
+--- /dev/null
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java
+@@ -0,0 +1,236 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.client;
++
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Locale;
++import java.util.function.Function;
++
++import net.minecraft.client.gui.FontRenderer;
++import net.minecraft.client.gui.Gui;
++import net.minecraft.client.gui.GuiScreen;
++import net.minecraftforge.fml.relauncher.Side;
++import net.minecraftforge.fml.relauncher.SideOnly;
++
++import com.levviata.reflib.gui.Rect;
++import com.levviata.reflibquests.model.Definitions.Reward;
++import com.levviata.reflibquests.model.Definitions.RewardTable;
++import com.levviata.reflibquests.model.Definitions.WeightGroup;
++import com.levviata.reflibquests.model.Definitions.WeightedReward;
++import com.levviata.reflibquests.model.WeightGroups;
++import com.levviata.reflibquests.text.RichText;
++
++/** The tooltip listing what a reward table holds, by weight group, which Shift focuses so that it can be scrolled. */
++@SideOnly(Side.CLIENT)
++final class TableTip {
++
++    /**
++     * The tooltip's parts. {@code body} is the scrollable list, of which {@code limit} lines show; {@code entry} says
++     * which of its lines are rewards rather than group titles; {@code more} counts the rewards left out.
++     */
++    record Content(String head, List<String> body, List<Boolean> entry, List<String> foot, int limit, String more) {
++
++        boolean scrolls() {
++            return body.size() > limit;
++        }
++
++        /** The lines shown while the tooltip is not focused. */
++        List<String> collapsed() {
++            List<String> out = new ArrayList<>();
++            out.add(head);
++            int shown = Math.min(limit, body.size());
++            // A group title with none of its rewards under it says nothing, so it is left out too.
++            if (scrolls() && shown > 0 && !entry.get(shown - 1)) {
++                shown--;
++            }
++            out.addAll(body.subList(0, shown));
++            if (scrolls()) {
++                int hidden = 0;
++                for (int i = shown; i < body.size(); i++) {
++                    hidden += entry.get(i) ? 1 : 0;
++                }
++                out.add("§7" + String.format(more, hidden));
++            }
++            out.addAll(foot);
++            return out;
++        }
++    }
++
++    private TableTip() {}
++
++    static String percent(double chance) {
++        return String.format(Locale.getDefault(), "%.2f", chance) + "%";
++    }
++
++    /** A group's heading: its title in its colour, then the chance of each of its entries. */
++    static String groupLine(RewardTable t, WeightGroup g) {
++        return "§" + Integer.toHexString(g.color() & 15) + RichText.toRainbowAware(g.title())
++                + Ui.RAINBOW_END + "§r§7 " + percent(WeightGroups.chance(t, g.weight())) + " Weight";
++    }
++
++    static Content content(RewardTable t, String head, Function<Reward, String> name, int limit, String more) {
++        List<String> body = new ArrayList<>();
++        List<Boolean> entry = new ArrayList<>();
++        for (WeightGroup g : t.groups) {
++            List<WeightedReward> members = WeightGroups.members(t, g);
++            if (members.isEmpty()) {
++                continue;
++            }
++            body.add(groupLine(t, g));
++            entry.add(false);
++            for (int i = 0; i < members.size(); i++) {
++                body.add("§7" + (i == 0 ? "- " : " - ") + name.apply(members.get(i).reward()));
++                entry.add(true);
++            }
++        }
++        for (WeightedReward w : WeightGroups.loose(t)) {
++            body.add("§7- " + name.apply(w.reward()) + " §8[" + percent(WeightGroups.chance(t, w.weight())) + "]");
++            entry.add(true);
++        }
++        List<String> foot = new ArrayList<>();
++        if (t.emptyWeight > 0 && WeightGroups.totalWeight(t) > 0) {
++            foot.add("§7- Nothing §8[" + percent(WeightGroups.chance(t, t.emptyWeight)) + "]");
++        }
++        return new Content(head, body, entry, foot, limit, more);
++    }
++
++    /**
++     * One screen's tooltip focus. The screen calls {@link #draw} every frame with what the mouse is over, and offers its
++     * mouse events first; they are taken while the tooltip is focused. A drag or the wheel scrolls, a click anywhere
++     * ends the focus, and the owner calls {@link #cancel} for Escape.
++     */
++    static final class Focus {
++
++        private static final int BAR = 8;
++
++        private Content focused;
++        private int anchorX;
++        private int anchorY;
++        private int offset;
++        private boolean shiftWasDown = true;
++        private final DragScroll contentDrag = new DragScroll();
++        private boolean pressed;
++        private boolean barDrag;
++        private Rect bar;
++        private int thumb;
++
++        boolean focused() {
++            return focused != null;
++        }
++
++        void cancel() {
++            focused = null;
++            pressed = false;
++            barDrag = false;
++            bar = null;
++            contentDrag.release();
++        }
++
++        /** Draws the focused tooltip, or else the hovered one. False when there is neither. */
++        boolean draw(FontRenderer fr, Content hovered, int mouseX, int mouseY, int screenW, int screenH) {
++            boolean shift = GuiScreen.isShiftKeyDown();
++            if (focused == null && shift && !shiftWasDown && hovered != null && hovered.scrolls()) {
++                focused = hovered;
++                anchorX = mouseX;
++                anchorY = mouseY;
++                offset = 0;
++            }
++            shiftWasDown = shift;
++            if (focused == null) {
++                if (hovered == null) {
++                    return false;
++                }
++                Ui.drawTooltip(fr, hovered.collapsed(), mouseX, mouseY, screenW, screenH);
++                return true;
++            }
++            int width = Ui.width(fr, focused.head());
++            for (String line : focused.body()) {
++                width = Math.max(width, Ui.width(fr, line));
++            }
++            for (String line : focused.foot()) {
++                width = Math.max(width, Ui.width(fr, line));
++            }
++            offset = Math.max(0, Math.min(max(), offset));
++            List<String> lines = new ArrayList<>();
++            lines.add(focused.head());
++            lines.addAll(focused.body().subList(offset, offset + focused.limit()));
++            lines.addAll(focused.foot());
++            Rect text = Ui.drawTooltipBox(fr, lines, width + BAR + 2, anchorX, anchorY, screenW, screenH);
++            // The bar runs beside the scrolled lines, which start under the heading.
++            int height = focused.limit() * 11;
++            bar = new Rect(text.x() + width + 2, text.y() + 12, BAR, height);
++            thumb = Math.max(8, height * focused.limit() / focused.body().size());
++            int ty = bar.y() + (bar.height() - thumb) * offset / Math.max(1, max());
++            net.minecraft.client.renderer.GlStateManager.pushMatrix();
++            net.minecraft.client.renderer.GlStateManager.translate(0, 0, 310);
++            net.minecraft.client.renderer.GlStateManager.disableDepth();
++            Gui.drawRect(bar.x(), bar.y(), bar.x() + BAR, bar.y() + bar.height(), 0xFF373737);
++            Gui.drawRect(bar.x() + 1, ty, bar.x() + BAR - 1, ty + thumb, 0xFFC6C6C6);
++            net.minecraft.client.renderer.GlStateManager.enableDepth();
++            net.minecraft.client.renderer.GlStateManager.popMatrix();
++            return true;
++        }
++
++        private int max() {
++            return focused == null ? 0 : Math.max(0, focused.body().size() - focused.limit());
++        }
++
++        boolean press(int mouseX, int mouseY, int button) {
++            if (focused == null) {
++                return false;
++            }
++            pressed = true;
++            if (button == 0 && bar != null && bar.contains(mouseX, mouseY)) {
++                barDrag = true;
++                follow(mouseY);
++            } else {
++                contentDrag.press(mouseY);
++            }
++            return true;
++        }
++
++        boolean drag(int mouseY) {
++            if (focused == null) {
++                return false;
++            }
++            if (barDrag) {
++                follow(mouseY);
++            } else {
++                offset = Math.max(0, Math.min(max(), offset + contentDrag.drag(mouseY, 11)));
++            }
++            return true;
++        }
++
++        boolean release() {
++            if (focused == null) {
++                return false;
++            }
++            if (pressed) {
++                pressed = false;
++                if (barDrag) {
++                    barDrag = false;
++                } else if (!contentDrag.release()) {
++                    cancel();
++                }
++            }
++            return true;
++        }
++
++        boolean wheel(int direction) {
++            if (focused == null) {
++                return false;
++            }
++            offset = Math.max(0, Math.min(max(), offset - Integer.signum(direction)));
++            return true;
++        }
++
++        private void follow(int mouseY) {
++            double f = (mouseY - bar.y() - thumb / 2.0) / Math.max(1, bar.height() - thumb);
++            offset = (int) Math.round(Math.max(0, Math.min(1, f)) * max());
++        }
++    }
++}
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java
+index 0a96892..63ceaf1 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java
+@@ -227,6 +227,46 @@ final class Ui {
+         net.minecraft.client.renderer.GlStateManager.enableCull();
+     }
+ 
++    private static final Map<String, ResourceLocation> WHITE = new HashMap<>();
++
++    /**
++     * A shape layer ("background" or "outline") repainted white, so it can be tinted to full white. Null
++     * when the art is missing or has nothing visible in it.
++     */
++    static ResourceLocation whiteShape(String shape, String layer) {
++        String path = "textures/shapes/" + shape + "/" + layer + ".png";
++        if (!has(QUESTS, path)) {
++            return null;
++        }
++        if (WHITE.containsKey(path)) {
++            return WHITE.get(path);
++        }
++        ResourceLocation loc = null;
++        try {
++            java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(SuppliedAssets.read(QUESTS, path)));
++            java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(src.getWidth(), src.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
++            boolean visible = false;
++            for (int py = 0; py < src.getHeight(); py++) {
++                for (int px = 0; px < src.getWidth(); px++) {
++                    int a = src.getRGB(px, py) >>> 24;
++                    if (a != 0) {
++                        // The wash covers the whole shape evenly; the rim keeps the soft edges of its art.
++                        out.setRGB(px, py, (layer.equals("outline") ? a : 255) << 24 | 0xFFFFFF);
++                        visible = true;
++                    }
++                }
++            }
++            if (visible) {
++                loc = net.minecraft.client.Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation(
++                        "reflibquests_white_" + shape + "_" + layer, new net.minecraft.client.renderer.texture.DynamicTexture(out));
++            }
++        } catch (java.io.IOException | RuntimeException ex) {
++            // An unreadable shape is highlighted as a square.
++        }
++        WHITE.put(path, loc);
++        return loc;
++    }
++
+     private static final Map<String, ResourceLocation> OPAQUE = new HashMap<>();
+ 
+     static ResourceLocation opaqueShape(String shape) {
+@@ -371,9 +411,13 @@ final class Ui {
+     }
+ 
+     static int width(net.minecraft.client.gui.FontRenderer fr, String text) {
+-        return fr.getStringWidth(text.replace(String.valueOf(com.levviata.reflibquests.text.RichText.RAINBOW_MARK), ""));
++        return fr.getStringWidth(text.replace(String.valueOf(com.levviata.reflibquests.text.RichText.RAINBOW_MARK), "")
++                .replace(String.valueOf(RAINBOW_END), ""));
+     }
+ 
++    /** Ends the rainbow colouring inside a line; the text after it is drawn normally. */
++    static final char RAINBOW_END = '\uE001';
++
+     static int rainbow(int index) {
+         float hue = ((System.currentTimeMillis() % 3000L) / 3000f + index * 0.045f) % 1f;
+         return java.awt.Color.HSBtoRGB(hue, 0.75f, 1f) & 0xFFFFFF;
+@@ -385,6 +429,16 @@ final class Ui {
+ 
+     static void drawText(net.minecraft.client.gui.FontRenderer fr, String text, int x, int y, int color, int maxWidth, boolean shadow) {
+         char mark = com.levviata.reflibquests.text.RichText.RAINBOW_MARK;
++        int end = text.indexOf(RAINBOW_END);
++        if (end >= 0) {
++            String first = text.substring(0, end);
++            drawText(fr, first, x, y, color, maxWidth, shadow);
++            int used = width(fr, first);
++            if (used < maxWidth) {
++                drawText(fr, text.substring(end + 1), x + used, y, color, maxWidth - used, shadow);
++            }
++            return;
++        }
+         int at = text.indexOf(mark);
+         if (at < 0) {
+             fr.drawString(fr.trimStringToWidth(text, maxWidth), x, y, color, shadow);
+@@ -418,6 +472,12 @@ final class Ui {
+         for (String l : lines) {
+             w = Math.max(w, width(fr, l));
+         }
++        drawTooltipBox(fr, lines, w, mouseX, mouseY, screenW, screenH);
++    }
++
++    /** A tooltip with a given inner width, which may leave room beside the text. Returns the area the text sits in. */
++    static Rect drawTooltipBox(net.minecraft.client.gui.FontRenderer fr, java.util.List<String> lines, int w, int mouseX, int mouseY,
++                               int screenW, int screenH) {
+         int h = 8 + (lines.size() - 1) * 11 + (lines.size() > 1 ? 2 : 0);
+         int x = mouseX + 12;
+         int y = mouseY - 12;
+@@ -445,6 +505,7 @@ final class Ui {
+         }
+         net.minecraft.client.renderer.GlStateManager.popMatrix();
+         net.minecraft.client.renderer.GlStateManager.enableDepth();
++        return new Rect(x, y, w, h);
+     }
+ 
+     static void box(Rect r, int fill) {
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/game/History.java b/reflibquests/src/main/java/com/levviata/reflibquests/game/History.java
+index d01f713..d8803c3 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/game/History.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/game/History.java
+@@ -213,7 +213,8 @@ final class History {
+                     }
+                 }
+             }
+-            case "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry" -> o.tableIds.add(id);
++            case "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry",
++                    "set_table_groups" -> o.tableIds.add(id);
+             default -> {
+                 Chapter c = book.chapterOf(id);
+                 if (c != null) {
+@@ -432,6 +433,7 @@ final class History {
+             case "add_table_entry":
+             case "set_entry_weight":
+             case "remove_table_entry":
++            case "set_table_groups":
+                 return "Changed a reward table";
+             case "move_image":
+             case "delete_image":
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/game/QuestEdits.java b/reflibquests/src/main/java/com/levviata/reflibquests/game/QuestEdits.java
+index 0a88e18..7947064 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/game/QuestEdits.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/game/QuestEdits.java
+@@ -232,6 +232,8 @@ final class QuestEdits {
+                 return fail(ed.setEntryWeight(a.getString("id", ""), a.getString("entry", ""), (float) a.getDouble("weight", 0)));
+             case "remove_table_entry":
+                 return fail(ed.removeTableEntry(a.getString("id", ""), a.getString("entry", "")));
++            case "set_table_groups":
++                return fail(ed.setTableGroups(a.getString("id", ""), a.getList("groups"), a.getCompound("weights")));
+             default:
+                 return "Unknown edit '" + op + "'.";
+         }
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/io/BookCodec.java b/reflibquests/src/main/java/com/levviata/reflibquests/io/BookCodec.java
+index 83cd8f8..2bfd607 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/io/BookCodec.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/io/BookCodec.java
+@@ -22,6 +22,7 @@ import com.levviata.reflibquests.model.Definitions.Task;
+ import com.levviata.reflibquests.model.Definitions.Tristate;
+ import com.levviata.reflibquests.model.Definitions.WeightedReward;
+ import com.levviata.reflibquests.model.QuestBook;
++import com.levviata.reflibquests.model.WeightGroups;
+ 
+ public final class BookCodec {
+ 
+@@ -70,6 +71,9 @@ public final class BookCodec {
+         }
+         DataNode.Compound out = DataNode.Compound.empty().with("id", t.id).with("title", t.title)
+                 .with("empty", (double) t.emptyWeight).with("loot", t.lootSize).with("entries", new DataNode.Lst(entries));
++        if (!t.groups.isEmpty()) {
++            out = out.with("groups", WeightGroups.write(t.groups));
++        }
+         for (String flag : List.of("hide_tooltip", "use_title")) {
+             if (t.raw.has(flag)) {
+                 out = out.with(flag, t.raw.getBool(flag, false));
+@@ -93,6 +97,7 @@ public final class BookCodec {
+                 table.entries.add(new WeightedReward((float) ec.getDouble("weight", 1), readReward(ec)));
+             }
+         }
++        table.groups.addAll(WeightGroups.read(t.getList("groups")));
+         return table;
+     }
+ 
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/BookEditor.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/BookEditor.java
+index 15a03b1..16a7bf3 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/model/BookEditor.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/BookEditor.java
+@@ -2422,6 +2422,57 @@ public final class BookEditor {
+         if (t == null) {
+             return Result.NOT_FOUND;
+         }
+-        return t.entries.removeIf(w -> w.reward().id().equals(rewardId)) ? Result.OK : Result.NOT_FOUND;
++        if (!t.entries.removeIf(w -> w.reward().id().equals(rewardId))) {
++            return Result.NOT_FOUND;
++        }
++        WeightGroups.leave(t, rewardId);
++        return Result.OK;
++    }
++
++    /**
++     * Replaces a table's weight groups. Every member of a group takes the group's weight; entries outside all groups take
++     * the weight given for them in {@code weights} (reward id to weight), or keep their own.
++     */
++    public Result setTableGroups(String tableId, List<DataNode> groups, DataNode.Compound weights) {
++        RewardTable t = book.tables().get(tableId);
++        if (t == null) {
++            return Result.NOT_FOUND;
++        }
++        List<Definitions.WeightGroup> next = WeightGroups.read(groups);
++        if (next.size() != groups.size() || next.size() > MAX_TABLE_ENTRIES) {
++            return Result.INVALID;
++        }
++        Set<String> ids = new HashSet<>();
++        Set<String> titles = new HashSet<>();
++        Set<String> taken = new HashSet<>();
++        for (Definitions.WeightGroup g : next) {
++            if (g.id().isEmpty() || !ids.add(g.id()) || g.title().isBlank() || g.title().length() > WeightGroups.MAX_TITLE
++                    || !titles.add(WeightGroups.key(g.title())) || g.color() < 0 || g.color() > 15
++                    || !(g.weight() > 0 && g.weight() <= MAX_WEIGHT)) {
++                return Result.INVALID;
++            }
++            for (String member : g.members()) {
++                if (!taken.add(member)) {
++                    return Result.INVALID;
++                }
++            }
++        }
++        for (String id : weights.entries().keySet()) {
++            float w = (float) weights.getDouble(id, 0);
++            if (!(w > 0 && w <= MAX_WEIGHT)) {
++                return Result.INVALID;
++            }
++        }
++        for (int i = 0; i < t.entries.size(); i++) {
++            Definitions.WeightedReward entry = t.entries.get(i);
++            String id = entry.reward().id();
++            if (weights.has(id)) {
++                t.entries.set(i, new Definitions.WeightedReward((float) weights.getDouble(id, 0), entry.reward()));
++            }
++        }
++        t.groups.clear();
++        t.groups.addAll(next);
++        WeightGroups.normalize(t);
++        return Result.OK;
+     }
+ }
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/Definitions.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/Definitions.java
+index ac7173b..d2eff4e 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/model/Definitions.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/Definitions.java
+@@ -125,6 +125,32 @@ public final class Definitions {
+ 
+     public record WeightedReward(float weight, Reward reward) {}
+ 
++    /**
++     * A titled group of reward table entries that share one weight. {@code color} is one of Minecraft's 16 text colours
++     * (0 to 15) and {@code members} holds the reward ids of the entries inside.
++     */
++    public record WeightGroup(String id, String title, int color, float weight, List<String> members) {
++        public WeightGroup {
++            members = List.copyOf(members);
++        }
++
++        public WeightGroup withTitle(String next) {
++            return new WeightGroup(id, next, color, weight, members);
++        }
++
++        public WeightGroup withColor(int next) {
++            return new WeightGroup(id, title, next, weight, members);
++        }
++
++        public WeightGroup withWeight(float next) {
++            return new WeightGroup(id, title, color, next, members);
++        }
++
++        public WeightGroup withMembers(List<String> next) {
++            return new WeightGroup(id, title, color, weight, next);
++        }
++    }
++
+     public static final class RewardTable {
+         public final String id;
+         public String filename = "";
+@@ -133,6 +159,8 @@ public final class Definitions {
+         public float emptyWeight;
+         public int lootSize;
+         public final List<WeightedReward> entries = new ArrayList<>();
++        /** The weight groups, in the order they were made. They only organise the entries and are not exported. */
++        public final List<WeightGroup> groups = new ArrayList<>();
+ 
+         public DataNode.Compound raw = DataNode.Compound.empty();
+ 
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/DependencyFocus.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/DependencyFocus.java
+new file mode 100644
+index 0000000..7a3ef47
+--- /dev/null
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/DependencyFocus.java
+@@ -0,0 +1,56 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.model;
++
++import java.util.Comparator;
++import java.util.List;
++import java.util.Locale;
++
++/** The choices behind "See all Dependencies": which chapter is shown and how far the map has to zoom out. */
++public final class DependencyFocus {
++
++    private DependencyFocus() {}
++
++    /** A chapter holding some of the dependencies, with how many of its quests are completed. */
++    public record Candidate(String chapterId, String title, int completed, int total) {
++        double progress() {
++            return total <= 0 ? 0 : (double) completed / total;
++        }
++    }
++
++    /**
++     * The chapter on the map when it holds a dependency; otherwise the chapter with the largest share of its quests
++     * completed, equal shares going to the first title in alphabetical order. Null when there are no candidates.
++     */
++    public static String chapter(List<Candidate> candidates, String currentChapter) {
++        if (candidates.stream().anyMatch(c -> c.chapterId().equals(currentChapter))) {
++            return currentChapter;
++        }
++        Comparator<Candidate> best = Comparator.comparingDouble(Candidate::progress).reversed()
++                .thenComparing(c -> c.title().toLowerCase(Locale.ROOT)).thenComparing(Candidate::chapterId);
++        return candidates.stream().min(best).map(Candidate::chapterId).orElse(null);
++    }
++
++    /**
++     * The zoom that keeps every node on screen around the centre: the current zoom when they already fit, a smaller one
++     * otherwise. Each node is {distance x, distance y, half its size} from the centre in unzoomed pixels; halfWidth and
++     * halfHeight are the room on screen on each side of the centre. The result is not clamped to the map's zoom range.
++     */
++    public static double fitZoom(double current, List<double[]> nodes, double halfWidth, double halfHeight) {
++        double zoom = current;
++        for (double[] n : nodes) {
++            double x = Math.abs(n[0]) + n[2];
++            double y = Math.abs(n[1]) + n[2];
++            if (x > 0) {
++                zoom = Math.min(zoom, Math.max(0, halfWidth) / x);
++            }
++            if (y > 0) {
++                zoom = Math.min(zoom, Math.max(0, halfHeight) / y);
++            }
++        }
++        return zoom;
++    }
++}
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/QuestRules.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/QuestRules.java
+index bd1fa99..1859be3 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/model/QuestRules.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/QuestRules.java
+@@ -135,6 +135,17 @@ public final class QuestRules {
+         return satisfied >= needed;
+     }
+ 
++    /** Whether at least one of the quest's dependencies is unlocked: completed, or with its own dependencies met. */
++    public static boolean anyDependencyUnlocked(QuestBook book, TeamProgress p, Quest q) {
++        for (String id : q.dependencies) {
++            Quest dep = book.quest(id);
++            if (dep != null && (p.isCompleted(dep.id) || dependenciesMet(book, p, dep))) {
++                return true;
++            }
++        }
++        return false;
++    }
++
+     public static boolean canProgress(QuestBook book, TeamProgress p, Quest q) {
+         if (p.isLocked()) {
+             return false;
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/model/WeightGroups.java b/reflibquests/src/main/java/com/levviata/reflibquests/model/WeightGroups.java
+new file mode 100644
+index 0000000..2bb8ae1
+--- /dev/null
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/model/WeightGroups.java
+@@ -0,0 +1,364 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.model;
++
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Locale;
++import java.util.Map;
++import java.util.Set;
++import java.util.function.Supplier;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++
++import com.levviata.reflib.api.data.DataNode;
++import com.levviata.reflibquests.model.Definitions.RewardTable;
++import com.levviata.reflibquests.model.Definitions.WeightGroup;
++import com.levviata.reflibquests.model.Definitions.WeightedReward;
++import com.levviata.reflibquests.text.RichText;
++
++/**
++ * The rules of reward table weight groups. A group gives all its entries one weight. Entries are matched to reward ids;
++ * the methods change the table they are given, so an editor works on a copy and then sends the result.
++ */
++public final class WeightGroups {
++
++    public static final String DEFAULT_TITLE = "Weight Group ";
++    public static final int MAX_TITLE = 100;
++    public static final int WHITE = 15;
++
++    private static final Pattern DEFAULT = Pattern.compile("weight group (\\d{1,9})");
++
++    private WeightGroups() {}
++
++    /** What two titles are compared by: colour codes, case and outer spaces do not make a title different. */
++    public static String key(String title) {
++        return RichText.stripCodes(title).strip().toLowerCase(Locale.ROOT);
++    }
++
++    public static WeightGroup byId(RewardTable t, String groupId) {
++        for (WeightGroup g : t.groups) {
++            if (g.id().equals(groupId)) {
++                return g;
++            }
++        }
++        return null;
++    }
++
++    public static WeightGroup groupOf(RewardTable t, String rewardId) {
++        for (WeightGroup g : t.groups) {
++            if (g.members().contains(rewardId)) {
++                return g;
++            }
++        }
++        return null;
++    }
++
++    /** The entries of a group, in table order. */
++    public static List<WeightedReward> members(RewardTable t, WeightGroup g) {
++        return t.entries.stream().filter(w -> g.members().contains(w.reward().id())).toList();
++    }
++
++    /** The entries that are in no group, in table order. */
++    public static List<WeightedReward> loose(RewardTable t) {
++        return t.entries.stream().filter(w -> groupOf(t, w.reward().id()) == null).toList();
++    }
++
++    public static float totalWeight(RewardTable t) {
++        float total = t.emptyWeight;
++        for (WeightedReward w : t.entries) {
++            total += w.weight();
++        }
++        return total;
++    }
++
++    /** The chance, from 0 to 100, of one entry with this weight. */
++    public static double chance(RewardTable t, float weight) {
++        float total = totalWeight(t);
++        return total <= 0 ? 0 : weight * 100.0 / total;
++    }
++
++    /** "Weight Group N" with the smallest N that no group of the table uses. */
++    public static String nextTitle(RewardTable t) {
++        for (int n = 1; ; n++) {
++            String title = DEFAULT_TITLE + n;
++            if (!used(t, title, "")) {
++                return title;
++            }
++        }
++    }
++
++    /** The wanted title, with the smallest number from 2 added when another group already has it. */
++    public static String uniqueTitle(RewardTable t, String wanted, String exceptId) {
++        String base = wanted.strip();
++        if (base.length() > MAX_TITLE) {
++            base = base.substring(0, MAX_TITLE).strip();
++        }
++        if (!used(t, base, exceptId)) {
++            return base;
++        }
++        for (int n = 2; ; n++) {
++            String tail = " " + n;
++            String title = base.substring(0, Math.min(base.length(), MAX_TITLE - tail.length())).strip() + tail;
++            if (!used(t, title, exceptId)) {
++                return title;
++            }
++        }
++    }
++
++    private static boolean used(RewardTable t, String title, String exceptId) {
++        String wanted = key(title);
++        return t.groups.stream().anyMatch(g -> !g.id().equals(exceptId) && key(g.title()).equals(wanted));
++    }
++
++    /** The group sorting puts an entry of this weight into: default titles by number first, then the rest alphabetically. */
++    public static WeightGroup target(RewardTable t, float weight) {
++        Comparator<WeightGroup> order = Comparator.<WeightGroup>comparingInt(g -> DEFAULT.matcher(key(g.title())).matches() ? 0 : 1)
++                .thenComparingInt(g -> defaultNumber(g.title())).thenComparing(g -> key(g.title()));
++        return t.groups.stream().filter(g -> g.weight() == weight).min(order).orElse(null);
++    }
++
++    private static int defaultNumber(String title) {
++        Matcher m = DEFAULT.matcher(key(title));
++        return m.matches() ? Integer.parseInt(m.group(1)) : 0;
++    }
++
++    /** Sorts every groupless entry: into a group of its weight, or into a new group shared with others of that weight. */
++    public static void sortAll(RewardTable t, Supplier<String> ids) {
++        Map<Float, List<String>> rest = new LinkedHashMap<>();
++        for (WeightedReward w : loose(t)) {
++            if (!(w.weight() > 0)) {
++                continue;
++            }
++            WeightGroup g = target(t, w.weight());
++            if (g != null) {
++                add(t, g.id(), w.reward().id());
++            } else {
++                rest.computeIfAbsent(w.weight(), k -> new ArrayList<>()).add(w.reward().id());
++            }
++        }
++        rest.forEach((weight, members) -> {
++            if (members.size() > 1) {
++                t.groups.add(new WeightGroup(ids.get(), nextTitle(t), WHITE, weight, members));
++            }
++        });
++    }
++
++    /**
++     * Sorts one groupless entry the same way. Entries in {@code heldOut} (dragged out of a group by hand) are not pulled
++     * into a new group along with it.
++     */
++    public static void sortOne(RewardTable t, String rewardId, Set<String> heldOut, Supplier<String> ids) {
++        WeightedReward w = entry(t, rewardId);
++        if (w == null || !(w.weight() > 0) || groupOf(t, rewardId) != null) {
++            return;
++        }
++        WeightGroup g = target(t, w.weight());
++        if (g != null) {
++            add(t, g.id(), rewardId);
++            return;
++        }
++        List<String> members = loose(t).stream().filter(o -> o.weight() == w.weight())
++                .map(o -> o.reward().id()).filter(id -> id.equals(rewardId) || !heldOut.contains(id)).toList();
++        if (members.size() > 1) {
++            t.groups.add(new WeightGroup(ids.get(), nextTitle(t), WHITE, w.weight(), members));
++        }
++    }
++
++    /** Gives one entry a new weight, which takes it out of its group; automatic sorting then finds it a new place. */
++    public static void setEntryWeight(RewardTable t, String rewardId, float weight, boolean auto, Set<String> heldOut,
++                                      Supplier<String> ids) {
++        WeightedReward w = entry(t, rewardId);
++        if (w == null || w.weight() == weight) {
++            return;
++        }
++        leave(t, rewardId);
++        heldOut.remove(rewardId);
++        weigh(t, rewardId, weight);
++        if (auto) {
++            sortOne(t, rewardId, heldOut, ids);
++        }
++    }
++
++    /** Gives a group and all its entries a new weight. With automatic sorting, groupless entries of that weight join. */
++    public static void setGroupWeight(RewardTable t, String groupId, float weight, boolean auto, Set<String> heldOut) {
++        WeightGroup g = byId(t, groupId);
++        if (g == null || g.weight() == weight) {
++            return;
++        }
++        replace(t, g.withWeight(weight));
++        g.members().forEach(id -> weigh(t, id, weight));
++        if (auto) {
++            for (WeightedReward w : loose(t)) {
++                WeightGroup into = w.weight() == weight && !heldOut.contains(w.reward().id()) ? target(t, weight) : null;
++                if (into != null) {
++                    add(t, into.id(), w.reward().id());
++                }
++            }
++        }
++    }
++
++    /** Moves an entry into a group, where it takes the group's weight. */
++    public static void join(RewardTable t, String rewardId, String groupId) {
++        WeightGroup g = byId(t, groupId);
++        if (g == null || entry(t, rewardId) == null || g.members().contains(rewardId)) {
++            return;
++        }
++        leave(t, rewardId);
++        add(t, groupId, rewardId);
++        weigh(t, rewardId, g.weight());
++    }
++
++    /** Takes an entry out of its group by hand; it keeps the weight it had. */
++    public static void dragOut(RewardTable t, String rewardId, Set<String> heldOut) {
++        if (groupOf(t, rewardId) != null) {
++            leave(t, rewardId);
++            heldOut.add(rewardId);
++        }
++    }
++
++    /**
++     * An entry dropped onto another: it joins the other's group; onto a groupless entry of the same weight the two form a
++     * new group; onto a groupless entry of a different weight no group is made (a grouped entry just comes out).
++     */
++    public static void dropOnEntry(RewardTable t, String dragged, String onto, Set<String> heldOut, Supplier<String> ids) {
++        WeightedReward from = entry(t, dragged);
++        WeightedReward to = entry(t, onto);
++        if (from == null || to == null || dragged.equals(onto)) {
++            return;
++        }
++        WeightGroup there = groupOf(t, onto);
++        if (there != null) {
++            join(t, dragged, there.id());
++        } else if (from.weight() == to.weight()) {
++            leave(t, dragged);
++            heldOut.remove(dragged);
++            heldOut.remove(onto);
++            t.groups.add(new WeightGroup(ids.get(), nextTitle(t), WHITE, to.weight(), List.of(onto, dragged)));
++        } else {
++            dragOut(t, dragged, heldOut);
++        }
++    }
++
++    /**
++     * Makes a new group. With an entry, the group holds it and takes its weight; without one the group is empty and takes
++     * the biggest weight in the table, or 1 when the table has none. Returns the new group's id.
++     */
++    public static String create(RewardTable t, String rewardId, Supplier<String> ids) {
++        WeightedReward from = rewardId == null ? null : entry(t, rewardId);
++        float weight = 0;
++        if (from != null) {
++            weight = from.weight();
++        } else {
++            for (WeightedReward w : t.entries) {
++                weight = Math.max(weight, w.weight());
++            }
++            for (WeightGroup g : t.groups) {
++                weight = Math.max(weight, g.weight());
++            }
++        }
++        if (from != null) {
++            leave(t, rewardId);
++        }
++        String id = ids.get();
++        t.groups.add(new WeightGroup(id, nextTitle(t), WHITE, weight > 0 ? weight : 1, from == null ? List.of() : List.of(rewardId)));
++        return id;
++    }
++
++    /** Removes a group; its entries are either left groupless or removed with it. */
++    public static void delete(RewardTable t, String groupId, boolean withEntries) {
++        WeightGroup g = byId(t, groupId);
++        if (g == null) {
++            return;
++        }
++        t.groups.remove(g);
++        if (withEntries) {
++            t.entries.removeIf(w -> g.members().contains(w.reward().id()));
++        }
++    }
++
++    public static void leave(RewardTable t, String rewardId) {
++        WeightGroup g = groupOf(t, rewardId);
++        if (g != null) {
++            List<String> members = new ArrayList<>(g.members());
++            members.remove(rewardId);
++            replace(t, g.withMembers(members));
++        }
++    }
++
++    /** Drops members that no longer exist and gives every member its group's weight. */
++    public static void normalize(RewardTable t) {
++        for (WeightGroup g : List.copyOf(t.groups)) {
++            replace(t, g.withMembers(g.members().stream().filter(id -> entry(t, id) != null).toList()));
++            g.members().forEach(id -> weigh(t, id, g.weight()));
++        }
++    }
++
++    private static void add(RewardTable t, String groupId, String rewardId) {
++        WeightGroup g = byId(t, groupId);
++        if (g != null) {
++            List<String> members = new ArrayList<>(g.members());
++            members.add(rewardId);
++            replace(t, g.withMembers(members));
++        }
++    }
++
++    public static void replace(RewardTable t, WeightGroup next) {
++        for (int i = 0; i < t.groups.size(); i++) {
++            if (t.groups.get(i).id().equals(next.id())) {
++                t.groups.set(i, next);
++            }
++        }
++    }
++
++    private static WeightedReward entry(RewardTable t, String rewardId) {
++        for (WeightedReward w : t.entries) {
++            if (w.reward().id().equals(rewardId)) {
++                return w;
++            }
++        }
++        return null;
++    }
++
++    private static void weigh(RewardTable t, String rewardId, float weight) {
++        for (int i = 0; i < t.entries.size(); i++) {
++            WeightedReward w = t.entries.get(i);
++            if (w.reward().id().equals(rewardId)) {
++                t.entries.set(i, new WeightedReward(weight, w.reward()));
++            }
++        }
++    }
++
++    public static DataNode.Lst write(List<WeightGroup> groups) {
++        List<DataNode> out = new ArrayList<>();
++        for (WeightGroup g : groups) {
++            List<DataNode> members = new ArrayList<>();
++            g.members().forEach(id -> members.add(new DataNode.Str(id)));
++            out.add(DataNode.Compound.empty().with("id", g.id()).with("title", g.title()).with("color", g.color())
++                    .with("weight", (double) g.weight()).with("members", new DataNode.Lst(members)));
++        }
++        return new DataNode.Lst(out);
++    }
++
++    public static List<WeightGroup> read(List<DataNode> list) {
++        List<WeightGroup> out = new ArrayList<>();
++        for (DataNode n : list) {
++            if (n instanceof DataNode.Compound c) {
++                List<String> members = new ArrayList<>();
++                for (DataNode m : c.getList("members")) {
++                    if (m instanceof DataNode.Str s) {
++                        members.add(s.value());
++                    }
++                }
++                out.add(new WeightGroup(c.getString("id", ""), c.getString("title", ""), c.getInt("color", WHITE),
++                        (float) c.getDouble("weight", 1), members));
++            }
++        }
++        return out;
++    }
++}
+diff --git a/reflibquests/src/test/java/com/levviata/reflibquests/model/DependencyFocusTest.java b/reflibquests/src/test/java/com/levviata/reflibquests/model/DependencyFocusTest.java
+new file mode 100644
+index 0000000..2c83a2a
+--- /dev/null
++++ b/reflibquests/src/test/java/com/levviata/reflibquests/model/DependencyFocusTest.java
+@@ -0,0 +1,58 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.model;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertNull;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import java.util.List;
++import java.util.UUID;
++
++import com.levviata.reflibquests.model.DependencyFocus.Candidate;
++import com.levviata.reflibquests.model.Definitions.Chapter;
++import com.levviata.reflibquests.model.Definitions.Quest;
++
++import org.junit.jupiter.api.Test;
++
++class DependencyFocusTest {
++
++    @Test
++    void theCurrentChapterComesFirstThenProgressThenTitle() {
++        List<Candidate> all = List.of(new Candidate("z", "Zinc", 1, 2), new Candidate("a", "Apple", 2, 4),
++                new Candidate("b", "Bread", 1, 10));
++        assertEquals("b", DependencyFocus.chapter(all, "b"));
++        assertEquals("a", DependencyFocus.chapter(all, "other"));
++        assertNull(DependencyFocus.chapter(List.of(), "b"));
++    }
++
++    @Test
++    void zoomChangesOnlyWhenSomethingWouldBeOffScreen() {
++        assertEquals(1.5, DependencyFocus.fitZoom(1.5, List.of(new double[] {20, 20, 10}), 200, 100));
++        assertEquals(0.5, DependencyFocus.fitZoom(1.5, List.of(new double[] {-390, 20, 10}), 200, 100), 1e-9);
++    }
++
++    @Test
++    void theArrowNeedsOneUnlockedDependency() {
++        QuestBook book = new QuestBook();
++        Chapter c = new Chapter("c");
++        Quest root = new Quest("root");
++        Quest middle = new Quest("middle");
++        Quest end = new Quest("end");
++        middle.dependencies.add("root");
++        end.dependencies.add("middle");
++        c.quests.addAll(List.of(root, middle, end));
++        book.chapters().add(c);
++        book.reindex();
++        TeamProgress p = new TeamProgress(UUID.randomUUID());
++        assertTrue(QuestRules.anyDependencyUnlocked(book, p, middle));
++        assertFalse(QuestRules.anyDependencyUnlocked(book, p, end));
++        p.completed.put("root", 1L);
++        assertTrue(QuestRules.anyDependencyUnlocked(book, p, end));
++        assertFalse(QuestRules.anyDependencyUnlocked(book, p, root));
++    }
++}
+diff --git a/reflibquests/src/test/java/com/levviata/reflibquests/model/WeightGroupsTest.java b/reflibquests/src/test/java/com/levviata/reflibquests/model/WeightGroupsTest.java
+new file mode 100644
+index 0000000..02f32fe
+--- /dev/null
++++ b/reflibquests/src/test/java/com/levviata/reflibquests/model/WeightGroupsTest.java
+@@ -0,0 +1,158 @@
++/*
++ * Copyright (c) 2026 Levviata
++ * SPDX-License-Identifier: LGPL-2.1-only
++ */
++
++package com.levviata.reflibquests.model;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNull;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import java.util.HashSet;
++import java.util.List;
++import java.util.Random;
++import java.util.Set;
++import java.util.function.Supplier;
++
++import com.levviata.reflib.api.data.DataNode;
++import com.levviata.reflibquests.io.BookCodec;
++import com.levviata.reflibquests.model.Definitions.Reward;
++import com.levviata.reflibquests.model.Definitions.RewardTable;
++import com.levviata.reflibquests.model.Definitions.WeightGroup;
++import com.levviata.reflibquests.model.Definitions.WeightedReward;
++
++import org.junit.jupiter.api.Test;
++
++class WeightGroupsTest {
++
++    private final Set<String> heldOut = new HashSet<>();
++    private int made;
++    private final Supplier<String> ids = () -> "g" + ++made;
++
++    private static RewardTable table(float... weights) {
++        RewardTable t = new RewardTable("t");
++        for (int i = 0; i < weights.length; i++) {
++            t.entries.add(new WeightedReward(weights[i], new Reward("r" + i, "custom", DataNode.Compound.empty())));
++        }
++        return t;
++    }
++
++    private static float weight(RewardTable t, int i) {
++        return t.entries.get(i).weight();
++    }
++
++    @Test
++    void sortingGroupsSharedWeightsOnly() {
++        RewardTable t = table(2, 5, 2, 7);
++        WeightGroups.sortAll(t, ids);
++        assertEquals(1, t.groups.size());
++        assertEquals("Weight Group 1", t.groups.get(0).title());
++        assertEquals(List.of("r0", "r2"), t.groups.get(0).members());
++        assertEquals(WeightGroups.WHITE, t.groups.get(0).color());
++    }
++
++    @Test
++    void sortingPrefersExistingGroupsByDefaultNumberThenTitle() {
++        RewardTable t = table(3);
++        t.groups.add(new WeightGroup("a", "Alpha", 15, 3, List.of()));
++        t.groups.add(new WeightGroup("n10", "Weight Group 10", 15, 3, List.of()));
++        t.groups.add(new WeightGroup("n2", "Weight Group 2", 15, 3, List.of()));
++        assertEquals("n2", WeightGroups.target(t, 3).id());
++        WeightGroups.sortAll(t, ids);
++        assertEquals("n2", WeightGroups.groupOf(t, "r0").id());
++        t.groups.removeIf(g -> g.id().startsWith("n"));
++        t.groups.add(new WeightGroup("b", "beta", 15, 3, List.of()));
++        assertEquals("a", WeightGroups.target(t, 3).id());
++    }
++
++    @Test
++    void titlesAreUniqueAndDefaultsReuseTheSmallestNumber() {
++        RewardTable t = table();
++        t.groups.add(new WeightGroup("a", "Weight Group 1", 15, 1, List.of()));
++        t.groups.add(new WeightGroup("c", "Weight Group 3", 15, 1, List.of()));
++        assertEquals("Weight Group 2", WeightGroups.nextTitle(t));
++        t.groups.add(new WeightGroup("d", "Rare", 15, 1, List.of()));
++        assertEquals("rare 2", WeightGroups.uniqueTitle(t, "rare", "a"));
++        assertEquals("Rare", WeightGroups.uniqueTitle(t, "Rare", "d"));
++    }
++
++    @Test
++    void changingAWeightLeavesTheGroup() {
++        RewardTable t = table(2, 2, 4, 4);
++        WeightGroups.sortAll(t, ids);
++        WeightGroups.setEntryWeight(t, "r0", 4, false, heldOut, ids);
++        assertNull(WeightGroups.groupOf(t, "r0"));
++        WeightGroups.setEntryWeight(t, "r1", 4, true, heldOut, ids);
++        assertEquals("g2", WeightGroups.groupOf(t, "r1").id());
++    }
++
++    @Test
++    void automaticSortingMakesAGroupWithAnotherLooseEntry() {
++        RewardTable t = table(2, 9);
++        WeightGroups.setEntryWeight(t, "r1", 2, true, heldOut, ids);
++        assertEquals(List.of("r0", "r1"), t.groups.get(0).members());
++    }
++
++    @Test
++    void draggedOutEntriesStayOut() {
++        RewardTable t = table(2, 2, 2);
++        WeightGroups.sortAll(t, ids);
++        WeightGroups.dragOut(t, "r0", heldOut);
++        assertEquals(2f, weight(t, 0));
++        WeightGroups.setGroupWeight(t, "g1", 6, true, heldOut);
++        WeightGroups.setGroupWeight(t, "g1", 2, true, heldOut);
++        assertNull(WeightGroups.groupOf(t, "r0"));
++        heldOut.clear();
++        WeightGroups.sortAll(t, ids);
++        assertEquals("g1", WeightGroups.groupOf(t, "r0").id());
++    }
++
++    @Test
++    void droppingEntries() {
++        RewardTable t = table(2, 2, 5);
++        WeightGroups.dropOnEntry(t, "r0", "r2", heldOut, ids);
++        assertTrue(t.groups.isEmpty());
++        WeightGroups.dropOnEntry(t, "r0", "r1", heldOut, ids);
++        assertEquals(1, t.groups.size());
++        WeightGroups.dropOnEntry(t, "r2", "r0", heldOut, ids);
++        assertEquals(2f, weight(t, 2));
++        assertEquals(3, t.groups.get(0).members().size());
++    }
++
++    @Test
++    void creatingAndDeleting() {
++        RewardTable t = table(2, 8);
++        String empty = WeightGroups.create(t, null, ids);
++        assertEquals(8f, WeightGroups.byId(t, empty).weight());
++        String with = WeightGroups.create(t, "r0", ids);
++        assertEquals(2f, WeightGroups.byId(t, with).weight());
++        WeightGroups.delete(t, with, false);
++        assertEquals(2, t.entries.size());
++        String again = WeightGroups.create(t, "r0", ids);
++        WeightGroups.delete(t, again, true);
++        assertEquals(1, t.entries.size());
++    }
++
++    @Test
++    void theEditorAppliesGroupsAndKeepsThemThroughSaving() {
++        QuestBook book = new QuestBook();
++        BookEditor ed = new BookEditor(book, new Random(1));
++        String id = ed.createTable("Loot", "").id;
++        String first = ed.addTableEntry(id, "custom", DataNode.Compound.empty(), 1);
++        String second = ed.addTableEntry(id, "custom", DataNode.Compound.empty(), 3);
++        List<WeightGroup> groups = List.of(new WeightGroup("0000000000000009", "Rare", 12, 3, List.of(first, second, "gone")));
++        assertEquals(BookEditor.Result.OK,
++                ed.setTableGroups(id, WeightGroups.write(groups).items(), DataNode.Compound.empty().with(first, 3.0)));
++        RewardTable t = book.tables().get(id);
++        assertEquals(List.of(first, second), t.groups.get(0).members());
++        assertEquals(3f, weight(t, 0));
++        RewardTable read = BookCodec.tableFrom(BookCodec.tableData(t));
++        assertEquals(t.groups, read.groups);
++        assertEquals(t.groups, DeepCopy.table(t).groups);
++        ed.removeTableEntry(id, first);
++        assertEquals(List.of(second), t.groups.get(0).members());
++        List<WeightGroup> twice = List.of(new WeightGroup("1", "Rare", 15, 1, List.of()), new WeightGroup("2", "rare", 15, 1, List.of()));
++        assertEquals(BookEditor.Result.INVALID, ed.setTableGroups(id, WeightGroups.write(twice).items(), DataNode.Compound.empty()));
++    }
++}

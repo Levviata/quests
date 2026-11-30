@@ -22,6 +22,7 @@ import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.Definitions.Tristate;
 import com.levviata.reflibquests.model.Definitions.WeightedReward;
 import com.levviata.reflibquests.model.QuestBook;
+import com.levviata.reflibquests.model.WeightGroups;
 
 public final class BookCodec {
 
@@ -70,6 +71,9 @@ public final class BookCodec {
         }
         DataNode.Compound out = DataNode.Compound.empty().with("id", t.id).with("title", t.title)
                 .with("empty", (double) t.emptyWeight).with("loot", t.lootSize).with("entries", new DataNode.Lst(entries));
+        if (!t.groups.isEmpty()) {
+            out = out.with("groups", WeightGroups.write(t.groups));
+        }
         for (String flag : List.of("hide_tooltip", "use_title")) {
             if (t.raw.has(flag)) {
                 out = out.with(flag, t.raw.getBool(flag, false));
@@ -93,6 +97,7 @@ public final class BookCodec {
                 table.entries.add(new WeightedReward((float) ec.getDouble("weight", 1), readReward(ec)));
             }
         }
+        table.groups.addAll(WeightGroups.read(t.getList("groups")));
         return table;
     }
 

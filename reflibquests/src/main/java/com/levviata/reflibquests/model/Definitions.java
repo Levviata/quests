@@ -125,6 +125,32 @@ public final class Definitions {
 
     public record WeightedReward(float weight, Reward reward) {}
 
+    /**
+     * A titled group of reward table entries that share one weight. {@code color} is one of Minecraft's 16 text colours
+     * (0 to 15) and {@code members} holds the reward ids of the entries inside.
+     */
+    public record WeightGroup(String id, String title, int color, float weight, List<String> members) {
+        public WeightGroup {
+            members = List.copyOf(members);
+        }
+
+        public WeightGroup withTitle(String next) {
+            return new WeightGroup(id, next, color, weight, members);
+        }
+
+        public WeightGroup withColor(int next) {
+            return new WeightGroup(id, title, next, weight, members);
+        }
+
+        public WeightGroup withWeight(float next) {
+            return new WeightGroup(id, title, color, next, members);
+        }
+
+        public WeightGroup withMembers(List<String> next) {
+            return new WeightGroup(id, title, color, weight, next);
+        }
+    }
+
     public static final class RewardTable {
         public final String id;
         public String filename = "";
@@ -133,6 +159,8 @@ public final class Definitions {
         public float emptyWeight;
         public int lootSize;
         public final List<WeightedReward> entries = new ArrayList<>();
+        /** The weight groups, in the order they were made. They only organise the entries and are not exported. */
+        public final List<WeightGroup> groups = new ArrayList<>();
 
         public DataNode.Compound raw = DataNode.Compound.empty();
 

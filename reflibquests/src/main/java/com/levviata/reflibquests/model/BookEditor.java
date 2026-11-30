@@ -2422,6 +2422,57 @@ public final class BookEditor {
         if (t == null) {
             return Result.NOT_FOUND;
         }
-        return t.entries.removeIf(w -> w.reward().id().equals(rewardId)) ? Result.OK : Result.NOT_FOUND;
+        if (!t.entries.removeIf(w -> w.reward().id().equals(rewardId))) {
+            return Result.NOT_FOUND;
+        }
+        WeightGroups.leave(t, rewardId);
+        return Result.OK;
+    }
+
+    /**
+     * Replaces a table's weight groups. Every member of a group takes the group's weight; entries outside all groups take
+     * the weight given for them in {@code weights} (reward id to weight), or keep their own.
+     */
+    public Result setTableGroups(String tableId, List<DataNode> groups, DataNode.Compound weights) {
+        RewardTable t = book.tables().get(tableId);
+        if (t == null) {
+            return Result.NOT_FOUND;
+        }
+        List<Definitions.WeightGroup> next = WeightGroups.read(groups);
+        if (next.size() != groups.size() || next.size() > MAX_TABLE_ENTRIES) {
+            return Result.INVALID;
+        }
+        Set<String> ids = new HashSet<>();
+        Set<String> titles = new HashSet<>();
+        Set<String> taken = new HashSet<>();
+        for (Definitions.WeightGroup g : next) {
+            if (g.id().isEmpty() || !ids.add(g.id()) || g.title().isBlank() || g.title().length() > WeightGroups.MAX_TITLE
+                    || !titles.add(WeightGroups.key(g.title())) || g.color() < 0 || g.color() > 15
+                    || !(g.weight() > 0 && g.weight() <= MAX_WEIGHT)) {
+                return Result.INVALID;
+            }
+            for (String member : g.members()) {
+                if (!taken.add(member)) {
+                    return Result.INVALID;
+                }
+            }
+        }
+        for (String id : weights.entries().keySet()) {
+            float w = (float) weights.getDouble(id, 0);
+            if (!(w > 0 && w <= MAX_WEIGHT)) {
+                return Result.INVALID;
+            }
+        }
+        for (int i = 0; i < t.entries.size(); i++) {
+            Definitions.WeightedReward entry = t.entries.get(i);
+            String id = entry.reward().id();
+            if (weights.has(id)) {
+                t.entries.set(i, new Definitions.WeightedReward((float) weights.getDouble(id, 0), entry.reward()));
+            }
+        }
+        t.groups.clear();
+        t.groups.addAll(next);
+        WeightGroups.normalize(t);
+        return Result.OK;
     }
 }

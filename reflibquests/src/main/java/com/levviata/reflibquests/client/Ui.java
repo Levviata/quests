@@ -227,6 +227,46 @@ final class Ui {
         net.minecraft.client.renderer.GlStateManager.enableCull();
     }
 
+    private static final Map<String, ResourceLocation> WHITE = new HashMap<>();
+
+    /**
+     * A shape layer ("background" or "outline") repainted white, so it can be tinted to full white. Null
+     * when the art is missing or has nothing visible in it.
+     */
+    static ResourceLocation whiteShape(String shape, String layer) {
+        String path = "textures/shapes/" + shape + "/" + layer + ".png";
+        if (!has(QUESTS, path)) {
+            return null;
+        }
+        if (WHITE.containsKey(path)) {
+            return WHITE.get(path);
+        }
+        ResourceLocation loc = null;
+        try {
+            java.awt.image.BufferedImage src = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(SuppliedAssets.read(QUESTS, path)));
+            java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(src.getWidth(), src.getHeight(), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            boolean visible = false;
+            for (int py = 0; py < src.getHeight(); py++) {
+                for (int px = 0; px < src.getWidth(); px++) {
+                    int a = src.getRGB(px, py) >>> 24;
+                    if (a != 0) {
+                        // The wash covers the whole shape evenly; the rim keeps the soft edges of its art.
+                        out.setRGB(px, py, (layer.equals("outline") ? a : 255) << 24 | 0xFFFFFF);
+                        visible = true;
+                    }
+                }
+            }
+            if (visible) {
+                loc = net.minecraft.client.Minecraft.getMinecraft().getTextureManager().getDynamicTextureLocation(
+                        "reflibquests_white_" + shape + "_" + layer, new net.minecraft.client.renderer.texture.DynamicTexture(out));
+            }
+        } catch (java.io.IOException | RuntimeException ex) {
+            // An unreadable shape is highlighted as a square.
+        }
+        WHITE.put(path, loc);
+        return loc;
+    }
+
     private static final Map<String, ResourceLocation> OPAQUE = new HashMap<>();
 
     static ResourceLocation opaqueShape(String shape) {
@@ -371,8 +411,12 @@ final class Ui {
     }
 
     static int width(net.minecraft.client.gui.FontRenderer fr, String text) {
-        return fr.getStringWidth(text.replace(String.valueOf(com.levviata.reflibquests.text.RichText.RAINBOW_MARK), ""));
+        return fr.getStringWidth(text.replace(String.valueOf(com.levviata.reflibquests.text.RichText.RAINBOW_MARK), "")
+                .replace(String.valueOf(RAINBOW_END), ""));
     }
+
+    /** Ends the rainbow colouring inside a line; the text after it is drawn normally. */
+    static final char RAINBOW_END = '\uE001';
 
     static int rainbow(int index) {
         float hue = ((System.currentTimeMillis() % 3000L) / 3000f + index * 0.045f) % 1f;
@@ -385,6 +429,16 @@ final class Ui {
 
     static void drawText(net.minecraft.client.gui.FontRenderer fr, String text, int x, int y, int color, int maxWidth, boolean shadow) {
         char mark = com.levviata.reflibquests.text.RichText.RAINBOW_MARK;
+        int end = text.indexOf(RAINBOW_END);
+        if (end >= 0) {
+            String first = text.substring(0, end);
+            drawText(fr, first, x, y, color, maxWidth, shadow);
+            int used = width(fr, first);
+            if (used < maxWidth) {
+                drawText(fr, text.substring(end + 1), x + used, y, color, maxWidth - used, shadow);
+            }
+            return;
+        }
         int at = text.indexOf(mark);
         if (at < 0) {
             fr.drawString(fr.trimStringToWidth(text, maxWidth), x, y, color, shadow);
@@ -418,6 +472,12 @@ final class Ui {
         for (String l : lines) {
             w = Math.max(w, width(fr, l));
         }
+        drawTooltipBox(fr, lines, w, mouseX, mouseY, screenW, screenH);
+    }
+
+    /** A tooltip with a given inner width, which may leave room beside the text. Returns the area the text sits in. */
+    static Rect drawTooltipBox(net.minecraft.client.gui.FontRenderer fr, java.util.List<String> lines, int w, int mouseX, int mouseY,
+                               int screenW, int screenH) {
         int h = 8 + (lines.size() - 1) * 11 + (lines.size() > 1 ? 2 : 0);
         int x = mouseX + 12;
         int y = mouseY - 12;
@@ -445,6 +505,7 @@ final class Ui {
         }
         net.minecraft.client.renderer.GlStateManager.popMatrix();
         net.minecraft.client.renderer.GlStateManager.enableDepth();
+        return new Rect(x, y, w, h);
     }
 
     static void box(Rect r, int fill) {

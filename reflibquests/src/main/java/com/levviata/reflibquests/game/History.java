@@ -213,7 +213,8 @@ final class History {
                     }
                 }
             }
-            case "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry" -> o.tableIds.add(id);
+            case "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry",
+                    "set_table_groups" -> o.tableIds.add(id);
             default -> {
                 Chapter c = book.chapterOf(id);
                 if (c != null) {
@@ -432,6 +433,7 @@ final class History {
             case "add_table_entry":
             case "set_entry_weight":
             case "remove_table_entry":
+            case "set_table_groups":
                 return "Changed a reward table";
             case "move_image":
             case "delete_image":

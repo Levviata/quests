@@ -35,12 +35,15 @@ import org.lwjgl.opengl.GL11;
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.io.Ids;
+import com.levviata.reflibquests.model.DeepCopy;
 import com.levviata.reflibquests.model.Definitions.Chapter;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Reward;
 import com.levviata.reflibquests.model.Definitions.RewardTable;
+import com.levviata.reflibquests.model.Definitions.WeightGroup;
 import com.levviata.reflibquests.model.Definitions.WeightedReward;
 import com.levviata.reflibquests.model.QuestBook;
+import com.levviata.reflibquests.model.WeightGroups;
 import com.levviata.reflibquests.text.RichText;
 
 @SideOnly(Side.CLIENT)
@@ -61,6 +64,7 @@ final class RewardTablesScreen extends GuiScreen {
     private String armedDelete = "";
     private long armedUntil;
     private List<String> pendingTip;
+    private final TableTip.Focus tableTip = new TableTip.Focus();
 
     private TableEdits.Mark mark;
 
@@ -77,8 +81,64 @@ final class RewardTablesScreen extends GuiScreen {
 
     private void accept() {
         commitEdit();
+        QuestBook book = ClientQuests.book();
+        int empty = 0;
+        if (book != null) {
+            for (RewardTable t : book.tables().values()) {
+                empty += (int) t.groups.stream().filter(g -> g.members().isEmpty()).count();
+            }
+        }
+        if (empty > 0) {
+            mc.displayGuiScreen(Confirm.screen(this, "Delete " + empty + (empty == 1 ? " empty group?" : " empty groups?"), () -> {
+                removeEmptyGroups();
+                finish();
+            }));
+            return;
+        }
+        finish();
+    }
+
+    private void finish() {
         TableEdits.accept(mark);
         mc.displayGuiScreen(parent);
+    }
+
+    private void removeEmptyGroups() {
+        QuestBook book = ClientQuests.book();
+        if (book == null) {
+            return;
+        }
+        for (RewardTable t : List.copyOf(book.tables().values())) {
+            RewardTable copy = DeepCopy.table(t);
+            if (copy.groups.removeIf(g -> g.members().isEmpty())) {
+                saveGroups(t, copy);
+            }
+        }
+    }
+
+    /** Records the difference between a table and an edited copy of it: removed entries, groups and new weights. */
+    static void saveGroups(RewardTable before, RewardTable after) {
+        if (before.groups.equals(after.groups) && before.entries.equals(after.entries)) {
+            return;
+        }
+        Map<String, Float> old = new HashMap<>();
+        before.entries.forEach(w -> old.put(w.reward().id(), w.weight()));
+        DataNode.Compound weights = DataNode.Compound.empty();
+        Set<String> kept = new HashSet<>();
+        for (WeightedReward w : after.entries) {
+            String id = w.reward().id();
+            kept.add(id);
+            Float was = old.get(id);
+            if (was != null && was != w.weight()) {
+                weights = weights.with(id, (double) w.weight());
+            }
+        }
+        for (String id : old.keySet()) {
+            if (!kept.contains(id)) {
+                TableEdits.record("remove_table_entry", args("id", before.id).with("entry", id));
+            }
+        }
+        TableEdits.record("set_table_groups", args("id", before.id).with("groups", WeightGroups.write(after.groups)).with("weights", weights));
     }
 
     private void cancel() {
@@ -110,6 +170,7 @@ final class RewardTablesScreen extends GuiScreen {
     public void onGuiClosed() {
         Keyboard.enableRepeatEvents(false);
         commitEdit();
+        tableTip.cancel();
         super.onGuiClosed();
     }
 
@@ -412,29 +473,15 @@ final class RewardTablesScreen extends GuiScreen {
             pendingTip = List.of("[ESC]");
         }
 
-        if (pendingTip != null) {
-            Ui.drawTooltip(fr, pendingTip, mouseX, mouseY, width, height);
-            pendingTip = null;
-        } else if (hoverTable != null) {
+        TableTip.Content content = null;
+        if (pendingTip == null && hoverTable != null) {
             int uses = usage.getOrDefault(hoverTable.id, new int[1])[0];
-            List<String> lines = new ArrayList<>();
-            lines.add("Used in " + uses + " Quest Rewards");
-            float total = hoverTable.emptyWeight;
-            for (WeightedReward w : hoverTable.entries) {
-                total += w.weight();
-            }
-            int shown = 0;
-            for (WeightedReward w : hoverTable.entries) {
-                if (shown++ >= 12) {
-                    lines.add("§7...and " + (hoverTable.entries.size() - 12) + " more");
-                    break;
-                }
-                int pct = total > 0 ? Math.round(1000 * w.weight() / total) : 0;
-
-                lines.add("§7- " + QuestText.reward(w.reward()) + " §8[" + String.format(java.util.Locale.getDefault(), "%.2f", total <= 0 ? 0 : w.weight() * 100.0 / total) + "%]");
-            }
-            Ui.drawTooltip(fr, lines, mouseX, mouseY, width, height);
+            content = TableTip.content(hoverTable, "Used in " + uses + " Quest Rewards", QuestText::reward, 12, "...and %d more");
         }
+        if (!tableTip.draw(fr, content, mouseX, mouseY, width, height) && pendingTip != null) {
+            Ui.drawTooltip(fr, pendingTip, mouseX, mouseY, width, height);
+        }
+        pendingTip = null;
     }
 
     static void drawField(FontRenderer fr, Rect r, TextEditor edit) {
@@ -574,6 +621,9 @@ final class RewardTablesScreen extends GuiScreen {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
+        if (tableTip.press(mouseX, mouseY, button)) {
+            return;
+        }
         if (button == 1) {
             for (Object[] r : rowRects) {
                 if (((Rect) r[0]).contains(mouseX, mouseY)) {
@@ -604,16 +654,24 @@ final class RewardTablesScreen extends GuiScreen {
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
-        scroller.drag(mouseY);
+        if (!tableTip.drag(mouseY)) {
+            scroller.drag(mouseY);
+        }
     }
 
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int state) {
-        scroller.release();
+        if (!tableTip.release()) {
+            scroller.release();
+        }
     }
 
     @Override
     protected void keyTyped(char typed, int keyCode) throws IOException {
+        if (keyCode == Keyboard.KEY_ESCAPE && tableTip.focused()) {
+            tableTip.cancel();
+            return;
+        }
         if (!editingId.isEmpty()) {
             if (keyCode == Keyboard.KEY_ESCAPE) {
                 editingId = "";
@@ -635,7 +693,7 @@ final class RewardTablesScreen extends GuiScreen {
     public void handleMouseInput() throws IOException {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        if (wheel != 0) {
+        if (wheel != 0 && !tableTip.wheel(wheel)) {
             scroller.wheel(wheel);
         }
     }
@@ -644,15 +702,37 @@ final class RewardTablesScreen extends GuiScreen {
     static final class TablePanel extends GuiScreen {
 
         private static final int ROW = 26;
+        private static final int HEADER = 20;
+        private static final int INDENT = 8;
+        /** How far the mouse moves with the button held before a press on an entry becomes a drag. */
+        private static final int DRAG_START = 4;
+
+        private enum Field { NONE, ENTRY_WEIGHT, GROUP_WEIGHT, GROUP_TITLE }
+
+        /** A drawn row: a group header (no reward id), or an entry with the id of its group or "". */
+        private record Line(Rect rect, String groupId, String rewardId) {}
 
         private final GuiScreen parent;
         private final String tableId;
         private final List<Object[]> hits = new ArrayList<>();
-        private final List<Object[]> entryRects = new ArrayList<>();
+        private final List<Line> lines = new ArrayList<>();
         private final Scroller scroller = new Scroller();
+        private final Set<String> known = new HashSet<>();
+        /** Entries dragged out of a group, which automatic sorting leaves alone until something calls for it again. */
+        private final Set<String> heldOut = new HashSet<>();
+        private boolean entered;
         private boolean menuOpen;
-        private String editingEntry = "";
-        private TextEditor weightEdit = new TextEditor("", 12);
+        private Field field = Field.NONE;
+        private String editing = "";
+        private TextEditor edit = new TextEditor("", 12);
+        private Rect fieldRect;
+        private Rect listArea;
+        private String scrollToGroup = "";
+        private String pressed = "";
+        private Runnable pressedAction;
+        private int pressX;
+        private int pressY;
+        private boolean dragging;
 
         TablePanel(GuiScreen parent, String tableId) {
             this.parent = parent;
@@ -668,12 +748,22 @@ final class RewardTablesScreen extends GuiScreen {
         public void initGui() {
             super.initGui();
             Keyboard.enableRepeatEvents(true);
+            ClientPrefs.ensureLoaded();
+            RewardTable t = table();
+            if (!entered && t != null) {
+                entered = true;
+                t.entries.forEach(w -> known.add(w.reward().id()));
+                if (ClientPrefs.autoWeightGroups) {
+                    change(copy -> WeightGroups.sortAll(copy, RewardTablesScreen::newId));
+                }
+            }
         }
 
         @Override
         public void onGuiClosed() {
             Keyboard.enableRepeatEvents(false);
-            commitWeight();
+            commitField();
+            stopDrag();
             super.onGuiClosed();
         }
 
@@ -688,42 +778,171 @@ final class RewardTablesScreen extends GuiScreen {
             return book == null ? null : book.tables().get(tableId);
         }
 
-        private void commitWeight() {
-            if (editingEntry.isEmpty()) {
-                return;
-            }
-            String rid = editingEntry;
-            editingEntry = "";
+        /** Applies a change to a copy of the table and records what differs. */
+        private void change(java.util.function.Consumer<RewardTable> action) {
             RewardTable t = table();
             if (t == null) {
                 return;
             }
-            try {
-                float v = Float.parseFloat(weightEdit.text().strip());
-                for (WeightedReward w : t.entries) {
-                    if (w.reward().id().equals(rid) && v > 0 && v <= 1_000_000f && v != w.weight()) {
-                        TableEdits.record("set_entry_weight", args("id", tableId).with("entry", rid).with("weight", (double) v));
-                    }
-                }
-            } catch (NumberFormatException ignored) {
+            RewardTable copy = DeepCopy.table(t);
+            action.accept(copy);
+            // An entry that is in a group again is no longer one that was dragged out.
+            heldOut.removeIf(id -> WeightGroups.groupOf(copy, id) != null);
+            saveGroups(t, copy);
+        }
 
+        /** With automatic sorting, an entry that has just been added looks for its group. */
+        private void sortNewEntries() {
+            RewardTable t = table();
+            if (t == null) {
+                return;
+            }
+            List<String> added = new ArrayList<>();
+            for (WeightedReward w : t.entries) {
+                if (known.add(w.reward().id())) {
+                    added.add(w.reward().id());
+                }
+            }
+            if (ClientPrefs.autoWeightGroups) {
+                for (String id : added) {
+                    change(copy -> WeightGroups.sortOne(copy, id, heldOut, RewardTablesScreen::newId));
+                }
             }
         }
 
-        private void nudge(WeightedReward w, int by) {
-            commitWeight();
-            float next = w.weight() + by;
-            if (next > 0 && next <= 1_000_000f) {
-                TableEdits.record("set_entry_weight", args("id", tableId).with("entry", w.reward().id()).with("weight", (double) next));
+        private void startField(Field kind, String id, String initial) {
+            commitField();
+            field = kind;
+            editing = id;
+            fieldRect = null;
+            edit = new TextEditor(initial, kind == Field.GROUP_TITLE ? WeightGroups.MAX_TITLE : 12);
+            edit.selectAll();
+        }
+
+        private void editEntryWeight(String rewardId) {
+            commitField();
+            RewardTable t = table();
+            if (t != null) {
+                t.entries.stream().filter(w -> w.reward().id().equals(rewardId)).findFirst()
+                        .ifPresent(w -> startField(Field.ENTRY_WEIGHT, rewardId, trim(w.weight())));
             }
+        }
+
+        private void editGroupWeight(String groupId) {
+            commitField();
+            RewardTable t = table();
+            WeightGroup g = t == null ? null : WeightGroups.byId(t, groupId);
+            if (g != null) {
+                startField(Field.GROUP_WEIGHT, groupId, trim(g.weight()));
+            }
+        }
+
+        private void editTitle(String groupId) {
+            commitField();
+            RewardTable t = table();
+            WeightGroup g = t == null ? null : WeightGroups.byId(t, groupId);
+            if (g != null) {
+                startField(Field.GROUP_TITLE, groupId, g.title());
+            }
+        }
+
+        private void commitField() {
+            if (field == Field.NONE) {
+                return;
+            }
+            Field kind = field;
+            String id = editing;
+            String text = edit.text().strip();
+            boolean changed = edit.changed();
+            field = Field.NONE;
+            editing = "";
+            fieldRect = null;
+            if (!changed || text.isEmpty()) {
+                return;
+            }
+            if (kind == Field.GROUP_TITLE) {
+                change(t -> {
+                    WeightGroup g = WeightGroups.byId(t, id);
+                    if (g != null && !g.title().equals(text)) {
+                        WeightGroups.replace(t, g.withTitle(WeightGroups.uniqueTitle(t, text, id)));
+                    }
+                });
+                return;
+            }
+            float value;
+            try {
+                value = Float.parseFloat(text);
+            } catch (NumberFormatException ignored) {
+                return;
+            }
+            if (!(value > 0 && value <= 1_000_000f)) {
+                return;
+            }
+            boolean auto = ClientPrefs.autoWeightGroups;
+            if (kind == Field.ENTRY_WEIGHT) {
+                change(t -> WeightGroups.setEntryWeight(t, id, value, auto, heldOut, RewardTablesScreen::newId));
+            } else {
+                change(t -> WeightGroups.setGroupWeight(t, id, value, auto, heldOut));
+            }
+        }
+
+        private void createGroup(String rewardId) {
+            commitField();
+            String[] made = {""};
+            change(t -> made[0] = WeightGroups.create(t, rewardId, RewardTablesScreen::newId));
+            scrollToGroup = made[0];
+            editGroupWeight(made[0]);
+        }
+
+        private void sortPressed() {
+            if (isShiftKeyDown()) {
+                ClientPrefs.autoWeightGroups = !ClientPrefs.autoWeightGroups;
+                ClientPrefs.save();
+                if (!ClientPrefs.autoWeightGroups) {
+                    return;
+                }
+            }
+            heldOut.clear();
+            change(t -> WeightGroups.sortAll(t, RewardTablesScreen::newId));
+        }
+
+        private void deleteGroup(String groupId) {
+            commitField();
+            RewardTable t = table();
+            WeightGroup g = t == null ? null : WeightGroups.byId(t, groupId);
+            if (g == null) {
+                return;
+            }
+            if (!isShiftKeyDown()) {
+                change(copy -> WeightGroups.delete(copy, groupId, false));
+                return;
+            }
+            int n = g.members().size();
+            String question = "Delete \"" + RichText.stripCodes(g.title()) + "\" and its " + n + (n == 1 ? " entry?" : " entries?");
+            mc.displayGuiScreen(Confirm.screen(this, question, () -> change(copy -> WeightGroups.delete(copy, groupId, true))));
+        }
+
+        private void pickColor(String groupId) {
+            commitField();
+            ScaledResolution res = new ScaledResolution(mc);
+            int px = Mouse.getX() / res.getScaleFactor();
+            int py = (mc.displayHeight - Mouse.getY()) / res.getScaleFactor();
+            mc.displayGuiScreen(new GroupColorPicker(this, px, py, color -> change(t -> {
+                WeightGroup g = WeightGroups.byId(t, groupId);
+                if (g != null) {
+                    WeightGroups.replace(t, g.withColor(color));
+                }
+            })));
         }
 
         @Override
         public void drawScreen(int mouseX, int mouseY, float partialTicks) {
             hits.clear();
-            entryRects.clear();
+            lines.clear();
+            fieldRect = null;
             drawDefaultBackground();
             FontRenderer fr = fontRenderer;
+            sortNewEntries();
             RewardTable table = table();
             if (table == null) {
                 mc.displayGuiScreen(parent);
@@ -736,10 +955,19 @@ final class RewardTablesScreen extends GuiScreen {
             itemRender.renderItemAndEffectIntoGUI(iconOf(table), win.x() + 8, win.y() + 7);
             RenderHelper.disableStandardItemLighting();
             GlStateManager.disableLighting();
-            Ui.drawText(fr, RichText.toRainbowAware(table.title.isEmpty() ? table.id : table.title), win.x() + 30, win.y() + 11,
-                    0xFFFFFFFF, win.width() - 30 - 56);
             Rect cog = new Rect(win.x() + win.width() - 26, win.y() + 5, 20, 20);
             Rect plus = new Rect(cog.x() - 24, cog.y(), 20, 20);
+            Rect sort = new Rect(plus.x() - 3 - 20, cog.y(), 20, 20);
+            Ui.drawText(fr, RichText.toRainbowAware(table.title.isEmpty() ? table.id : table.title), win.x() + 30, win.y() + 11,
+                    0xFFFFFFFF, sort.x() - win.x() - 34);
+            Ui.vanillaButton(sort, sort.contains(mouseX, mouseY));
+            RenderHelper.enableGUIStandardItemLighting();
+            itemRender.renderItemAndEffectIntoGUI(new ItemStack(Blocks.HOPPER), sort.x() + 2, sort.y() + 2);
+            RenderHelper.disableStandardItemLighting();
+            GlStateManager.disableLighting();
+            if (ClientPrefs.autoWeightGroups) {
+                Ui.outline(sort, 0xFF55FF55);
+            }
             Ui.vanillaButton(plus, plus.contains(mouseX, mouseY));
             if (!Ui.icon(Ui.LIBRARY, "textures/icons/add.png", plus.x() + 2, plus.y() + 2, 16, 16, 0xFFFFFFFF)) {
                 fr.drawStringWithShadow("+", plus.x() + 7, plus.y() + 6, 0x7BD21E);
@@ -750,153 +978,317 @@ final class RewardTablesScreen extends GuiScreen {
             }
 
             Rect list = new Rect(win.x() + 6, win.y() + 32, win.width() - 12, win.height() - 32 - 30);
+            listArea = list;
             Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), 0xFF22252C);
-            float total = table.emptyWeight;
-            for (WeightedReward w : table.entries) {
-                total += w.weight();
-            }
-            scroller.layout(list, table.entries.size() * ROW, ROW);
-            int rowWidth = list.width() - (scroller.max() > 0 ? 12 : 2);
-            scissor(mc, list);
-            for (int i = 0; i < table.entries.size(); i++) {
-                WeightedReward w = table.entries.get(i);
-                int y = list.y() + i * ROW - scroller.offset;
-                if (y + ROW < list.y() || y > list.y() + list.height()) {
-                    continue;
-                }
-                Rect row = new Rect(list.x() + 1, y, rowWidth, ROW - 1);
-                entryRects.add(new Object[] {clip(row, list), w});
-                boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
-                if (over) {
-                    Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x28FFFFFF);
-                }
-                Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, 0xFF3A3F4B);
-                ItemStack icon = RewardsScreen.rewardIcon(w.reward());
-                if (icon != null) {
-                    RenderHelper.enableGUIStandardItemLighting();
-                    GlStateManager.pushMatrix();
-                    GlStateManager.translate(row.x() + 5, row.y() + 2, 0);
-                    GlStateManager.scale(1.25f, 1.25f, 1f);
-                    itemRender.renderItemAndEffectIntoGUI(icon, 0, 0);
-                    GlStateManager.popMatrix();
-                    RenderHelper.disableStandardItemLighting();
-                    GlStateManager.disableLighting();
-                }
-                int right = row.x() + row.width() - 4;
-                Rect del = new Rect(right - 13, row.y() + 6, 13, 13);
-                Rect more = new Rect(del.x() - 17, row.y() + 6, 13, 13);
-                Rect weightBox = new Rect(more.x() - 4 - 36, row.y() + 5, 36, 15);
-                Rect less = new Rect(weightBox.x() - 4 - 13, row.y() + 6, 13, 13);
-                small(fr, del, "x", mouseX, mouseY, list);
-                small(fr, more, "+", mouseX, mouseY, list);
-                small(fr, less, "-", mouseX, mouseY, list);
-                String rid = w.reward().id();
-                if (rid.equals(editingEntry)) {
-                    drawField(fr, weightBox, weightEdit);
-                } else {
-                    boolean overWeight = weightBox.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
-                    Ui.box(weightBox, overWeight ? 0xFF3A4054 : 0xFF181A20);
-                    String weight = trim(w.weight());
-                    fr.drawString(fr.trimStringToWidth(weight, 32), weightBox.x() + weightBox.width() / 2 - Math.min(32, fr.getStringWidth(weight)) / 2,
-                            weightBox.y() + 4, 0xFFFFFF);
-                }
-                int pct = total > 0 ? Math.round(1000 * w.weight() / total) : 0;
-                String pctText = pct / 10f + "%";
-                fr.drawString(pctText, less.x() - 6 - fr.getStringWidth(pctText), row.y() + 9, 0x888899);
-                int textRight = less.x() - 12 - fr.getStringWidth(pctText);
-                Ui.drawText(fr, QuestText.reward(w.reward()), row.x() + 32, row.y() + 9, 0xFFFFFFFF, Math.max(10, textRight - row.x() - 34));
-                hits.add(new Object[] {clip(del, list), (Runnable) () -> {
-                    commitWeight();
-                    TableEdits.record("remove_table_entry", args("id", tableId).with("entry", rid));
-                }});
-                hits.add(new Object[] {clip(more, list), (Runnable) () -> nudge(w, isShiftKeyDown() ? 10 : 1)});
-                hits.add(new Object[] {clip(less, list), (Runnable) () -> nudge(w, isShiftKeyDown() ? -10 : -1)});
-                hits.add(new Object[] {clip(weightBox, list), (Runnable) () -> {
-                    if (!editingEntry.equals(rid)) {
-                        commitWeight();
-                        editingEntry = rid;
-                        weightEdit = new TextEditor(trim(w.weight()), 12);
-                        weightEdit.selectAll();
-                    }
-                }});
-            }
-            unscissor();
-            if (table.entries.isEmpty()) {
-                fr.drawStringWithShadow("Nothing in this table yet. Press + to add.", list.x() + 8, list.y() + 8, 0x888899);
-            }
+            drawRows(fr, table, list, mouseX, mouseY);
             scroller.draw();
             Rect back = new Rect(win.x() + win.width() - 6 - 90, win.y() + win.height() - 26, 90, 20);
             Ui.vanillaButton(back, back.contains(mouseX, mouseY));
             fr.drawStringWithShadow("Back", back.x() + 45 - fr.getStringWidth("Back") / 2, back.y() + 6, 0xFFFFFF);
             hits.add(new Object[] {back, (Runnable) () -> mc.displayGuiScreen(parent)});
-            hits.add(new Object[] {cog, (Runnable) () -> {
-                commitWeight();
-                mc.displayGuiScreen(new TableProperties(this, table));
-            }});
-            hits.add(new Object[] {plus, (Runnable) () -> {
-                commitWeight();
-                menuOpen = !menuOpen;
-            }});
+            hits.add(new Object[] {cog, (Runnable) () -> mc.displayGuiScreen(new TableProperties(this, table()))});
+            hits.add(new Object[] {plus, (Runnable) () -> menuOpen = !menuOpen});
+            hits.add(new Object[] {sort, (Runnable) this::sortPressed});
 
             if (menuOpen) {
-
-                int menuW = 40;
-                for (String[] type : TYPES) {
-                    menuW = Math.max(menuW, fr.getStringWidth(type[0]) + 32);
-                }
-                Rect menu = new Rect(Math.min(plus.x() - 40, width - menuW - 2), plus.y() + 22, menuW, 4 + TYPES.length * 13);
-
-                hits.add(0, new Object[] {menu, (Runnable) () -> { }});
-                Ui.shadow(menu);
-                Ui.box(menu, 0xFF2F343B);
-                for (int i = 0; i < TYPES.length; i++) {
-                    Rect r = new Rect(menu.x() + 1, menu.y() + 2 + i * 13, menu.width() - 2, 13);
-                    String icon = TYPES[i][1];
-                    if (icon.startsWith("item:")) {
-                        net.minecraft.item.Item it = net.minecraft.item.Item.getByNameOrId(icon.substring(5));
-                        if (it != null) {
-                            GlStateManager.pushMatrix();
-                            GlStateManager.translate(r.x() + 5, r.y() + 1, 0);
-                            GlStateManager.scale(0.75f, 0.75f, 1f);
-                            RenderHelper.enableGUIStandardItemLighting();
-                            itemRender.renderItemAndEffectIntoGUI(new ItemStack(it), 0, 0);
-                            RenderHelper.disableStandardItemLighting();
-                            GlStateManager.popMatrix();
-                            GlStateManager.disableLighting();
-                        }
-                    } else {
-                        Ui.icon(Ui.LIBRARY, "textures/icons/" + icon.substring(4) + ".png", r.x() + 5, r.y() + 2, 12, 12, 0xFFFFFFFF);
-                    }
-                    fr.drawStringWithShadow(TYPES[i][0], r.x() + 21, r.y() + 3, r.contains(mouseX, mouseY) ? 0xFFFF55 : 0xFFFFFF);
-                    final int which = i;
-                    hits.add(0, new Object[] {r, (Runnable) () -> {
-                        menuOpen = false;
-                        addEntry(which);
-                    }});
-                }
+                drawAddMenu(fr, plus, mouseX, mouseY);
+            } else if (dragging) {
+                drawDragged(fr, table, mouseX, mouseY);
+            } else if (sort.contains(mouseX, mouseY)) {
+                Ui.drawTooltip(fr, List.of("Sort into Weight Groups",
+                        "§7[Shift+Left Click] Automatic Sorting: " + (ClientPrefs.autoWeightGroups ? "§aOn" : "§cOff")),
+                        mouseX, mouseY, width, height);
             }
         }
 
+        private void drawRows(FontRenderer fr, RewardTable table, Rect list, int mouseX, int mouseY) {
+            int content = 0;
+            int scrollTarget = -1;
+            for (WeightGroup g : table.groups) {
+                if (g.id().equals(scrollToGroup)) {
+                    scrollTarget = content;
+                }
+                content += HEADER + (ClientPrefs.groupCollapsed(g.id()) ? 0 : WeightGroups.members(table, g).size() * ROW);
+            }
+            List<WeightedReward> loose = WeightGroups.loose(table);
+            content += loose.size() * ROW;
+            // While a grouped entry is dragged there is always empty room under the list to drop it out of its group.
+            if (dragging && WeightGroups.groupOf(table, pressed) != null) {
+                content += ROW;
+            }
+            scroller.layout(list, content, ROW);
+            if (scrollTarget >= 0) {
+                scroller.offset = Math.max(0, Math.min(scroller.max(), scrollTarget - (list.height() - HEADER) / 2));
+                scrollToGroup = "";
+            }
+            int rowWidth = list.width() - (scroller.max() > 0 ? 12 : 2);
+            String dropGroup = dragging ? dropGroup(table, mouseX, mouseY) : "";
+            scissor(mc, list);
+            int y = list.y() - scroller.offset;
+            for (WeightGroup g : table.groups) {
+                boolean target = g.id().equals(dropGroup);
+                if (y + HEADER >= list.y() && y <= list.y() + list.height()) {
+                    drawHeader(fr, g, new Rect(list.x() + 1, y, rowWidth, HEADER - 1), list, target, mouseX, mouseY);
+                }
+                y += HEADER;
+                if (ClientPrefs.groupCollapsed(g.id())) {
+                    continue;
+                }
+                for (WeightedReward w : WeightGroups.members(table, g)) {
+                    if (y + ROW >= list.y() && y <= list.y() + list.height()) {
+                        drawEntry(fr, table, w, g.id(), new Rect(list.x() + 1, y, rowWidth, ROW - 1), list, target, mouseX, mouseY);
+                    }
+                    y += ROW;
+                }
+            }
+            for (WeightedReward w : loose) {
+                if (y + ROW >= list.y() && y <= list.y() + list.height()) {
+                    Rect row = new Rect(list.x() + 1, y, rowWidth, ROW - 1);
+                    boolean target = dragging && !w.reward().id().equals(pressed) && row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY)
+                            && sameWeight(table, pressed, w.weight());
+                    drawEntry(fr, table, w, "", row, list, target, mouseX, mouseY);
+                }
+                y += ROW;
+            }
+            unscissor();
+            if (table.entries.isEmpty() && table.groups.isEmpty()) {
+                fr.drawStringWithShadow("Nothing in this table yet. Press + to add.", list.x() + 8, list.y() + 8, 0x888899);
+            }
+        }
+
+        private static boolean sameWeight(RewardTable table, String rewardId, float weight) {
+            return table.entries.stream().anyMatch(w -> w.reward().id().equals(rewardId) && w.weight() == weight);
+        }
+
+        /** The group a drop at this point would put the dragged entry into, or "". */
+        private String dropGroup(RewardTable table, int mouseX, int mouseY) {
+            if (listArea == null || !listArea.contains(mouseX, mouseY)) {
+                return "";
+            }
+            // The rows of the frame before are used: the ones of this frame are still being drawn.
+            int y = listArea.y() - scroller.offset;
+            for (WeightGroup g : table.groups) {
+                int h = HEADER + (ClientPrefs.groupCollapsed(g.id()) ? 0 : WeightGroups.members(table, g).size() * ROW);
+                if (mouseY >= y && mouseY < y + h) {
+                    return g.members().contains(pressed) ? "" : g.id();
+                }
+                y += h;
+            }
+            return "";
+        }
+
+        private void drawHeader(FontRenderer fr, WeightGroup g, Rect row, Rect list, boolean target, int mouseX, int mouseY) {
+            lines.add(new Line(clip(row, list), g.id(), ""));
+            boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
+            Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), over || target ? 0xFF454C5C : 0xFF333946);
+            if (target) {
+                Ui.outline(row, 0xFFFFFFFF);
+            }
+            boolean collapsed = ClientPrefs.groupCollapsed(g.id());
+            int middle = row.x() + row.width() / 2;
+            Rect fold = new Rect(middle - 15, row.y() + 3, 13, 13);
+            Rect palette = new Rect(middle + 2, row.y() + 3, 13, 13);
+            Rect remove = new Rect(row.x() + row.width() - 17, row.y() + 3, 13, 13);
+            iconButton(fr, fold, mouseX, mouseY, list);
+            if (!Ui.questsGui(collapsed ? "arrow_collapsed" : "arrow_expanded", fold.x() + 2, fold.y() + 2, 9, 9, 0xFFDDDDDD)) {
+                fr.drawString(collapsed ? "+" : "-", fold.x() + 4, fold.y() + 3, 0xFFFFFF);
+            }
+            iconButton(fr, palette, mouseX, mouseY, list);
+            if (!Ui.icon(Ui.LIBRARY, "textures/icons/color_rgb.png", palette.x() + 1, palette.y() + 1, 11, 11, 0xFFFFFFFF)) {
+                Gui.drawRect(palette.x() + 3, palette.y() + 3, palette.x() + 10, palette.y() + 10, 0xFF000000 | GroupColorPicker.COLORS[g.color() & 15]);
+            }
+            iconButton(fr, remove, mouseX, mouseY, list);
+            if (!Ui.icon(Ui.LIBRARY, "textures/icons/cancel.png", remove.x() + 1, remove.y() + 1, 11, 11, 0xFFFFFFFF)) {
+                fr.drawString("x", remove.x() + 4, remove.y() + 3, 0xFF5555);
+            }
+
+            String label = "Weight ";
+            String value = trim(g.weight());
+            Rect weight;
+            if (field == Field.GROUP_WEIGHT && editing.equals(g.id())) {
+                Rect box = new Rect(remove.x() - 4 - 40, row.y() + 2, 40, 15);
+                weight = new Rect(box.x() - fr.getStringWidth(label), row.y() + 2, fr.getStringWidth(label) + box.width(), 15);
+                fr.drawStringWithShadow(label, weight.x(), row.y() + 6, 0xFFFFFF);
+                drawField(fr, box, edit);
+                fieldRect = clip(weight, list);
+            } else {
+                int w = fr.getStringWidth(label + value);
+                weight = new Rect(remove.x() - 6 - w, row.y() + 2, w + 2, 15);
+                boolean hover = weight.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
+                fr.drawStringWithShadow(label + value, weight.x() + 1, row.y() + 6, hover ? 0xFFE08A : 0xFFFFFF);
+            }
+
+            int right = Math.min(fold.x(), weight.x()) - 4;
+            Rect title = new Rect(row.x() + 3, row.y() + 2, Math.max(10, right - row.x() - 3), 15);
+            if (field == Field.GROUP_TITLE && editing.equals(g.id())) {
+                drawField(fr, title, edit);
+                fieldRect = clip(title, list);
+            } else {
+                String text = "§" + Integer.toHexString(g.color() & 15) + RichText.toRainbowAware(g.title());
+                title = new Rect(title.x(), title.y(), Math.min(title.width(), Ui.width(fr, text) + 4), title.height());
+                Ui.drawText(fr, text, title.x() + 2, row.y() + 6, 0xFFFFFFFF, right - title.x() - 2);
+            }
+            String id = g.id();
+            hits.add(new Object[] {clip(fold, list), (Runnable) () -> ClientPrefs.toggleGroupCollapsed(id)});
+            hits.add(new Object[] {clip(palette, list), (Runnable) () -> pickColor(id)});
+            hits.add(new Object[] {clip(remove, list), (Runnable) () -> deleteGroup(id)});
+            hits.add(new Object[] {clip(weight, list), (Runnable) () -> {
+                if (field != Field.GROUP_WEIGHT || !editing.equals(id)) {
+                    editGroupWeight(id);
+                }
+            }});
+            hits.add(new Object[] {clip(title, list), (Runnable) () -> {
+                if (field != Field.GROUP_TITLE || !editing.equals(id)) {
+                    editTitle(id);
+                }
+            }});
+        }
+
+        private void drawEntry(FontRenderer fr, RewardTable table, WeightedReward w, String groupId, Rect row, Rect list, boolean target,
+                               int mouseX, int mouseY) {
+            String rid = w.reward().id();
+            lines.add(new Line(clip(row, list), groupId, rid));
+            boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
+            if (over || target) {
+                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x28FFFFFF);
+            }
+            Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, 0xFF3A3F4B);
+            if (target && groupId.isEmpty()) {
+                Ui.outline(row, 0xFFFFFFFF);
+            }
+            int left = row.x() + (groupId.isEmpty() ? 0 : INDENT);
+            ItemStack icon = RewardsScreen.rewardIcon(w.reward());
+            if (icon != null) {
+                RenderHelper.enableGUIStandardItemLighting();
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(left + 5, row.y() + 2, 0);
+                GlStateManager.scale(1.25f, 1.25f, 1f);
+                itemRender.renderItemAndEffectIntoGUI(icon, 0, 0);
+                GlStateManager.popMatrix();
+                RenderHelper.disableStandardItemLighting();
+                GlStateManager.disableLighting();
+            }
+            Rect del = new Rect(row.x() + row.width() - 4 - 13, row.y() + 6, 13, 13);
+            Rect chance = new Rect(del.x() - 4 - 42, row.y() + 5, 42, 15);
+            small(fr, del, "x", mouseX, mouseY, list);
+            if (field == Field.ENTRY_WEIGHT && editing.equals(rid)) {
+                drawField(fr, chance, edit);
+                fieldRect = clip(chance, list);
+            } else {
+                boolean hover = chance.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
+                Ui.box(chance, hover ? 0xFF3A4054 : 0xFF181A20);
+                String text = Math.round(10 * WeightGroups.chance(table, w.weight())) / 10.0 + "%";
+                fr.drawString(text, chance.x() + chance.width() / 2 - fr.getStringWidth(text) / 2, chance.y() + 4, 0xFFFFFF);
+            }
+            Ui.drawText(fr, QuestText.reward(w.reward()), left + 32, row.y() + 9, 0xFFFFFFFF, Math.max(10, chance.x() - left - 38));
+            hits.add(new Object[] {clip(del, list), (Runnable) () -> TableEdits.record("remove_table_entry", args("id", tableId).with("entry", rid))});
+            hits.add(new Object[] {clip(chance, list), (Runnable) () -> {
+                if (field != Field.ENTRY_WEIGHT || !editing.equals(rid)) {
+                    editEntryWeight(rid);
+                }
+            }});
+        }
+
+        private void drawDragged(FontRenderer fr, RewardTable table, int mouseX, int mouseY) {
+            for (WeightedReward w : table.entries) {
+                if (!w.reward().id().equals(pressed)) {
+                    continue;
+                }
+                String name = QuestText.reward(w.reward());
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(0, 0, 300);
+                GlStateManager.disableDepth();
+                Gui.drawRect(mouseX + 6, mouseY - 4, mouseX + 30 + Ui.width(fr, name), mouseY + 16, 0xE02F343B);
+                ItemStack icon = RewardsScreen.rewardIcon(w.reward());
+                if (icon != null) {
+                    RenderHelper.enableGUIStandardItemLighting();
+                    itemRender.renderItemAndEffectIntoGUI(icon, mouseX + 8, mouseY - 2);
+                    RenderHelper.disableStandardItemLighting();
+                    GlStateManager.disableLighting();
+                    GlStateManager.disableDepth();
+                }
+                Ui.drawText(fr, name, mouseX + 27, mouseY + 2, 0xFFFFFFFF, Integer.MAX_VALUE);
+                GlStateManager.enableDepth();
+                GlStateManager.popMatrix();
+            }
+        }
+
+        private static final String GROUP_ICON = "item:heavy_weighted_pressure_plate";
+
         private static final String[][] TYPES = {
-            {"Item", "item:diamond"}, {"Command", "item:command_block"}, {"Custom", "lib:color_hsb"}, {"XP", "item:experience_bottle"},
-            {"XP Levels", "item:experience_bottle"}, {"Advancement", "item:wheat"}, {"Toast", "item:sign"}, {"Stage", "lib:controller"}};
+            {"Create Weight Group", GROUP_ICON}, {"Item", "item:diamond"}, {"Command", "item:command_block"}, {"Custom", "lib:color_hsb"},
+            {"XP", "item:experience_bottle"}, {"XP Levels", "item:experience_bottle"}, {"Advancement", "item:wheat"}, {"Toast", "item:sign"},
+            {"Stage", "lib:controller"}};
+
+        private void drawAddMenu(FontRenderer fr, Rect plus, int mouseX, int mouseY) {
+            int menuW = 40;
+            for (String[] type : TYPES) {
+                menuW = Math.max(menuW, fr.getStringWidth(type[0]) + 32);
+            }
+            Rect menu = new Rect(Math.min(plus.x() - 40, width - menuW - 2), plus.y() + 22, menuW, 4 + TYPES.length * 13);
+
+            hits.add(0, new Object[] {menu, (Runnable) () -> { }});
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(0, 0, 200);
+            Ui.shadow(menu);
+            Ui.box(menu, 0xFF2F343B);
+            for (int i = 0; i < TYPES.length; i++) {
+                Rect r = new Rect(menu.x() + 1, menu.y() + 2 + i * 13, menu.width() - 2, 13);
+                String icon = TYPES[i][1];
+                if (icon.startsWith("item:")) {
+                    net.minecraft.item.Item it = net.minecraft.item.Item.getByNameOrId(icon.substring(5));
+                    if (it != null) {
+                        GlStateManager.pushMatrix();
+                        GlStateManager.translate(r.x() + 5, r.y() + 1, 0);
+                        GlStateManager.scale(0.75f, 0.75f, 1f);
+                        RenderHelper.enableGUIStandardItemLighting();
+                        itemRender.renderItemAndEffectIntoGUI(new ItemStack(it), 0, 0);
+                        RenderHelper.disableStandardItemLighting();
+                        GlStateManager.popMatrix();
+                        GlStateManager.disableLighting();
+                    }
+                } else {
+                    Ui.icon(Ui.LIBRARY, "textures/icons/" + icon.substring(4) + ".png", r.x() + 5, r.y() + 2, 12, 12, 0xFFFFFFFF);
+                }
+                fr.drawStringWithShadow(TYPES[i][0], r.x() + 21, r.y() + 3, r.contains(mouseX, mouseY) ? 0xFFFF55 : 0xFFFFFF);
+                final int which = i;
+                hits.add(0, new Object[] {r, (Runnable) () -> {
+                    menuOpen = false;
+                    addEntry(which);
+                }});
+            }
+            GlStateManager.popMatrix();
+        }
 
         private void addWith(String type, DataNode.Compound params) {
             mc.displayGuiScreen(TaskRewardScreen.forRewardDraft(this, new TaskRewardScreen.RewardDraft(tableId, newId(), type, params)));
             scroller.offset = Integer.MAX_VALUE;
         }
 
-        private void entryMenu(WeightedReward w, int x, int y) {
-            commitWeight();
-            final String rid = w.reward().id();
+        private void entryMenu(String rid, int x, int y) {
+            commitField();
+            RewardTable t = table();
+            if (t == null) {
+                return;
+            }
+            for (WeightedReward w : t.entries) {
+                if (w.reward().id().equals(rid)) {
+                    mc.displayGuiScreen(new PopupMenu(this, x, y, List.of(
+                            new PopupMenu.Item("Edit", "quests:editor_white", () -> mc.displayGuiScreen(TaskRewardScreen.forTableEntry(this, w.reward()))),
+                            new PopupMenu.Item("Set Weight", "item:anvil", () -> editEntryWeight(rid)),
+                            new PopupMenu.Item("Create Weight Group", GROUP_ICON, () -> createGroup(rid)),
+                            new PopupMenu.Item("Remove", "lib:bin", () -> TableEdits.record("remove_table_entry", args("id", tableId).with("entry", rid))))));
+                    return;
+                }
+            }
+        }
+
+        private void groupMenu(String groupId, int x, int y) {
+            commitField();
             mc.displayGuiScreen(new PopupMenu(this, x, y, List.of(
-                    new PopupMenu.Item("Edit", "quests:editor_white", () -> mc.displayGuiScreen(TaskRewardScreen.forTableEntry(this, w.reward()))),
-                    new PopupMenu.Item("Set Weight", "item:anvil", () -> {
-                        editingEntry = rid;
-                        weightEdit = new TextEditor(trim(w.weight()), 12);
-                        weightEdit.selectAll();
-                    }),
-                    new PopupMenu.Item("Remove", "lib:bin", () -> TableEdits.record("remove_table_entry", args("id", tableId).with("entry", rid))))));
+                    new PopupMenu.Item("Rename", "item:name_tag", () -> editTitle(groupId)),
+                    new PopupMenu.Item("Delete", "lib:cancel", () -> deleteGroup(groupId)),
+                    new PopupMenu.Item("Set Weight", "item:anvil", () -> editGroupWeight(groupId)))));
         }
 
         private void ask(String title, String initial, int max, java.util.function.Consumer<String> done) {
@@ -909,7 +1301,8 @@ final class RewardTablesScreen extends GuiScreen {
         private void addEntry(int which) {
             DataNode.Compound none = DataNode.Compound.empty();
             switch (which) {
-                case 0 -> mc.displayGuiScreen(SelectorScreen.items(this, true, (stack, n) -> {
+                case 0 -> createGroup(null);
+                case 1 -> mc.displayGuiScreen(SelectorScreen.items(this, true, (stack, n) -> {
                     DataNode.Compound item = DataNode.Compound.empty().with("id", String.valueOf(stack.getItem().getRegistryName()));
                     if (stack.getMetadata() != 0) {
                         item = item.with("damage", stack.getMetadata());
@@ -919,12 +1312,12 @@ final class RewardTablesScreen extends GuiScreen {
                     }
                     addWith("item", DataNode.Compound.empty().with("item", item).with("count", n));
                 }));
-                case 1 -> addWith("command", none.with("command", "/say Hi, @p!"));
-                case 2 -> addWith("custom", none);
-                case 3 -> ask("XP", "100", 9, text -> addWith("xp", none.with("xp", parsePositive(text, 100))));
-                case 4 -> ask("XP Levels", "5", 9, text -> addWith("xp_levels", none.with("xp_levels", parsePositive(text, 5))));
-                case 5 -> addWith("advancement", none.with("advancement", "minecraft:story/root"));
-                case 6 -> addWith("toast", none.with("description", "Well done!"));
+                case 2 -> addWith("command", none.with("command", "/say Hi, @p!"));
+                case 3 -> addWith("custom", none);
+                case 4 -> ask("XP", "100", 9, text -> addWith("xp", none.with("xp", parsePositive(text, 100))));
+                case 5 -> ask("XP Levels", "5", 9, text -> addWith("xp_levels", none.with("xp_levels", parsePositive(text, 5))));
+                case 6 -> addWith("advancement", none.with("advancement", "minecraft:story/root"));
+                case 7 -> addWith("toast", none.with("description", "Well done!"));
                 default -> ask("Stage", "", 100, text -> addWith("gamestage", none.with("stage", text.strip())));
             }
         }
@@ -938,18 +1331,32 @@ final class RewardTablesScreen extends GuiScreen {
         }
 
         private void small(FontRenderer fr, Rect r, String label, int mx, int my, Rect clipTo) {
+            iconButton(fr, r, mx, my, clipTo);
+            fr.drawString(label, r.x() + r.width() / 2 - fr.getStringWidth(label) / 2, r.y() + 3, 0xFFFFFF);
+        }
+
+        private void iconButton(FontRenderer fr, Rect r, int mx, int my, Rect clipTo) {
             boolean over = r.contains(mx, my) && clipTo.contains(mx, my);
             Ui.box(r, over ? 0xFF3A4054 : 0xFF23262F);
-            fr.drawString(label, r.x() + r.width() / 2 - fr.getStringWidth(label) / 2, r.y() + 3, 0xFFFFFF);
         }
 
         @Override
         protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
+            if (dragging) {
+                return;
+            }
+            if (field != Field.NONE && (fieldRect == null || !fieldRect.contains(mouseX, mouseY))) {
+                commitField();
+            }
             if (button == 1) {
-
-                for (Object[] r : entryRects) {
-                    if (((Rect) r[0]).contains(mouseX, mouseY)) {
-                        entryMenu((WeightedReward) r[1], mouseX, mouseY);
+                for (Line line : lines) {
+                    if (line.rect().contains(mouseX, mouseY)) {
+                        menuOpen = false;
+                        if (line.rewardId().isEmpty()) {
+                            groupMenu(line.groupId(), mouseX, mouseY);
+                        } else {
+                            entryMenu(line.rewardId(), mouseX, mouseY);
+                        }
                         return;
                     }
                 }
@@ -961,17 +1368,35 @@ final class RewardTablesScreen extends GuiScreen {
             if (scroller.press(mouseX, mouseY)) {
                 return;
             }
+            Runnable action = null;
             for (Object[] hit : hits) {
                 if (((Rect) hit[0]).contains(mouseX, mouseY)) {
-                    Runnable action = (Runnable) hit[1];
-                    if (!scroller.deferPress(mouseX, mouseY, action)) {
-                        action.run();
-                    }
-                    return;
+                    action = (Runnable) hit[1];
+                    break;
                 }
             }
-            scroller.beginDrag(mouseX, mouseY);
-            commitWeight();
+            // A press on an entry may become a drag, so its click waits for the button to come up. The remove button
+            // acts at once, as does anything under the open menu.
+            if (!menuOpen) {
+                for (Line line : lines) {
+                    if (!line.rewardId().isEmpty() && line.rect().contains(mouseX, mouseY)
+                            && mouseX < line.rect().x() + line.rect().width() - 17
+                            && (fieldRect == null || !fieldRect.contains(mouseX, mouseY))) {
+                        pressed = line.rewardId();
+                        pressedAction = action;
+                        pressX = mouseX;
+                        pressY = mouseY;
+                        return;
+                    }
+                }
+            }
+            if (action != null) {
+                action.run();
+                return;
+            }
+            if (fieldRect != null && fieldRect.contains(mouseX, mouseY)) {
+                return;
+            }
             menuOpen = false;
             if (!window().contains(mouseX, mouseY)) {
                 mc.displayGuiScreen(parent);
@@ -980,23 +1405,76 @@ final class RewardTablesScreen extends GuiScreen {
 
         @Override
         protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
-            scroller.drag(mouseY);
+            if (pressed.isEmpty()) {
+                scroller.drag(mouseY);
+            } else if (!dragging && Math.abs(mouseX - pressX) + Math.abs(mouseY - pressY) >= DRAG_START) {
+                commitField();
+                dragging = true;
+            }
         }
 
         @Override
         protected void mouseReleased(int mouseX, int mouseY, int state) {
+            if (state == 0 && !pressed.isEmpty()) {
+                String id = pressed;
+                boolean dragged = dragging;
+                Runnable action = pressedAction;
+                stopDrag();
+                if (dragged) {
+                    drop(id, mouseX, mouseY);
+                } else if (action != null) {
+                    action.run();
+                }
+                return;
+            }
             scroller.release();
+        }
+
+        private void stopDrag() {
+            pressed = "";
+            pressedAction = null;
+            dragging = false;
+        }
+
+        /** Where a dragged entry lands. Outside the list nothing happens. */
+        private void drop(String id, int mouseX, int mouseY) {
+            if (listArea == null || !listArea.contains(mouseX, mouseY)) {
+                return;
+            }
+            for (Line line : lines) {
+                if (!line.rect().contains(mouseX, mouseY)) {
+                    continue;
+                }
+                if (line.rewardId().equals(id)) {
+                    return;
+                }
+                if (!line.groupId().isEmpty()) {
+                    change(t -> WeightGroups.join(t, id, line.groupId()));
+                } else {
+                    change(t -> WeightGroups.dropOnEntry(t, id, line.rewardId(), heldOut, RewardTablesScreen::newId));
+                }
+                return;
+            }
+            change(t -> WeightGroups.dragOut(t, id, heldOut));
         }
 
         @Override
         protected void keyTyped(char typed, int keyCode) throws IOException {
-            if (!editingEntry.isEmpty()) {
+            if (dragging) {
                 if (keyCode == Keyboard.KEY_ESCAPE) {
-                    editingEntry = "";
+                    stopDrag();
+                }
+                return;
+            }
+            if (field != Field.NONE) {
+                if (keyCode == Keyboard.KEY_ESCAPE) {
+                    field = Field.NONE;
+                    editing = "";
+                    fieldRect = null;
                 } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
-                    commitWeight();
+                    commitField();
                 } else {
-                    typeInto(weightEdit, typed, keyCode, true);
+                    typeInto(edit, typed, keyCode, field != Field.GROUP_TITLE);
                 }
                 return;
             }

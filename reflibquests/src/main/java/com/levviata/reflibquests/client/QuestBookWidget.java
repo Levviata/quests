@@ -38,7 +38,9 @@ import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Reward;
 import com.levviata.reflibquests.model.Definitions.RewardTable;
 import com.levviata.reflibquests.model.Definitions.Task;
+import com.levviata.reflibquests.model.Definitions.WeightGroup;
 import com.levviata.reflibquests.model.Definitions.WeightedReward;
+import com.levviata.reflibquests.model.DependencyFocus;
 import com.levviata.reflibquests.model.ImageDepth;
 import com.levviata.reflibquests.model.PathClip;
 import com.levviata.reflibquests.model.ProgressEngine;
@@ -48,6 +50,7 @@ import com.levviata.reflibquests.model.Definitions.Tristate;
 import com.levviata.reflibquests.model.QuestRules;
 import com.levviata.reflibquests.model.QuestSearch;
 import com.levviata.reflibquests.model.TeamProgress;
+import com.levviata.reflibquests.model.WeightGroups;
 import com.levviata.reflibquests.net.QuestNet;
 
 @SideOnly(Side.CLIENT)
@@ -79,6 +82,11 @@ final class QuestBookWidget extends Widget {
     private static final List<String> COPIED_IMAGES = new ArrayList<>();
     private static String selectionChapter = "";
 
+    /** The selection was made by "See all Dependencies" outside edit mode, the only way to select there. */
+    private static boolean viewSelection;
+    /** The quests "See all Dependencies" selected last; while they are the selection, links to them stay unmarked. */
+    private static final java.util.Set<String> SHORTCUT_PICK = new java.util.LinkedHashSet<>();
+
     private static boolean crosshairs;
 
     private static final List<String> VIEWED = new ArrayList<>();
@@ -88,6 +96,7 @@ final class QuestBookWidget extends Widget {
         if (!chapter.id.equals(selectionChapter)) {
             SELECTION.clear();
             IMAGE_SELECTION.clear();
+            viewSelection = false;
             selectionChapter = chapter.id;
         }
         // A quest's panel being open, whichever way it was opened, leaves no picture selected.
@@ -721,6 +730,19 @@ final class QuestBookWidget extends Widget {
     private static String lastPropsQuest = "";
 
     private final List<Hit> hits = new ArrayList<>();
+
+    /** A reward slot showing a reward table, whose tooltip Shift can focus. */
+    private record TableSlot(Rect rect, TableTip.Content content) {}
+
+    private final List<TableSlot> tableSlots = new ArrayList<>();
+    private final TableTip.Focus tableFocus = new TableTip.Focus();
+
+    private static final long GLIDE_NANOS = 400_000_000L;
+
+    /** The camera on its way to the dependencies of a quest. */
+    private record Glide(String chapterId, double fromX, double fromY, double toX, double toY, double fromZoom, double toZoom, long start) {}
+
+    private Glide glide;
     private boolean pressedOnMap;
     private boolean moved;
     private double movedDistance;
@@ -934,6 +956,7 @@ final class QuestBookWidget extends Widget {
     @Override
     protected void drawSelf(int mouseX, int mouseY, float partialTicks) {
         hits.clear();
+        tableSlots.clear();
         FontRenderer fr = mc().fontRenderer;
         QuestArt.background(bounds);
         QuestBook book = ClientQuests.book();
@@ -976,12 +999,17 @@ final class QuestBookWidget extends Widget {
             }
         }
         Rect map = mapRect();
+        // Opening a quest ends a selection made outside edit mode, and so does switching to edit mode.
+        if (viewSelection && (isEditing() || detailOpen())) {
+            clearViewSelection();
+        }
         if (chapter == null) {
             fr.drawStringWithShadow("This book has no chapters.", map.x() + 140, map.y() + 10, 0xAAAAAA);
         } else {
 
             Rect visibleMap = propsOpen() ? new Rect(map.x(), map.y(), map.width() - DETAIL_W, map.height()) : map;
             applyDragFromMouse();
+            stepGlide(chapter, map);
             if (pasting && !chapter.id.equals(pasteChapter)) {
                 pasting = false;
             }
@@ -1019,13 +1047,17 @@ final class QuestBookWidget extends Widget {
         GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
         List<String> tip = computeTooltip(mouseX, mouseY);
         boolean overMenu = !menu.isEmpty() && menuRect(menu).contains(mouseX, mouseY);
-        if (tip != null && !tip.isEmpty() && !overMenu) {
-            ScaledResolution res = new ScaledResolution(mc());
+        ScaledResolution res = new ScaledResolution(mc());
+        if (!detailOpen() || searching || !menu.isEmpty()) {
+            tableFocus.cancel();
+        }
+        TableTip.Content table = overMenu || searching ? null : tableUnder(mouseX, mouseY);
+        if (!tableFocus.draw(fr, table, mouseX, mouseY, res.getScaledWidth(), res.getScaledHeight())
+                && tip != null && !tip.isEmpty() && !overMenu) {
             Ui.drawTooltip(fr, tip, mouseX, mouseY, res.getScaledWidth(), res.getScaledHeight());
         } else if (overMenu) {
             List<String> menuTip = menuTipAt(mouseX, mouseY);
             if (!menuTip.isEmpty()) {
-                ScaledResolution res = new ScaledResolution(mc());
                 Ui.drawTooltip(fr, menuTip, mouseX, mouseY, res.getScaledWidth(), res.getScaledHeight());
             }
         }
@@ -1045,6 +1077,18 @@ final class QuestBookWidget extends Widget {
             y += MENU_ROW;
         }
         return List.of();
+    }
+
+    private TableTip.Content tableUnder(int mouseX, int mouseY) {
+        if (!detailOpen() || !insideFocusWindow(mouseX, mouseY)) {
+            return null;
+        }
+        for (TableSlot slot : tableSlots) {
+            if (slot.rect().contains(mouseX, mouseY)) {
+                return slot.content();
+            }
+        }
+        return null;
     }
 
     private void applyDragFromMouse() {
@@ -1081,6 +1125,7 @@ final class QuestBookWidget extends Widget {
         movedDistance += Math.abs(dx) + Math.abs(dy);
         if (movedDistance > 4) {
             moved = true;
+            glide = null;
         }
     }
 
@@ -1803,20 +1848,20 @@ final class QuestBookWidget extends Widget {
 
                 boolean lockedByDeps = state != State.DONE && !QuestRules.dependenciesMet(book, p, q);
                 int body = lockedByDeps ? 0xFF4A4C52 : 0xFF9C9EA6;
-                int edge = selected ? 0xFFFFFFFF : state == State.DONE ? 0xFF6BD36B : lockedByDeps ? 0xFF5E6066 : 0xFFC9CBD2;
-                if (!selected && Theme.has("quest_completed_color")) {
+                int edge = state == State.DONE ? 0xFF6BD36B : lockedByDeps ? 0xFF5E6066 : 0xFFC9CBD2;
+                if (Theme.has("quest_completed_color")) {
                     String themeKey = state == State.DONE ? "quest_completed_color" : lockedByDeps || state == State.LOCKED ? "quest_locked_color"
                             : state == State.ACTIVE ? "quest_started_color" : "quest_not_started_color";
                     edge = Theme.color(themeKey, edge, q);
                 }
 
                 boolean beingMoved = movingQuest != null && movingQuest.id.equals(q.id) || moveGroup.contains(q);
-                boolean picked = isEditing() && SELECTION.contains(q.id);
-                float glow = beingMoved ? questPulse() : q.id.equals(hoverQuest) ? 1f : selected || picked ? questPulse() : 0f;
-                if (glow > 0f) {
-                    float strength = q.id.equals(hoverQuest) && !selected && !picked && !beingMoved ? 0.24f : 0.7f;
-                    body = lighten(body, strength * glow);
-                    edge = lighten(edge, strength * glow);
+                boolean picked = SELECTION.contains(q.id) && (isEditing() ? !(linkIds.containsKey(q) && SELECTION.equals(SHORTCUT_PICK))
+                        : viewSelection && !linkIds.containsKey(q));
+                boolean marked = selected || picked || beingMoved;
+                if (!marked && q.id.equals(hoverQuest)) {
+                    body = lighten(body, 0.24f);
+                    edge = lighten(edge, 0.24f);
                 }
 
                 if (QuestArt.hasShape(shape)) {
@@ -1832,6 +1877,10 @@ final class QuestBookWidget extends Widget {
 
                     float iconSize = (float) (s * ICON_FRACTION * q.iconScale);
                     drawQuestIcon(q, x + (s - iconSize) / 2f, y + (s - iconSize) / 2f, iconSize, state == State.DONE);
+                }
+                if (marked) {
+                    // Held at its brightest under the mouse, pulsing otherwise. The badges are drawn over it.
+                    drawSelectionWash(shape, x, y, s, !beingMoved && q.id.equals(hoverQuest) ? 1f : questPulse());
                 }
 
                 if (lockedByDeps && s >= 14 && book.settings.getBool("show_lock_icons", ClientPrefs.showLockIcon) && !q.hideLockIcon) {
@@ -1923,6 +1972,34 @@ final class QuestBookWidget extends Widget {
                 rect(rx + rs - 1, ry, 1, rs, 0x58FFFFFF);
             }
         }
+    }
+
+    /** The white wash and rim of a quest that is selected or being moved, over its whole node and icon. */
+    private static void drawSelectionWash(String shape, int x, int y, int s, float pulse) {
+        int wash = Math.round(0xB3 * pulse) << 24 | 0xFFFFFF;
+        int rim = (int) (80 + 175 * pulse) << 24 | 0xFFFFFF;
+        GlStateManager.disableLighting();
+        GlStateManager.disableDepth();
+        if (QuestArt.hasShape(shape)) {
+            net.minecraft.util.ResourceLocation fill = Ui.whiteShape(shape, "background");
+            net.minecraft.util.ResourceLocation line = Ui.whiteShape(shape, "outline");
+            if (fill != null) {
+                QuestArt.quad(fill, x, y, s, s, wash);
+            } else if (line == null) {
+                rect(x, y, s, s, wash);
+            }
+            if (line != null) {
+                QuestArt.quad(line, x, y, s, s, rim);
+            }
+        } else {
+            rect(x, y, s, s, wash);
+            rect(x - 1, y - 1, s + 2, 1, rim);
+            rect(x - 1, y + s, s + 2, 1, rim);
+            rect(x - 1, y, 1, s, rim);
+            rect(x + s, y, 1, s, rim);
+        }
+        GlStateManager.enableDepth();
+        GlStateManager.enableBlend();
     }
 
     /** The grid while a quest or picture is being moved, and the shaded place a quest will land on. */
@@ -2928,11 +3005,7 @@ final class QuestBookWidget extends Widget {
             if (ready && rw.type().equals("choice")) {
                 RewardTable table = book.tables().get(QuestText.tableId(rw));
                 if (table != null) {
-                    int i = 0;
-                    for (WeightedReward wr : table.entries) {
-                        final int index = i++;
-                        y = button(fr, x + 8, y, "Take: " + QuestText.reward(wr.reward()), () -> QuestNet.claim(rw.id(), index));
-                    }
+                    y = choiceButtons(fr, x + 8, y, table, "Take: ", index -> QuestNet.claim(rw.id(), index));
                 }
             } else if (ready) {
                 y = button(fr, x + 4, y, "Claim", () -> QuestNet.claim(rw.id(), -1));
@@ -3280,32 +3353,9 @@ final class QuestBookWidget extends Widget {
         return sb.toString();
     }
 
-    private static String tableTip(QuestBook book, Reward rw) {
-        RewardTable table = book.tables().get(QuestText.tableId(rw));
-        if (table == null) {
-            return QuestText.reward(rw);
-        }
-        double total = table.emptyWeight;
-        for (WeightedReward wr : table.entries) {
-            total += wr.weight();
-        }
-        StringBuilder sb = new StringBuilder();
+    private static TableTip.Content tableTip(RewardTable table, Reward rw) {
         String head = table.title.isEmpty() ? QuestText.reward(rw) : RichText.toRainbowAware(table.title);
-        sb.append(head);
-        int shown = 0;
-        for (WeightedReward wr : table.entries) {
-            if (shown++ >= 14) {
-                sb.append("\n§7+ ").append(table.entries.size() - 14).append(" more");
-                break;
-            }
-
-            sb.append("\n§7- ").append(rewardLine(wr.reward())).append(" §8[")
-                    .append(String.format(java.util.Locale.getDefault(), "%.2f", total <= 0 ? 0 : wr.weight() * 100.0 / total)).append("%]");
-        }
-        if (table.emptyWeight > 0 && total > 0) {
-            sb.append("\n§7- Nothing §8[").append(String.format(java.util.Locale.getDefault(), "%.2f", table.emptyWeight * 100.0 / total)).append("%]");
-        }
-        return sb.toString();
+        return TableTip.content(table, head, QuestBookWidget::rewardLine, 14, "+ %d more");
     }
 
     private static String rewardLine(Reward rw) {
@@ -3528,9 +3578,10 @@ final class QuestBookWidget extends Widget {
         double leftX = left.x() + (16 - arrow) / 2;
         double leftY = left.y() + (16 - arrow) / 2;
 
-        int leftTint = !hasDeps ? 0xFF1B1D1E : 0xFFFFFFFF;
-        if (hasDeps && !ClientQuests.progress().isCompleted(q.id) && !QuestRules.dependenciesMet(book, ClientQuests.progress(), q)) {
-            leftTint = mixColour(0xFFFFFFFF, 0xFFAA0000, (float) (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 400.0)));
+        // White when at least one dependency is unlocked, near black when all are locked or there are none.
+        int leftTint = QuestRules.anyDependencyUnlocked(book, p, q) ? 0xFFFFFFFF : 0xFF1B1D1E;
+        if (hasDeps && !p.isCompleted(q.id) && !QuestRules.dependenciesMet(book, p, q)) {
+            leftTint = mixColour(leftTint, 0xFFAA0000, (float) (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 400.0)));
         }
         if (!Ui.questsGui("arrow_left", leftX, leftY, arrow, arrow, leftTint)) {
             fr.drawString("<", left.x() + 5, left.y() + 4, hasDeps ? 0xFFFFFF : 0x555555);
@@ -3544,7 +3595,16 @@ final class QuestBookWidget extends Widget {
         int hitSize = (int) Math.ceil(arrow) + 2 * leeway;
         Rect leftHit = new Rect((int) Math.round(leftX) - leeway, (int) Math.round(leftY) - leeway, hitSize, hitSize);
         Rect rightHit = new Rect((int) Math.round(rightX) - leeway, (int) Math.round(rightY) - leeway, hitSize, hitSize);
-        hits.add(new Hit(leftHit, () -> depPopup = hasDeps ? (depPopup.equals("deps") ? "" : "deps") : "", hasDeps ? "View Dependencies" : "No Dependencies"));
+        boolean several = shownDependencies(book, p, q).size() > 1;
+        final Quest opened = q;
+        String leftTip = !hasDeps ? "No Dependencies" : several ? "View Dependencies\n\u00a77[Shift+Left Click] See all Dependencies" : "View Dependencies";
+        hits.add(new Hit(leftHit, () -> {
+            if (several && GuiScreen.isShiftKeyDown()) {
+                selectDependencies(opened);
+            } else {
+                depPopup = hasDeps ? (depPopup.equals("deps") ? "" : "deps") : "";
+            }
+        }, leftTip));
         hits.add(new Hit(rightHit, () -> depPopup = !dependants.isEmpty() ? (depPopup.equals("dependants") ? "" : "dependants") : "", !dependants.isEmpty() ? "View Dependants" : "No Dependants"));
         String th = "Tasks";
         String rh = "Rewards";
@@ -3683,13 +3743,18 @@ final class QuestBookWidget extends Widget {
                 Ui.alert(sx + 11, sy - 3, 8);
             }
             String tip;
+            TableTip.Content tableContent = null;
             ItemStack rewardStack = rw.type().equals("item") ? QuestText.stackOf(rw.params().get("item")) : null;
             if (rw.type().equals("xp") || rw.type().equals("xp_levels")) {
                 tip = "\u00a7f" + (rw.type().equals("xp") ? "XP: " : "XP Levels: ") + "\u00a7a+" + Math.max(1, rw.params().getInt(rw.type(), 1));
             } else if (rewardStack != null) {
                 tip = itemTip(rewardStack, jeiEnabled(book, q));
             } else if (rw.type().equals("choice") || rw.type().equals("random") || rw.type().equals("loot") || rw.type().equals("all_table")) {
-                tip = tableTip(book, rw);
+                RewardTable table = book.tables().get(QuestText.tableId(rw));
+                tip = QuestText.reward(rw);
+                if (table != null) {
+                    tableContent = tableTip(table, rw);
+                }
             } else if (rw.type().equals("custom") && rw.params().getString("title", "").isEmpty()) {
                 tip = "Custom";
             } else {
@@ -3702,7 +3767,15 @@ final class QuestBookWidget extends Widget {
                     : () -> QuestNet.claim(target.id(), -1))
                     : recipeOf != null && jeiEnabled(book, q) ? () -> JeiBridge.showRecipes(recipeOf) : () -> { };
             final String rewardId = rw.id();
-            addHitR(new Rect(sx, sy, 18, 18), act, tip, !isEditing() ? null
+            Rect slot = new Rect(sx, sy, 18, 18);
+            if (tableContent != null) {
+                if (ready && !claimed) {
+                    tableContent.foot().add("\u00a7eClick to claim");
+                }
+                tableSlots.add(new TableSlot(slot, tableContent));
+                tip = null;
+            }
+            addHitR(slot, act, tip, !isEditing() ? null
                     : () -> rewardMenu(q, target));
         }
         if (isEditing()) {
@@ -3771,15 +3844,11 @@ final class QuestBookWidget extends Widget {
                         if (table != null) {
                             fr.drawStringWithShadow("Choose one:", r.x() + 7, y + 2, 0xFFAA00);
                             y += 14;
-                            int idx = 0;
-                            for (WeightedReward wr : table.entries) {
-                                final int index = idx++;
-                                final Reward owner = rw;
-                                y = button(fr, r.x() + 7, y, QuestText.reward(wr.reward()), () -> {
-                                    QuestNet.claim(owner.id(), index);
-                                    choiceFor = "";
-                                });
-                            }
+                            final Reward owner = rw;
+                            y = choiceButtons(fr, r.x() + 7, y, table, "", index -> {
+                                QuestNet.claim(owner.id(), index);
+                                choiceFor = "";
+                            });
                         }
                     }
                 }
@@ -3885,6 +3954,19 @@ final class QuestBookWidget extends Widget {
         return out;
     }
 
+    /** The direct dependencies of a quest that can be seen: hidden quests and chapters count only in edit mode. */
+    private static List<Quest> shownDependencies(QuestBook book, TeamProgress p, Quest q) {
+        List<Chapter> chapters = visibleChapters(book);
+        List<Quest> out = new ArrayList<>();
+        for (String id : q.dependencies) {
+            Quest d = book.quest(id);
+            if (d != null && shown(book, p, d) && chapters.contains(book.chapterOf(id))) {
+                out.add(d);
+            }
+        }
+        return out;
+    }
+
     private static String chapterName(Chapter c) {
         String name = RichText.stripCodes(c.title).strip();
         return name.isEmpty() ? c.id : name;
@@ -3898,6 +3980,7 @@ final class QuestBookWidget extends Widget {
 
     /** Opens the chapter and centres the map on a quest or on one of its links. */
     private void focusLink(Chapter chapter, double x, double y) {
+        glide = null;
         chapterId = chapter.id;
         selectedQuest = "";
         Rect map = mapRect();
@@ -3939,8 +4022,78 @@ final class QuestBookWidget extends Widget {
         }
     }
 
+    /** Closes the quest, selects its dependencies in one chapter and glides the map over to them. */
+    private void selectDependencies(Quest q) {
+        QuestBook book = ClientQuests.book();
+        TeamProgress p = ClientQuests.progress();
+        if (book == null || p == null) {
+            return;
+        }
+        List<Quest> deps = shownDependencies(book, p, q);
+        Map<String, DependencyFocus.Candidate> chapters = new java.util.LinkedHashMap<>();
+        for (Quest d : deps) {
+            Chapter c = book.chapterOf(d.id);
+            chapters.computeIfAbsent(c.id, id -> new DependencyFocus.Candidate(id, RichText.stripCodes(c.title.isEmpty() ? id : c.title),
+                    (int) c.quests.stream().filter(cq -> p.isCompleted(cq.id)).count(), c.quests.size()));
+        }
+        String target = DependencyFocus.chapter(new ArrayList<>(chapters.values()), chapterId);
+        Chapter chapter = target == null ? null : book.chapter(target);
+        if (chapter == null) {
+            return;
+        }
+        selectedQuest = "";
+        depPopup = "";
+        chapterId = chapter.id;
+        selectionChapter = chapter.id;
+        SELECTION.clear();
+        IMAGE_SELECTION.clear();
+        SHORTCUT_PICK.clear();
+        List<Quest> picked = deps.stream().filter(d -> book.chapterOf(d.id).id.equals(chapter.id)).toList();
+        picked.forEach(d -> SHORTCUT_PICK.add(d.id));
+        SELECTION.addAll(SHORTCUT_PICK);
+        viewSelection = !isEditing();
+        double x = picked.stream().mapToDouble(d -> d.x * GRID).average().orElse(0);
+        double y = picked.stream().mapToDouble(d -> d.y * GRID).average().orElse(0);
+        Rect map = mapRect();
+        double midX = map.x() + map.width() / 2.0;
+        double midY = map.y() + map.height() / 2.0;
+        // The view starts where this chapter's camera was left.
+        ViewTransform view = viewFor(chapter, map);
+        List<double[]> nodes = picked.stream().map(d -> new double[] {d.x * GRID - x, d.y * GRID - y,
+                NODE * com.levviata.reflibquests.model.Presets.size(book, d) / 2}).toList();
+        // The room is kept clear of the chapter list on the left and the bars above and below.
+        double zoom = DependencyFocus.fitZoom(view.zoom(), nodes, map.width() / 2.0 - listWidth() - 8, map.height() / 2.0 - HEADER - 8);
+        glide = new Glide(chapter.id, view.worldX(midX), view.worldY(midY), x, y, view.zoom(), Math.max(0.3, zoom), System.nanoTime());
+    }
+
+    private void stepGlide(Chapter chapter, Rect map) {
+        if (glide == null) {
+            return;
+        }
+        if (!glide.chapterId().equals(chapter.id) || detailOpen()) {
+            glide = null;
+            return;
+        }
+        double t = Math.max(0, Math.min(1, (System.nanoTime() - glide.start()) / (double) GLIDE_NANOS));
+        double midX = map.x() + map.width() / 2.0;
+        double midY = map.y() + map.height() / 2.0;
+        ViewTransform v = viewFor(chapter, map);
+        v.zoomAt(midX, midY, (glide.fromZoom() + (glide.toZoom() - glide.fromZoom()) * t) / v.zoom());
+        sharedZoom = v.zoom();
+        v.centerOn(glide.fromX() + (glide.toX() - glide.fromX()) * t, glide.fromY() + (glide.toY() - glide.fromY()) * t, midX, midY);
+        if (t >= 1) {
+            glide = null;
+        }
+    }
+
+    private static void clearViewSelection() {
+        SELECTION.clear();
+        viewSelection = false;
+    }
+
     private void focusQuest(String questId) {
         QuestBook book = ClientQuests.book();
+        glide = null;
         Quest q = book == null ? null : book.quest(questId);
         Chapter c = q == null ? null : book.chapterOf(questId);
         if (q == null || c == null) {
@@ -5055,6 +5208,43 @@ final class QuestBookWidget extends Widget {
         return q.hideTextUntilComplete.resolve(in != null && in.hideTextUntilComplete);
     }
 
+    /** The buttons of a choice reward, by weight group and then the groupless entries. Returns where they end. */
+    private int choiceButtons(FontRenderer fr, int x, int y, RewardTable table, String prefix, java.util.function.IntConsumer claim) {
+        boolean grouped = false;
+        for (WeightGroup g : table.groups) {
+            List<WeightedReward> members = WeightGroups.members(table, g);
+            if (members.isEmpty()) {
+                continue;
+            }
+            grouped = true;
+            Ui.drawText(fr, "\u00a7" + Integer.toHexString(g.color() & 15) + RichText.toRainbowAware(g.title()), x, y + 1, 0xFFFFFFFF,
+                    Integer.MAX_VALUE);
+            y += 12;
+            for (WeightedReward wr : members) {
+                y = choiceButton(fr, x, y, table, wr, prefix, claim);
+            }
+        }
+        List<WeightedReward> loose = WeightGroups.loose(table);
+        if (grouped && !loose.isEmpty()) {
+            y += 5;
+        }
+        for (WeightedReward wr : loose) {
+            y = choiceButton(fr, x, y, table, wr, prefix, claim);
+        }
+        return y;
+    }
+
+    private int choiceButton(FontRenderer fr, int x, int y, RewardTable table, WeightedReward wr, String prefix,
+                             java.util.function.IntConsumer claim) {
+        // The server is told the entry's place in the table, whatever order the buttons are in.
+        int at = 0;
+        while (at < table.entries.size() - 1 && table.entries.get(at) != wr) {
+            at++;
+        }
+        final int index = at;
+        return button(fr, x, y, prefix + QuestText.reward(wr.reward()), () -> claim.accept(index));
+    }
+
     private int button(FontRenderer fr, int x, int y, String label, Runnable action) {
         int w = fr.getStringWidth(label) + 10;
         Rect r = new Rect(x, y, w, 12);
@@ -5167,6 +5357,9 @@ final class QuestBookWidget extends Widget {
 
     @Override
     protected boolean onClick(int mouseX, int mouseY, int button) {
+        if (tableFocus.press(mouseX, mouseY, button)) {
+            return true;
+        }
         if (!imgMode.isEmpty()) {
             QuestBook ib = ClientQuests.book();
             Chapter ic = ib == null ? null : currentChapter(ib);
@@ -5415,6 +5608,9 @@ final class QuestBookWidget extends Widget {
 
     @Override
     protected boolean onDrag(int mouseX, int mouseY, int button, int dx, int dy) {
+        if (tableFocus.drag(mouseY)) {
+            return true;
+        }
         if (panelKind != 0) {
             dragPanel(mouseY);
             return true;
@@ -5428,6 +5624,9 @@ final class QuestBookWidget extends Widget {
 
     @Override
     protected boolean onRelease(int mouseX, int mouseY, int button) {
+        if (tableFocus.release()) {
+            return true;
+        }
         if (panelKind != 0 && button == 0) {
             boolean dragged = panelDrag.release();
             Hit held = pendingHit;
@@ -5511,6 +5710,8 @@ final class QuestBookWidget extends Widget {
             Quest q = questAt(mouseX, mouseY);
             if (q != null) {
                 playClick();
+            } else if (viewSelection) {
+                clearViewSelection();
             }
             if (isEditing() && GuiScreen.isCtrlKeyDown() && q != null) {
                 if (!SELECTION.remove(q.id)) {
@@ -5550,6 +5751,9 @@ final class QuestBookWidget extends Widget {
 
     @Override
     protected boolean onScroll(int mouseX, int mouseY, int delta) {
+        if (tableFocus.wheel(delta)) {
+            return true;
+        }
         QuestBook book = ClientQuests.book();
         if (book == null) {
             return false;
@@ -5579,6 +5783,7 @@ final class QuestBookWidget extends Widget {
         Chapter chapter = currentChapter(book);
         if (chapter != null && mapRect().contains(mouseX, mouseY)) {
             ViewTransform zv = viewFor(chapter, mapRect());
+            glide = null;
 
             if (ClientPrefs.oldScrollWheel || GuiScreen.isCtrlKeyDown()) {
                 zv.zoomAt(mouseX, mouseY, delta > 0 ? 1.15 : 1 / 1.15);
@@ -5698,6 +5903,7 @@ final class QuestBookWidget extends Widget {
                 || keyCode == Keyboard.KEY_ADD || keyCode == Keyboard.KEY_0 || keyCode == Keyboard.KEY_NUMPAD0)) {
 
             Chapter zoomed = currentChapter(book);
+            glide = null;
             if (zoomed != null) {
                 Rect zm = mapRect();
                 ViewTransform zv = viewFor(zoomed, zm);
@@ -5731,6 +5937,7 @@ final class QuestBookWidget extends Widget {
         if (!GuiScreen.isCtrlKeyDown() && (keyCode == Keyboard.KEY_LEFT || keyCode == Keyboard.KEY_RIGHT
                 || keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN)) {
             Chapter chapter = currentChapter(book);
+            glide = null;
             if (chapter != null) {
 
                 Rect map = mapRect();
@@ -5744,6 +5951,7 @@ final class QuestBookWidget extends Widget {
             return true;
         }
         if (keyCode == Keyboard.KEY_SPACE && !chapterId.isEmpty()) {
+            glide = null;
             VIEWS.remove(chapterId);
             return true;
         }
@@ -5913,6 +6121,10 @@ final class QuestBookWidget extends Widget {
 
     @Override
     protected boolean onKey(char typed, int keyCode) {
+        if (keyCode == Keyboard.KEY_ESCAPE && tableFocus.focused()) {
+            tableFocus.cancel();
+            return true;
+        }
         if (keyCode == Keyboard.KEY_ESCAPE && !menu.isEmpty()) {
             menu = List.of();
             return true;
@@ -5951,6 +6163,10 @@ final class QuestBookWidget extends Widget {
         }
         if (moving() && keyCode == Keyboard.KEY_ESCAPE) {
             endMove(false);
+            return true;
+        }
+        if (keyCode == Keyboard.KEY_ESCAPE && viewSelection && !SELECTION.isEmpty() && !detailOpen() && !searching) {
+            clearViewSelection();
             return true;
         }
         if (keyCode == Keyboard.KEY_ESCAPE && detailOpen() && inlineKind.isEmpty() && !searching) {

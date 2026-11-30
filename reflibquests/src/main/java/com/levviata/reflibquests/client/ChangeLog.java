@@ -400,6 +400,7 @@ final class ChangeLog {
             case "add_table_entry":
             case "remove_table_entry":
             case "set_entry_weight":
+            case "set_table_groups":
                 return new Desc("Update", "Reward Table", "");
             case "reset_progress":
                 return new Desc("Reset", "Progress", quest(book, id));
