@@ -391,7 +391,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     @Override
     protected boolean drawExtraTooltip(int mouseX, int mouseY) {
         if (hoverNbt) {
-            drawHoveringText(java.util.List.of("Edit NBT", "§7Left-click: quick string editor"), mouseX, mouseY);
+            drawHoveringText(List.of("Edit NBT", "§7Left-click: quick string editor"), mouseX, mouseY);
             return true;
         }
         return false;
@@ -429,9 +429,9 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     @Override
     protected void drawCellTooltip(Cell hovered, int mouseX, int mouseY) {
         if (hovered.fluid() != null) {
-            drawHoveringText(java.util.List.of(hovered.stack().getDisplayName(), "§9§o" + fluidMod(hovered.fluid())), mouseX, mouseY);
+            drawHoveringText(List.of(hovered.stack().getDisplayName(), "§9§o" + fluidMod(hovered.fluid())), mouseX, mouseY);
         } else if (hovered.image() != null) {
-            drawHoveringText(java.util.List.of(idTitle(hovered.image().id()), "§9§o" + hovered.image().modName()), mouseX, mouseY);
+            drawHoveringText(List.of(idTitle(hovered.image().id()), "§9§o" + hovered.image().modName()), mouseX, mouseY);
         } else if (!hovered.stack().isEmpty()) {
             renderToolTip(hovered.stack(), mouseX, mouseY);
         }

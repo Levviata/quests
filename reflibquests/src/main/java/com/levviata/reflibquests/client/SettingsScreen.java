@@ -62,7 +62,7 @@ abstract class SettingsScreen extends GuiScreen {
 
         boolean plain;
 
-        java.util.function.Consumer<java.util.function.Consumer<String>> pick;
+        Consumer<Consumer<String>> pick;
 
         java.util.function.Function<String, String> format;
 
@@ -74,7 +74,7 @@ abstract class SettingsScreen extends GuiScreen {
         /** A second stored value that changes together with this row's (like a Match row's type); undo and redo restore it too. */
         Supplier<String> aux;
 
-        java.util.function.Consumer<String> auxSet;
+        Consumer<String> auxSet;
 
         /** Set just before a pick is applied; becomes the companion's new value in the same undo step. */
         String pendingAux;
@@ -130,7 +130,7 @@ abstract class SettingsScreen extends GuiScreen {
             return this;
         }
 
-        Entry companion(Supplier<String> get, java.util.function.Consumer<String> set) {
+        Entry companion(Supplier<String> get, Consumer<String> set) {
             this.aux = get;
             this.auxSet = set;
             return this;
@@ -323,12 +323,12 @@ abstract class SettingsScreen extends GuiScreen {
     @Override
     public void initGui() {
         super.initGui();
-        org.lwjgl.input.Keyboard.enableRepeatEvents(true);
+        Keyboard.enableRepeatEvents(true);
     }
 
     @Override
     public void onGuiClosed() {
-        org.lwjgl.input.Keyboard.enableRepeatEvents(false);
+        Keyboard.enableRepeatEvents(false);
         super.onGuiClosed();
     }
 
@@ -481,11 +481,11 @@ abstract class SettingsScreen extends GuiScreen {
             if (by < list.y() || by + ROW > list.y() + list.height()) {
                 continue;
             }
-            Rect button = new Rect(win.x() + win.width() + 3, by, ROW, ROW);
-            boolean over = button.contains(mouseX, mouseY);
-            Ui.box(button, over ? 0xFF55607A : 0xFF3A4152);
-            if (!Ui.icon(Ui.LIBRARY, "textures/icons/art.png", button.x() + 1, button.y() + 1, ROW - 2, ROW - 2, 0xFFFFFFFF)) {
-                fr.drawString("...", button.x() + 1, button.y() + 2, 0xFFFFFF);
+            // The same 20x20 button, with the 16x16 icon two pixels in, as the quest book's own buttons; level with the middle of its row.
+            Rect button = new Rect(win.x() + win.width() + 3, by + (ROW - 20) / 2, 20, 20);
+            Ui.vanillaButton(button, button.contains(mouseX, mouseY));
+            if (!Ui.icon(Ui.LIBRARY, "textures/icons/art.png", button.x() + 2, button.y() + 2, 16, 16, 0xFFFFFFFF)) {
+                fr.drawString("...", button.x() + 7, button.y() + 6, 0xFFFFFF);
             }
             hit.add(new Object[] {button, (Runnable) () -> {
                 commitEdit();

@@ -194,7 +194,7 @@ final class RewardTablesScreen extends GuiScreen {
                 return own;
             }
         }
-        List<ItemStack> icons = new java.util.ArrayList<>();
+        List<ItemStack> icons = new ArrayList<>();
         for (WeightedReward w : t.entries) {
             ItemStack s = RewardsScreen.rewardIcon(w.reward());
             if (s != null && !s.isEmpty()) {
@@ -467,21 +467,51 @@ final class RewardTablesScreen extends GuiScreen {
         fr.drawStringWithShadow("Cancel", cancel.x() + 24, cancel.y() + 6, overCancel ? 0xFFE08A : 0xFFFFFF);
         hits.add(new Object[] {accept, (Runnable) this::accept});
         hits.add(new Object[] {cancel, (Runnable) this::cancel});
+        Rect undo = new Rect(win.x() + 6, accept.y(), 20, 20);
+        Rect redo = new Rect(undo.x() + 24, accept.y(), 20, 20);
+        List<String> historyTip = historyButtons(fr, undo, redo, mouseX, mouseY, hits);
         if (overAccept) {
             pendingTip = List.of("[⇧ + Enter]");
         } else if (overCancel) {
             pendingTip = List.of("[ESC]");
+        } else if (historyTip != null) {
+            pendingTip = historyTip;
         }
 
         TableTip.Content content = null;
         if (pendingTip == null && hoverTable != null) {
             int uses = usage.getOrDefault(hoverTable.id, new int[1])[0];
-            content = TableTip.content(hoverTable, "Used in " + uses + " Quest Rewards", 12, "... %d More. Press Shift to inspect.");
+            content = TableTip.content(hoverTable, "Used in " + uses + " Quest Rewards", 12, "...%d More. Press Shift to Inspect");
         }
         if (!tableTip.draw(fr, content, mouseX, mouseY, width, height) && pendingTip != null) {
             Ui.drawTooltip(fr, pendingTip, mouseX, mouseY, width, height);
         }
         pendingTip = null;
+    }
+
+    /**
+     * Draws the undo and redo buttons of a reward table screen (the quest book's 20x20 buttons, dimmed when there is nothing to undo or
+     * redo) and registers their clicks.
+     *
+     * @return the tooltip of the button the mouse is on, or null
+     */
+    static List<String> historyButtons(FontRenderer fr, Rect undo, Rect redo, int mouseX, int mouseY, List<Object[]> hits) {
+        boolean canUndo = TableEdits.canUndoLocal();
+        boolean canRedo = TableEdits.canRedoLocal();
+        Ui.vanillaButton(undo, canUndo && undo.contains(mouseX, mouseY));
+        Ui.vanillaButton(redo, canRedo && redo.contains(mouseX, mouseY));
+        if (!Ui.icon(Ui.LIBRARY, "textures/icons/undo.png", undo.x() + 2, undo.y() + 2, 16, 16, canUndo ? 0xFFFFFFFF : 0x66FFFFFF)) {
+            fr.drawStringWithShadow("<", undo.x() + 7, undo.y() + 6, canUndo ? 0xFFFFFF : 0x777777);
+        }
+        if (!Ui.icon(Ui.LIBRARY, "textures/icons/redo.png", redo.x() + 2, redo.y() + 2, 16, 16, canRedo ? 0xFFFFFFFF : 0x66FFFFFF)) {
+            fr.drawStringWithShadow(">", redo.x() + 7, redo.y() + 6, canRedo ? 0xFFFFFF : 0x777777);
+        }
+        hits.add(new Object[] {undo, (Runnable) TableEdits::undoLocal});
+        hits.add(new Object[] {redo, (Runnable) TableEdits::redoLocal});
+        if (undo.contains(mouseX, mouseY)) {
+            return List.of("Undo", "§7[Ctrl+Z]");
+        }
+        return redo.contains(mouseX, mouseY) ? List.of("Redo", "§7[Ctrl+Y]") : null;
     }
 
     static void drawField(FontRenderer fr, Rect r, TextEditor edit) {
@@ -995,11 +1025,16 @@ final class RewardTablesScreen extends GuiScreen {
             hits.add(new Object[] {cog, (Runnable) () -> mc.displayGuiScreen(new TableProperties(this, table()))});
             hits.add(new Object[] {plus, (Runnable) () -> menuOpen = !menuOpen});
             hits.add(new Object[] {sort, (Runnable) this::sortPressed});
+            Rect undo = new Rect(win.x() + 6, back.y(), 20, 20);
+            Rect redo = new Rect(undo.x() + 24, back.y(), 20, 20);
+            List<String> historyTip = historyButtons(fr, undo, redo, mouseX, mouseY, hits);
 
             if (menuOpen) {
                 drawAddMenu(fr, plus, mouseX, mouseY);
             } else if (dragging) {
                 drawDragged(fr, table, mouseX, mouseY);
+            } else if (historyTip != null) {
+                Ui.drawTooltip(fr, historyTip, mouseX, mouseY, width, height);
             } else if (sort.contains(mouseX, mouseY)) {
                 Ui.drawTooltip(fr, List.of("Sort into Weight Groups",
                         "§7[Shift+Left Click] Automatic Sorting: " + (ClientPrefs.autoWeightGroups ? "§aOn" : "§cOff")),
@@ -1529,7 +1564,7 @@ final class RewardTablesScreen extends GuiScreen {
         private String dropBoss;
         private String dropMonster;
         private String dropPassive;
-        private final java.util.Map<String, String> initialCrate = new java.util.HashMap<>();
+        private final Map<String, String> initialCrate = new HashMap<>();
 
         TableProperties(GuiScreen parent, RewardTable t) {
             super(parent, RichText.stripCodes(t.title.isEmpty() ? t.id : t.title));
@@ -1574,14 +1609,14 @@ final class RewardTablesScreen extends GuiScreen {
             text("Tags", () -> tagsText, v -> tagsText = v).tip("Tags for the table, separated by commas.");
             number("Empty Weight", false, () -> empty, v -> empty = trim(Math.max(0, Float.parseFloat(v))))
                     .tip("Chance of getting nothing, in the same units as the entry weights.");
-            choice("Hide Tooltip", java.util.List.of("False", "True"), () -> hideTip, v -> hideTip = v).defaults("False");
+            choice("Hide Tooltip", List.of("False", "True"), () -> hideTip, v -> hideTip = v).defaults("False");
             number("Loot Size", true, () -> loot, v -> loot = String.valueOf(Math.max(0, Math.min(100, Integer.parseInt(v)))))
                     .tip("How many things a crate from this table gives.");
-            choice("Use Title", java.util.List.of("False", "True"), () -> useTitle, v -> useTitle = v).defaults("False");
+            choice("Use Title", List.of("False", "True"), () -> useTitle, v -> useTitle = v).defaults("False");
             section("Reward Table \u2192 Loot Crate");
-            text("Color", () -> crateColor, v -> crateColor = v.startsWith("#") ? v.toUpperCase(java.util.Locale.ROOT) : "#" + v.toUpperCase(java.util.Locale.ROOT)).plainText().withSwatch()
+            text("Color", () -> crateColor, v -> crateColor = v.startsWith("#") ? v.toUpperCase(Locale.ROOT) : "#" + v.toUpperCase(Locale.ROOT)).plainText().withSwatch()
                     .tip("Crate color.").defaults("#FFFFFF");
-            choice("Glow", java.util.List.of("False", "True"), () -> crateGlow, v -> crateGlow = v).tip("Crate glows.").defaults("False");
+            choice("Glow", List.of("False", "True"), () -> crateGlow, v -> crateGlow = v).tip("Crate glows.").defaults("False");
             text("ID", () -> crateId, v -> crateId = v).tip("Crate ID.");
             text("Item Name", () -> crateName, v -> crateName = v).tip("Crate item name. Empty uses the table's title.").defaults("");
             section("Reward Table \u2192 Loot Crate \u2192 Entity Drops");
@@ -1596,7 +1631,7 @@ final class RewardTablesScreen extends GuiScreen {
         private void crateChanged(String key, String now) {
             if (!now.equals(initialCrate.get(key))) {
                 TableEdits.record("set_table_prop", args("id", table.id).with("key", key)
-                        .with("value", key.equals("loot_glow") ? now.toLowerCase(java.util.Locale.ROOT) : now));
+                        .with("value", key.equals("loot_glow") ? now.toLowerCase(Locale.ROOT) : now));
             }
         }
 
@@ -1612,10 +1647,10 @@ final class RewardTablesScreen extends GuiScreen {
                 TableEdits.record("set_table_prop", args("id", table.id).with("key", "loot_size").with("value", loot));
             }
             if (!hideTip.equals(initialHideTip)) {
-                TableEdits.record("set_table_prop", args("id", table.id).with("key", "hide_tooltip").with("value", hideTip.toLowerCase(java.util.Locale.ROOT)));
+                TableEdits.record("set_table_prop", args("id", table.id).with("key", "hide_tooltip").with("value", hideTip.toLowerCase(Locale.ROOT)));
             }
             if (!useTitle.equals(initialUseTitle)) {
-                TableEdits.record("set_table_prop", args("id", table.id).with("key", "use_title").with("value", useTitle.toLowerCase(java.util.Locale.ROOT)));
+                TableEdits.record("set_table_prop", args("id", table.id).with("key", "use_title").with("value", useTitle.toLowerCase(Locale.ROOT)));
             }
             if (!tagsText.equals(initialTagsText)) {
                 TableEdits.record("set_table_prop", args("id", table.id).with("key", "tags").with("value", tagsText));

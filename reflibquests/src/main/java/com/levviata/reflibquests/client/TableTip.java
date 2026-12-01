@@ -45,6 +45,11 @@ final class TableTip {
             return body.size() > limit;
         }
 
+        /** How many entries the focused tooltip shows at once: all of them, up to the limit. */
+        int rows() {
+            return Math.min(limit, body.size());
+        }
+
         /** The lines shown while the tooltip is not focused, each with the sprite that goes in front of it (null for none). */
         Shown collapsed() {
             List<String> lines = new ArrayList<>();
@@ -63,11 +68,16 @@ final class TableTip {
                 for (int i = shown; i < body.size(); i++) {
                     hidden += entry.get(i) ? 1 : 0;
                 }
-                lines.add("§f" + String.format(more, hidden));
+                lines.add("§7" + String.format(more, hidden));
                 sprites.add(null);
             }
             lines.addAll(foot);
             for (int i = 0; i < foot.size(); i++) {
+                sprites.add(null);
+            }
+            if (!scrolls()) {
+                // Every table can be inspected, so one that lists everything says so at its bottom.
+                lines.add("§7Press Shift to Inspect");
                 sprites.add(null);
             }
             return new Shown(lines, sprites);
@@ -189,7 +199,7 @@ final class TableTip {
         /** Draws the focused tooltip, or else the hovered one. False when there is neither. */
         boolean draw(FontRenderer fr, Content hovered, int mouseX, int mouseY, int screenW, int screenH) {
             boolean shift = GuiScreen.isShiftKeyDown();
-            if (focused == null && shift && !shiftWasDown && hovered != null && hovered.scrolls()) {
+            if (focused == null && shift && !shiftWasDown && hovered != null) {
                 focused = hovered;
                 anchorX = mouseX;
                 anchorY = mouseY;
@@ -216,25 +226,31 @@ final class TableTip {
             List<ItemStack> sprites = new ArrayList<>();
             lines.add(focused.head());
             sprites.add(null);
-            lines.addAll(focused.body().subList(offset, offset + focused.limit()));
-            sprites.addAll(focused.icons().subList(offset, offset + focused.limit()));
+            lines.addAll(focused.body().subList(offset, offset + focused.rows()));
+            sprites.addAll(focused.icons().subList(offset, offset + focused.rows()));
             lines.addAll(focused.foot());
             for (int i = 0; i < focused.foot().size(); i++) {
                 sprites.add(null);
             }
-            Rect text = Ui.drawTooltipBox(fr, lines, sprites, width + BAR + 2, anchorX, anchorY, screenW, screenH);
-            // The bar runs beside the scrolled lines, which start under the heading.
-            int height = focused.limit() * 11;
-            bar = new Rect(text.x() + width + 2, text.y() + 12, BAR, height);
-            thumb = Math.max(8, height * focused.limit() / focused.body().size());
-            int ty = bar.y() + (bar.height() - thumb) * offset / Math.max(1, max());
+            boolean scrolls = focused.scrolls();
+            Rect text = Ui.drawTooltipBox(fr, lines, sprites, width + (scrolls ? BAR + 2 : 0), anchorX, anchorY, screenW, screenH);
+            // The bar runs beside the scrolled lines, which start under the heading; a table that fits has none.
+            int height = focused.rows() * 11;
+            int ty = 0;
+            if (scrolls) {
+                bar = new Rect(text.x() + width + 2, text.y() + 12, BAR, height);
+                thumb = Math.max(8, height * focused.rows() / focused.body().size());
+                ty = bar.y() + (bar.height() - thumb) * offset / Math.max(1, max());
+            } else {
+                bar = null;
+            }
 
             // Which entry the mouse is on: its row is lit and, once the mouse rests, it shows the item's own tooltip.
             hoverStack = ItemStack.EMPTY;
             Reward hoverReward = null;
             int hoverY = 0;
             if (!contentDrag.dragging() && !barDrag && mouseX >= text.x() && mouseX < text.x() + width) {
-                for (int k = 0; k < focused.limit(); k++) {
+                for (int k = 0; k < focused.rows(); k++) {
                     int ry = text.y() + 12 + k * 11;
                     Reward rw = focused.rewards().get(offset + k);
                     if (rw != null && mouseY >= ry - 1 && mouseY < ry + 10) {
@@ -251,8 +267,10 @@ final class TableTip {
             if (hoverReward != null) {
                 Gui.drawRect(text.x() - 1, hoverY - 1, text.x() + width + 1, hoverY + 10, 0x40FFFFFF);
             }
-            Gui.drawRect(bar.x(), bar.y(), bar.x() + BAR, bar.y() + bar.height(), 0xFF373737);
-            Gui.drawRect(bar.x() + 1, ty, bar.x() + BAR - 1, ty + thumb, 0xFFC6C6C6);
+            if (bar != null) {
+                Gui.drawRect(bar.x(), bar.y(), bar.x() + BAR, bar.y() + bar.height(), 0xFF373737);
+                Gui.drawRect(bar.x() + 1, ty, bar.x() + BAR - 1, ty + thumb, 0xFFC6C6C6);
+            }
             net.minecraft.client.renderer.GlStateManager.enableDepth();
             net.minecraft.client.renderer.GlStateManager.popMatrix();
             if (hoverReward != null) {
@@ -272,7 +290,7 @@ final class TableTip {
         }
 
         private int max() {
-            return focused == null ? 0 : Math.max(0, focused.body().size() - focused.limit());
+            return focused == null ? 0 : Math.max(0, focused.body().size() - focused.rows());
         }
 
         boolean press(int mouseX, int mouseY, int button) {

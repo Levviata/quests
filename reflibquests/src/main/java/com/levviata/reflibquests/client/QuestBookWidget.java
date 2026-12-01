@@ -2276,7 +2276,7 @@ final class QuestBookWidget extends Widget {
     }
 
     private String bezierQuest = "";
-    private final java.util.Map<String, double[]> bezierPts = new java.util.LinkedHashMap<>();
+    private final Map<String, double[]> bezierPts = new java.util.LinkedHashMap<>();
 
     private String bezierGrabDep = "";
     private int bezierGrabIndex;
@@ -2308,7 +2308,7 @@ final class QuestBookWidget extends Widget {
         Quest q = book == null ? null : book.quest(bezierQuest);
         if (accept && q != null) {
             DataNode.Compound points = DataNode.Compound.empty();
-            for (java.util.Map.Entry<String, double[]> e : bezierPts.entrySet()) {
+            for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
                 Quest dep = book.quest(e.getKey());
                 double[] c = e.getValue();
                 boolean straight = dep != null && c[0] == dep.x && c[1] == dep.y && c[2] == q.x && c[3] == q.y;
@@ -2329,7 +2329,7 @@ final class QuestBookWidget extends Widget {
     }
 
     private Object[] handleAt(ViewTransform v, int mouseX, int mouseY) {
-        for (java.util.Map.Entry<String, double[]> e : bezierPts.entrySet()) {
+        for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
             double[] c = e.getValue();
             for (int i = 1; i >= 0; i--) {
                 double hx = v.screenX(c[i * 2] * GRID);
@@ -2347,7 +2347,7 @@ final class QuestBookWidget extends Widget {
         if (q == null) {
             return;
         }
-        for (java.util.Map.Entry<String, double[]> e : bezierPts.entrySet()) {
+        for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
             Quest dep = book.quest(e.getKey());
             if (dep == null) {
                 continue;
@@ -2362,7 +2362,7 @@ final class QuestBookWidget extends Widget {
                 lineBetween(ax, ay, hx, hy, 0xAA7678B8);
             }
         }
-        for (java.util.Map.Entry<String, double[]> e : bezierPts.entrySet()) {
+        for (Map.Entry<String, double[]> e : bezierPts.entrySet()) {
             double[] c = e.getValue();
             for (int i = 0; i < 2; i++) {
                 double hx = v.screenX(c[i * 2] * GRID);
@@ -3101,29 +3101,29 @@ final class QuestBookWidget extends Widget {
         fr.drawStringWithShadow(label, x + 9 - fr.getStringWidth(label) / 2, y + 5, 0xCCCCCC);
     }
 
-    private static final java.util.Map<String, String> TASK_BADGES = java.util.Map.ofEntries(
-            java.util.Map.entry("kill", "item:minecraft:iron_sword"),
-            java.util.Map.entry("dimension", "lib:globe"),
-            java.util.Map.entry("biome", "lib:map"),
-            java.util.Map.entry("structure", "lib:marker"),
-            java.util.Map.entry("location", "lib:map2"),
-            java.util.Map.entry("advancement", "lib:star"),
-            java.util.Map.entry("stat", "lib:notes"),
-            java.util.Map.entry("observation", "lib:visibility_show"),
-            java.util.Map.entry("interaction", "lib:keyboard"),
-            java.util.Map.entry("gamestage", "lib:controller"),
-            java.util.Map.entry("custom", "lib:color_hsb"));
+    private static final Map<String, String> TASK_BADGES = Map.ofEntries(
+            Map.entry("kill", "item:minecraft:iron_sword"),
+            Map.entry("dimension", "lib:globe"),
+            Map.entry("biome", "lib:map"),
+            Map.entry("structure", "lib:marker"),
+            Map.entry("location", "lib:map2"),
+            Map.entry("advancement", "lib:star"),
+            Map.entry("stat", "lib:notes"),
+            Map.entry("observation", "lib:visibility_show"),
+            Map.entry("interaction", "lib:keyboard"),
+            Map.entry("gamestage", "lib:controller"),
+            Map.entry("custom", "lib:color_hsb"));
 
-    private static final java.util.Map<String, String> REWARD_BADGES = java.util.Map.ofEntries(
-            java.util.Map.entry("command", "item:minecraft:command_block"),
-            java.util.Map.entry("toast", "lib:chat"),
-            java.util.Map.entry("advancement", "lib:star"),
-            java.util.Map.entry("gamestage", "lib:controller"),
-            java.util.Map.entry("custom", "lib:color_hsb"),
-            java.util.Map.entry("choice", "lib:sort_az"),
-            java.util.Map.entry("random", "lib:dice"),
-            java.util.Map.entry("loot", "lib:money_bag"),
-            java.util.Map.entry("all_table", "shape:equals"));
+    private static final Map<String, String> REWARD_BADGES = Map.ofEntries(
+            Map.entry("command", "item:minecraft:command_block"),
+            Map.entry("toast", "lib:chat"),
+            Map.entry("advancement", "lib:star"),
+            Map.entry("gamestage", "lib:controller"),
+            Map.entry("custom", "lib:color_hsb"),
+            Map.entry("choice", "lib:sort_az"),
+            Map.entry("random", "lib:dice"),
+            Map.entry("loot", "lib:money_bag"),
+            Map.entry("all_table", "shape:equals"));
 
     /**
      * Small type badge in the top left corner of a 16x16 slot whose icon is drawn at (x + 1, y + 1). The top right is
@@ -3283,7 +3283,7 @@ final class QuestBookWidget extends Widget {
             case "all_table": {
 
                 QuestBook qb = ClientQuests.book();
-                com.levviata.reflibquests.model.Definitions.RewardTable table = qb == null ? null : qb.tables().get(com.levviata.reflibquests.io.Ids.tableId(pm));
+                RewardTable table = qb == null ? null : qb.tables().get(com.levviata.reflibquests.io.Ids.tableId(pm));
                 if (table != null && !table.entries.isEmpty() && !table.entries.get(0).reward().type().equals(rw.type())) {
                     Reward first = table.entries.get(0).reward();
                     if (first.type().equals("xp") || first.type().equals("xp_levels")) {
@@ -3361,7 +3361,7 @@ final class QuestBookWidget extends Widget {
 
     private static TableTip.Content tableTip(RewardTable table, Reward rw) {
         String head = table.title.isEmpty() ? QuestText.reward(rw) : RichText.toRainbowAware(table.title);
-        return TableTip.content(table, head, 14, "... %d More. Press Shift to inspect.");
+        return TableTip.content(table, head, 14, "...%d More. Press Shift to Inspect");
     }
 
     private static String inlineKind = "";
@@ -3710,7 +3710,7 @@ final class QuestBookWidget extends Widget {
                 tip.append("\n§7").append(Math.min(p.taskProgress(t.id()), t.maxProgress())).append(" / ").append(t.maxProgress());
             }
             final String taskId = t.id();
-            final Definitions.Task taskRef = t;
+            final Task taskRef = t;
             if (!bookmarkable.isEmpty()) {
                 itemSlots.add(new ItemSlot(new Rect(sx, sy, 18, 18), bookmarkable));
             }
@@ -4256,7 +4256,7 @@ final class QuestBookWidget extends Widget {
                 notice("Link blocked: only http and https links open");
                 return;
             }
-            final net.minecraft.client.gui.GuiScreen back = mc().currentScreen;
+            final GuiScreen back = mc().currentScreen;
             final String url = value;
             mc().displayGuiScreen(new net.minecraft.client.gui.GuiConfirmOpenLink((result, id) -> {
                 if (result) {
@@ -5278,7 +5278,7 @@ final class QuestBookWidget extends Widget {
     }
 
     private final List<Quest> linkNodes = new ArrayList<>();
-    private final java.util.Map<Quest, String> linkIds = new java.util.IdentityHashMap<>();
+    private final Map<Quest, String> linkIds = new java.util.IdentityHashMap<>();
 
     private void refreshLinkNodes(QuestBook book, Chapter chapter) {
         linkNodes.clear();
@@ -5525,7 +5525,7 @@ final class QuestBookWidget extends Widget {
                 boxY0 = mouseY;
                 return true;
             }
-            boolean alt = org.lwjgl.input.Keyboard.isKeyDown(Keyboard.KEY_LMENU) || org.lwjgl.input.Keyboard.isKeyDown(Keyboard.KEY_RMENU);
+            boolean alt = Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
             if (button == 0 && alt && hit == null) {
                 Chapter here = currentChapter(ClientQuests.book());
                 Definitions.ChapterImage image = here == null ? null : imageAt(here, viewFor(here, mapRect()), mouseX, mouseY, true);

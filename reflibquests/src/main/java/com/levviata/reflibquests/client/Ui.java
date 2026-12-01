@@ -38,11 +38,11 @@ final class Ui {
         return true;
     }
 
-    private static final Map<String, net.minecraft.util.ResourceLocation> PLUS = new HashMap<>();
+    private static final Map<String, ResourceLocation> PLUS = new HashMap<>();
 
     /** The library's add icon recoloured as FTB's paste entries show it: "nodeps" is dark green, "link" is the dark one. */
     static boolean plus(String variant, double x, double y, double size) {
-        net.minecraft.util.ResourceLocation tex = PLUS.get(variant);
+        ResourceLocation tex = PLUS.get(variant);
         if (tex == null) {
             byte[] raw = QuestArt.available() ? SuppliedAssets.read(LIBRARY, "textures/icons/add.png") : null;
             if (raw == null) {
@@ -302,7 +302,7 @@ final class Ui {
         }
     }
 
-    private static final java.util.Map<String, java.awt.image.BufferedImage[]> SHAPE_PIXELS = new java.util.HashMap<>();
+    private static final Map<String, java.awt.image.BufferedImage[]> SHAPE_PIXELS = new HashMap<>();
 
     /** Whether a quest shape's art has a pixel at this point, given as fractions of the node's width and height. */
     static boolean shapeCovers(String shape, double fx, double fy) {
@@ -350,11 +350,11 @@ final class Ui {
                 net.minecraft.client.renderer.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
                 net.minecraft.client.renderer.GlStateManager.SourceFactor.ONE, net.minecraft.client.renderer.GlStateManager.DestFactor.ZERO);
         net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, alpha);
-        net.minecraft.client.gui.Gui.drawModalRectWithCustomSizedTexture(x, y, 1, hover ? 226 : 208, 11, 17, 256, 256);
+        Gui.drawModalRectWithCustomSizedTexture(x, y, 1, hover ? 226 : 208, 11, 17, 256, 256);
         net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
-    private static final net.minecraft.client.gui.Gui GUI = new net.minecraft.client.gui.Gui();
+    private static final Gui GUI = new Gui();
     private static final ResourceLocation WIDGETS = new ResourceLocation("textures/gui/widgets.png");
 
     static void vanillaButton(Rect r, boolean hover) {
@@ -399,7 +399,7 @@ final class Ui {
                 String cells = HEADING_ARROW_ROWS[row];
                 for (int col = 0; col < cells.length(); col++) {
                     if (cells.charAt(col) == '#') {
-                        net.minecraft.client.gui.Gui.drawRect(cx + col, y + 1 + row, cx + col + 1, y + 2 + row, HEADING_ARROW_COLOR);
+                        Gui.drawRect(cx + col, y + 1 + row, cx + col + 1, y + 2 + row, HEADING_ARROW_COLOR);
                     }
                 }
             }
