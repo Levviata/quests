@@ -6,19 +6,25 @@
 package com.levviata.reflibquests.client;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Function;
+import java.util.Map;
 
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+import org.lwjgl.input.Keyboard;
 
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.model.Definitions.Reward;
 import com.levviata.reflibquests.model.Definitions.RewardTable;
+import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.Definitions.WeightGroup;
 import com.levviata.reflibquests.model.Definitions.WeightedReward;
 import com.levviata.reflibquests.model.WeightGroups;
@@ -32,33 +38,43 @@ final class TableTip {
      * The tooltip's parts. {@code body} is the scrollable list, of which {@code limit} lines show; {@code entry} says
      * which of its lines are rewards rather than group titles; {@code more} counts the rewards left out.
      */
-    record Content(String head, List<String> body, List<Boolean> entry, List<String> foot, int limit, String more) {
+    record Content(String head, List<String> body, List<Boolean> entry, List<Reward> rewards, List<ItemStack> icons, List<String> foot, int limit,
+            String more) {
 
         boolean scrolls() {
             return body.size() > limit;
         }
 
-        /** The lines shown while the tooltip is not focused. */
-        List<String> collapsed() {
-            List<String> out = new ArrayList<>();
-            out.add(head);
+        /** The lines shown while the tooltip is not focused, each with the sprite that goes in front of it (null for none). */
+        Shown collapsed() {
+            List<String> lines = new ArrayList<>();
+            List<ItemStack> sprites = new ArrayList<>();
+            lines.add(head);
+            sprites.add(null);
             int shown = Math.min(limit, body.size());
             // A group title with none of its rewards under it says nothing, so it is left out too.
             if (scrolls() && shown > 0 && !entry.get(shown - 1)) {
                 shown--;
             }
-            out.addAll(body.subList(0, shown));
+            lines.addAll(body.subList(0, shown));
+            sprites.addAll(icons.subList(0, shown));
             if (scrolls()) {
                 int hidden = 0;
                 for (int i = shown; i < body.size(); i++) {
                     hidden += entry.get(i) ? 1 : 0;
                 }
-                out.add("§7" + String.format(more, hidden));
+                lines.add("§f" + String.format(more, hidden));
+                sprites.add(null);
             }
-            out.addAll(foot);
-            return out;
+            lines.addAll(foot);
+            for (int i = 0; i < foot.size(); i++) {
+                sprites.add(null);
+            }
+            return new Shown(lines, sprites);
         }
     }
+
+    record Shown(List<String> lines, List<ItemStack> icons) {}
 
     private TableTip() {}
 
@@ -72,9 +88,38 @@ final class TableTip {
                 + Ui.RAINBOW_END + "§r§7 " + percent(WeightGroups.chance(t, g.weight())) + " Weight";
     }
 
-    static Content content(RewardTable t, String head, Function<Reward, String> name, int limit, String more) {
+    private record Named(String name, ItemStack icon, ItemStack stack) {}
+
+    private static final Map<Reward, Named> NAMES = new IdentityHashMap<>();
+
+    /** The reward's name as its item shows it, in the item's own color, behind the amount; other rewards keep their plain text. */
+    private static Named named(Reward rw) {
+        if (NAMES.size() > 400) {
+            NAMES.clear();
+        }
+        return NAMES.computeIfAbsent(rw, r -> {
+            if (!r.type().equals("item")) {
+                ItemStack icon = RewardsScreen.rewardIcon(r);
+                return new Named("§7" + QuestText.reward(r), icon, null);
+            }
+            int count = (int) Math.min(Integer.MAX_VALUE, Task.itemCount(r.params()));
+            int bonus = Math.max(0, r.params().getInt("random_bonus", 0));
+            String amount = bonus > 0 ? count + "-" + (count + bonus) + "x " : count > 1 ? count + "x " : "";
+            String prefix = amount.isEmpty() ? "" : "§f" + amount + "§r";
+            ItemStack stack = QuestText.stackOf(r.params().get("item"));
+            if (stack == null) {
+                return new Named(prefix + QuestText.itemName(r.params().get("item")), new ItemStack(Blocks.BARRIER), null);
+            }
+            List<String> lines = stack.getTooltip(Minecraft.getMinecraft().player, net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
+            return new Named(prefix + (lines.isEmpty() ? stack.getDisplayName() : lines.get(0)), stack, stack);
+        });
+    }
+
+    static Content content(RewardTable t, String head, int limit, String more) {
         List<String> body = new ArrayList<>();
         List<Boolean> entry = new ArrayList<>();
+        List<Reward> rewards = new ArrayList<>();
+        List<ItemStack> icons = new ArrayList<>();
         for (WeightGroup g : t.groups) {
             List<WeightedReward> members = WeightGroups.members(t, g);
             if (members.isEmpty()) {
@@ -82,20 +127,29 @@ final class TableTip {
             }
             body.add(groupLine(t, g));
             entry.add(false);
-            for (int i = 0; i < members.size(); i++) {
-                body.add("§7" + (i == 0 ? "- " : " - ") + name.apply(members.get(i).reward()));
+            rewards.add(null);
+            icons.add(null);
+            // Every member sits the same distance in from the group's title, first, middle and last alike: the sprite is the indent.
+            for (WeightedReward w : members) {
+                Named n = named(w.reward());
+                body.add(n.name());
                 entry.add(true);
+                rewards.add(w.reward());
+                icons.add(n.icon());
             }
         }
         for (WeightedReward w : WeightGroups.loose(t)) {
-            body.add("§7- " + name.apply(w.reward()) + " §8[" + percent(WeightGroups.chance(t, w.weight())) + "]");
+            Named n = named(w.reward());
+            body.add(n.name() + " §8[" + percent(WeightGroups.chance(t, w.weight())) + "]");
             entry.add(true);
+            rewards.add(w.reward());
+            icons.add(n.icon());
         }
         List<String> foot = new ArrayList<>();
         if (t.emptyWeight > 0 && WeightGroups.totalWeight(t) > 0) {
             foot.add("§7- Nothing §8[" + percent(WeightGroups.chance(t, t.emptyWeight)) + "]");
         }
-        return new Content(head, body, entry, foot, limit, more);
+        return new Content(head, body, entry, rewards, icons, foot, limit, more);
     }
 
     /**
@@ -117,6 +171,7 @@ final class TableTip {
         private boolean barDrag;
         private Rect bar;
         private int thumb;
+        private ItemStack hoverStack = ItemStack.EMPTY;
 
         boolean focused() {
             return focused != null;
@@ -127,6 +182,7 @@ final class TableTip {
             pressed = false;
             barDrag = false;
             bar = null;
+            hoverStack = ItemStack.EMPTY;
             contentDrag.release();
         }
 
@@ -144,34 +200,74 @@ final class TableTip {
                 if (hovered == null) {
                     return false;
                 }
-                Ui.drawTooltip(fr, hovered.collapsed(), mouseX, mouseY, screenW, screenH);
+                Shown shown = hovered.collapsed();
+                Ui.drawTooltip(fr, shown.lines(), shown.icons(), mouseX, mouseY, screenW, screenH);
                 return true;
             }
             int width = Ui.width(fr, focused.head());
-            for (String line : focused.body()) {
-                width = Math.max(width, Ui.width(fr, line));
+            for (int i = 0; i < focused.body().size(); i++) {
+                width = Math.max(width, Ui.width(fr, focused.body().get(i)) + (Ui.hasSprite(focused.icons(), i) ? Ui.TIP_INDENT : 0));
             }
             for (String line : focused.foot()) {
                 width = Math.max(width, Ui.width(fr, line));
             }
             offset = Math.max(0, Math.min(max(), offset));
             List<String> lines = new ArrayList<>();
+            List<ItemStack> sprites = new ArrayList<>();
             lines.add(focused.head());
+            sprites.add(null);
             lines.addAll(focused.body().subList(offset, offset + focused.limit()));
+            sprites.addAll(focused.icons().subList(offset, offset + focused.limit()));
             lines.addAll(focused.foot());
-            Rect text = Ui.drawTooltipBox(fr, lines, width + BAR + 2, anchorX, anchorY, screenW, screenH);
+            for (int i = 0; i < focused.foot().size(); i++) {
+                sprites.add(null);
+            }
+            Rect text = Ui.drawTooltipBox(fr, lines, sprites, width + BAR + 2, anchorX, anchorY, screenW, screenH);
             // The bar runs beside the scrolled lines, which start under the heading.
             int height = focused.limit() * 11;
             bar = new Rect(text.x() + width + 2, text.y() + 12, BAR, height);
             thumb = Math.max(8, height * focused.limit() / focused.body().size());
             int ty = bar.y() + (bar.height() - thumb) * offset / Math.max(1, max());
+
+            // Which entry the mouse is on: its row is lit and, once the mouse rests, it shows the item's own tooltip.
+            hoverStack = ItemStack.EMPTY;
+            Reward hoverReward = null;
+            int hoverY = 0;
+            if (!contentDrag.dragging() && !barDrag && mouseX >= text.x() && mouseX < text.x() + width) {
+                for (int k = 0; k < focused.limit(); k++) {
+                    int ry = text.y() + 12 + k * 11;
+                    Reward rw = focused.rewards().get(offset + k);
+                    if (rw != null && mouseY >= ry - 1 && mouseY < ry + 10) {
+                        hoverReward = rw;
+                        hoverY = ry;
+                        hoverStack = named(rw).stack() == null ? ItemStack.EMPTY : named(rw).stack();
+                        break;
+                    }
+                }
+            }
             net.minecraft.client.renderer.GlStateManager.pushMatrix();
             net.minecraft.client.renderer.GlStateManager.translate(0, 0, 310);
             net.minecraft.client.renderer.GlStateManager.disableDepth();
+            if (hoverReward != null) {
+                Gui.drawRect(text.x() - 1, hoverY - 1, text.x() + width + 1, hoverY + 10, 0x40FFFFFF);
+            }
             Gui.drawRect(bar.x(), bar.y(), bar.x() + BAR, bar.y() + bar.height(), 0xFF373737);
             Gui.drawRect(bar.x() + 1, ty, bar.x() + BAR - 1, ty + thumb, 0xFFC6C6C6);
             net.minecraft.client.renderer.GlStateManager.enableDepth();
             net.minecraft.client.renderer.GlStateManager.popMatrix();
+            if (hoverReward != null) {
+                // The tooltip the item has on an item task: its own lines, the recipe hint and the JEI bookmark hint.
+                List<String> tip = new ArrayList<>();
+                if (!hoverStack.isEmpty()) {
+                    int count = (int) Math.min(Integer.MAX_VALUE, Task.itemCount(hoverReward.params()));
+                    for (String line : QuestBookWidget.itemTip(hoverStack, JeiBridge.available(), count).split("\n")) {
+                        tip.add(line);
+                    }
+                } else {
+                    tip.add(QuestText.reward(hoverReward));
+                }
+                Ui.drawTooltip(fr, tip, mouseX, mouseY, screenW, screenH);
+            }
             return true;
         }
 
@@ -214,7 +310,12 @@ final class TableTip {
                 if (barDrag) {
                     barDrag = false;
                 } else if (!contentDrag.release()) {
+                    // A plain click on an entry shows its recipe; anywhere else it ends the focus.
+                    ItemStack clicked = hoverStack;
                     cancel();
+                    if (!clicked.isEmpty() && JeiBridge.available()) {
+                        JeiBridge.showRecipes(clicked);
+                    }
                 }
             }
             return true;
@@ -226,6 +327,26 @@ final class TableTip {
             }
             offset = Math.max(0, Math.min(max(), offset - Integer.signum(direction)));
             return true;
+        }
+
+        /** JEI's recipe, uses and bookmark keys on the entry under the mouse; taken only while the tooltip is focused. */
+        boolean key(int keyCode) {
+            if (focused == null || hoverStack.isEmpty() || !JeiBridge.available()) {
+                return false;
+            }
+            if (JeiBridge.matches("showRecipe", keyCode, Keyboard.KEY_R)) {
+                JeiBridge.showRecipes(hoverStack);
+                return true;
+            }
+            if (JeiBridge.matches("showUses", keyCode, Keyboard.KEY_U)) {
+                JeiBridge.showUses(hoverStack);
+                return true;
+            }
+            if (JeiBridge.matches("bookmark", keyCode, Keyboard.KEY_A)) {
+                JeiBridge.bookmark(hoverStack);
+                return true;
+            }
+            return false;
         }
 
         private void follow(int mouseY) {

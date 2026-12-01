@@ -68,6 +68,9 @@ abstract class SettingsScreen extends GuiScreen {
 
         boolean swatch;
 
+        /** Draws a button right of the panel that opens the image selector on this row's value. */
+        boolean imagePicker;
+
         /** A second stored value that changes together with this row's (like a Match row's type); undo and redo restore it too. */
         Supplier<String> aux;
 
@@ -135,6 +138,11 @@ abstract class SettingsScreen extends GuiScreen {
 
         Entry withSwatch() {
             this.swatch = true;
+            return this;
+        }
+
+        Entry withImagePicker() {
+            this.imagePicker = true;
             return this;
         }
     }
@@ -380,6 +388,7 @@ abstract class SettingsScreen extends GuiScreen {
         scissor(list);
         int valueX = list.x() + valueOffset();
         int rowWidth = list.width() - (maxScroll > 0 ? 12 : 0);
+        List<Object[]> sideButtons = new ArrayList<>();
         for (Object[] row : rows) {
             Entry e = (Entry) row[0];
             int y = list.y() + (Integer) row[1] - scroll;
@@ -459,8 +468,30 @@ abstract class SettingsScreen extends GuiScreen {
                 hit.add(new Object[] {back, (Runnable) () -> change(e, restore)});
             }
             hit.add(new Object[] {line, (Runnable) () -> activate(e)});
+            if (e.imagePicker && e.kind != Kind.SECTION) {
+                sideButtons.add(new Object[] {e, line.y()});
+            }
         }
         unscissor();
+
+        // Outside the panel, 3px from it, level with the row it belongs to; skipped while the row is scrolled out of the list.
+        for (Object[] side : sideButtons) {
+            Entry e = (Entry) side[0];
+            int by = (Integer) side[1];
+            if (by < list.y() || by + ROW > list.y() + list.height()) {
+                continue;
+            }
+            Rect button = new Rect(win.x() + win.width() + 3, by, ROW, ROW);
+            boolean over = button.contains(mouseX, mouseY);
+            Ui.box(button, over ? 0xFF55607A : 0xFF3A4152);
+            if (!Ui.icon(Ui.LIBRARY, "textures/icons/art.png", button.x() + 1, button.y() + 1, ROW - 2, ROW - 2, 0xFFFFFFFF)) {
+                fr.drawString("...", button.x() + 1, button.y() + 2, 0xFFFFFF);
+            }
+            hit.add(new Object[] {button, (Runnable) () -> {
+                commitEdit();
+                mc.displayGuiScreen(SelectorScreen.images(this, v -> change(e, v)).preselectImage(e.get.get()));
+            }});
+        }
 
         Rect accept = new Rect(win.x() + win.width() - 5 - 62 - 5 - 62, win.y() + win.height() - 24, 62, 20);
         Rect cancel = new Rect(win.x() + win.width() - 5 - 62, win.y() + win.height() - 24, 62, 20);

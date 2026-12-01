@@ -60,6 +60,13 @@ final class TableEdits {
     }
 
     static void record(String op, DataNode.Compound args) {
+        if (active != null && TABLE_OPS.contains(op)) {
+            active.undo.addFirst(snapshot());
+            while (active.undo.size() > HISTORY) {
+                active.undo.removeLast();
+            }
+            active.redo.clear();
+        }
         ChangeLog.addFor(op, args);
         QuestBook book = ClientQuests.book();
         if (book != null) {
@@ -148,6 +155,9 @@ final class TableEdits {
         private final int undoNotes = ChangeLog.undoSize();
         private final java.util.Map<String, com.levviata.reflibquests.model.Definitions.RewardTable> tables = new java.util.LinkedHashMap<>();
         private boolean open = true;
+        private final java.util.ArrayDeque<Snap> undo = new java.util.ArrayDeque<>();
+        private final java.util.ArrayDeque<Snap> redo = new java.util.ArrayDeque<>();
+        private final Mark outer = active;
 
         private Mark() {
             QuestBook book = ClientQuests.book();
@@ -155,7 +165,90 @@ final class TableEdits {
                 book.tables().forEach((id, t) -> tables.put(id, com.levviata.reflibquests.model.DeepCopy.table(t)));
             }
             holds++;
+            active = this;
         }
+    }
+
+    private static final Set<String> TABLE_OPS = Set.of(
+            "create_table", "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry", "set_table_groups");
+    private static final int HISTORY = 100;
+
+    /** The reward table session that is open right now; undo and redo here only reach edits made since it opened. */
+    private static Mark active;
+
+    private record Snap(java.util.Map<String, com.levviata.reflibquests.model.Definitions.RewardTable> tables, List<Op> pending, int log) {}
+
+    private static Snap snapshot() {
+        java.util.Map<String, com.levviata.reflibquests.model.Definitions.RewardTable> copy = new java.util.LinkedHashMap<>();
+        QuestBook book = ClientQuests.book();
+        if (book != null) {
+            book.tables().forEach((id, t) -> copy.put(id, com.levviata.reflibquests.model.DeepCopy.table(t)));
+        }
+        return new Snap(copy, new ArrayList<>(PENDING), ChangeLog.size());
+    }
+
+    private static void restore(Snap snap) {
+        QuestBook book = ClientQuests.book();
+        if (book != null) {
+            book.tables().clear();
+            snap.tables().forEach((id, t) -> book.tables().put(id, com.levviata.reflibquests.model.DeepCopy.table(t)));
+        }
+        PENDING.clear();
+        PENDING.addAll(snap.pending());
+        if (PENDING.isEmpty()) {
+            try {
+                Files.deleteIfExists(file());
+            } catch (IOException ex) {
+                ReflibQuestsMod.LOGGER.warn("Cannot remove the pending quest edits: {}", ex.getMessage());
+            }
+        } else {
+            persist();
+        }
+    }
+
+    static boolean canUndoLocal() {
+        return active != null && !active.undo.isEmpty();
+    }
+
+    static boolean canRedoLocal() {
+        return active != null && !active.redo.isEmpty();
+    }
+
+    /** Undoes the last reward table edit of the open session; false when there is nothing to undo. */
+    static boolean undoLocal() {
+        if (!canUndoLocal()) {
+            return false;
+        }
+        active.redo.addFirst(snapshot());
+        restore(active.undo.removeFirst());
+        ChangeLog.add("Undo", "", "");
+        return true;
+    }
+
+    static boolean redoLocal() {
+        if (!canRedoLocal()) {
+            return false;
+        }
+        active.undo.addFirst(snapshot());
+        restore(active.redo.removeFirst());
+        ChangeLog.add("Redo", "", "");
+        return true;
+    }
+
+    /** Handles Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z for the reward table screens; true when the key was one of them. */
+    static boolean historyKey(int keyCode, boolean ctrl, boolean shift) {
+        if (!ctrl) {
+            return false;
+        }
+        if (keyCode == org.lwjgl.input.Keyboard.KEY_Y || keyCode == org.lwjgl.input.Keyboard.KEY_Z && shift) {
+            redoLocal();
+            return true;
+        }
+        if (keyCode == org.lwjgl.input.Keyboard.KEY_Z) {
+            undoLocal();
+            return true;
+        }
+        return false;
     }
 
     private static int holds;
@@ -168,6 +261,9 @@ final class TableEdits {
         if (m.open) {
             m.open = false;
             holds = Math.max(0, holds - 1);
+            if (active == m) {
+                active = m.outer;
+            }
         }
     }
 
@@ -177,6 +273,9 @@ final class TableEdits {
         }
         m.open = false;
         holds = Math.max(0, holds - 1);
+        if (active == m) {
+            active = m.outer;
+        }
         QuestBook book = ClientQuests.book();
         if (book != null) {
             book.tables().clear();

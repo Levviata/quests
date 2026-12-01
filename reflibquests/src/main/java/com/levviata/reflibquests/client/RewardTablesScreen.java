@@ -476,7 +476,7 @@ final class RewardTablesScreen extends GuiScreen {
         TableTip.Content content = null;
         if (pendingTip == null && hoverTable != null) {
             int uses = usage.getOrDefault(hoverTable.id, new int[1])[0];
-            content = TableTip.content(hoverTable, "Used in " + uses + " Quest Rewards", QuestText::reward, 12, "...and %d more");
+            content = TableTip.content(hoverTable, "Used in " + uses + " Quest Rewards", 12, "... %d More. Press Shift to inspect.");
         }
         if (!tableTip.draw(fr, content, mouseX, mouseY, width, height) && pendingTip != null) {
             Ui.drawTooltip(fr, pendingTip, mouseX, mouseY, width, height);
@@ -670,6 +670,12 @@ final class RewardTablesScreen extends GuiScreen {
     protected void keyTyped(char typed, int keyCode) throws IOException {
         if (keyCode == Keyboard.KEY_ESCAPE && tableTip.focused()) {
             tableTip.cancel();
+            return;
+        }
+        if (tableTip.key(keyCode)) {
+            return;
+        }
+        if (editingId.isEmpty() && TableEdits.historyKey(keyCode, isCtrlKeyDown(), isShiftKeyDown())) {
             return;
         }
         if (!editingId.isEmpty()) {
@@ -1464,6 +1470,9 @@ final class RewardTablesScreen extends GuiScreen {
                 if (keyCode == Keyboard.KEY_ESCAPE) {
                     stopDrag();
                 }
+                return;
+            }
+            if (field == Field.NONE && TableEdits.historyKey(keyCode, isCtrlKeyDown(), isShiftKeyDown())) {
                 return;
             }
             if (field != Field.NONE) {

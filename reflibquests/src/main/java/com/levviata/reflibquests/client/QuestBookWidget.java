@@ -730,6 +730,10 @@ final class QuestBookWidget extends Widget {
     private static String lastPropsQuest = "";
 
     private final List<Hit> hits = new ArrayList<>();
+    /** Item task and item reward slots drawn this frame: the bookmark key works on them. */
+    private final List<ItemSlot> itemSlots = new ArrayList<>();
+
+    private record ItemSlot(Rect rect, ItemStack stack) {}
 
     /** A reward slot showing a reward table, whose tooltip Shift can focus. */
     private record TableSlot(Rect rect, TableTip.Content content) {}
@@ -956,6 +960,7 @@ final class QuestBookWidget extends Widget {
     @Override
     protected void drawSelf(int mouseX, int mouseY, float partialTicks) {
         hits.clear();
+        itemSlots.clear();
         tableSlots.clear();
         FontRenderer fr = mc().fontRenderer;
         QuestArt.background(bounds);
@@ -3320,15 +3325,15 @@ final class QuestBookWidget extends Widget {
         }
     }
 
-    private static String itemTip(ItemStack stack, boolean recipeHint) {
+    static String itemTip(ItemStack stack, boolean recipeHint) {
         return itemTip(stack, recipeHint, 1);
     }
 
-    private static String itemTip(ItemStack stack, boolean recipeHint, int count) {
+    static String itemTip(ItemStack stack, boolean recipeHint, int count) {
         return itemTip(stack, recipeHint, count, "");
     }
 
-    private static String itemTip(ItemStack stack, boolean recipeHint, int count, String underName) {
+    static String itemTip(ItemStack stack, boolean recipeHint, int count, String underName) {
         StringBuilder sb = new StringBuilder();
         List<String> lines = stack.getTooltip(mc().player, mc().gameSettings.advancedItemTooltips
                 ? net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED : net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
@@ -3349,24 +3354,14 @@ final class QuestBookWidget extends Widget {
         }
         if (recipeHint && JeiBridge.available()) {
             sb.append("\n§eClick to see the recipe(s)");
+            sb.append("\n§7Press ").append(JeiBridge.bookmarkKeyName()).append(" to Bookmark in JEI");
         }
         return sb.toString();
     }
 
     private static TableTip.Content tableTip(RewardTable table, Reward rw) {
         String head = table.title.isEmpty() ? QuestText.reward(rw) : RichText.toRainbowAware(table.title);
-        return TableTip.content(table, head, QuestBookWidget::rewardLine, 14, "+ %d more");
-    }
-
-    private static String rewardLine(Reward rw) {
-        if (rw.type().equals("item")) {
-            int count = (int) Math.min(Integer.MAX_VALUE, Task.itemCount(rw.params()));
-            int bonus = Math.max(0, rw.params().getInt("random_bonus", 0));
-            String amount = bonus > 0 ? count + "-" + (count + bonus) + "x " : count > 1 ? count + "x " : "";
-            ItemStack named = QuestText.stackOf(rw.params().get("item"));
-            return amount + (named == null ? QuestText.itemName(rw.params().get("item")) : named.getDisplayName());
-        }
-        return QuestText.reward(rw);
+        return TableTip.content(table, head, 14, "... %d More. Press Shift to inspect.");
     }
 
     private static String inlineKind = "";
@@ -3624,6 +3619,7 @@ final class QuestBookWidget extends Widget {
             }
             StringBuilder tip = new StringBuilder();
             Runnable act = () -> { };
+            ItemStack bookmarkable = ItemStack.EMPTY;
 
             String progressLine = t.maxProgress() > 1 ? "§2" + Math.min(p.taskProgress(t.id()), t.maxProgress()) + " / " + t.maxProgress() : "";
             if (t.type().equals("item")) {
@@ -3651,6 +3647,9 @@ final class QuestBookWidget extends Widget {
                     act = () -> mc().displayGuiScreen(new ValidItemsScreen(mc().currentScreen, taskName, shown, tid, submit));
                 } else {
                     ItemStack one = QuestText.stackOf(spec);
+                    if (one != null && jeiEnabled(book, q)) {
+                        bookmarkable = one;
+                    }
                     tip.append(one == null ? QuestText.task(t) : itemTip(one, jeiEnabled(book, q), (int) Math.min(Integer.MAX_VALUE, t.maxProgress()), progressLine));
                     if (hand) {
                         tip.append("\n§7Click to hand in items");
@@ -3712,6 +3711,9 @@ final class QuestBookWidget extends Widget {
             }
             final String taskId = t.id();
             final Definitions.Task taskRef = t;
+            if (!bookmarkable.isEmpty()) {
+                itemSlots.add(new ItemSlot(new Rect(sx, sy, 18, 18), bookmarkable));
+            }
             addHitR(new Rect(sx, sy, 18, 18), act, tip.toString(), !isEditing() ? null
                     : () -> taskMenu(q, taskRef));
         }
@@ -3774,6 +3776,9 @@ final class QuestBookWidget extends Widget {
                 }
                 tableSlots.add(new TableSlot(slot, tableContent));
                 tip = null;
+            }
+            if (recipeOf != null && jeiEnabled(book, q)) {
+                itemSlots.add(new ItemSlot(slot, recipeOf));
             }
             addHitR(slot, act, tip, !isEditing() ? null
                     : () -> rewardMenu(q, target));
@@ -6124,6 +6129,15 @@ final class QuestBookWidget extends Widget {
         if (keyCode == Keyboard.KEY_ESCAPE && tableFocus.focused()) {
             tableFocus.cancel();
             return true;
+        }
+        if (tableFocus.key(keyCode)) {
+            return true;
+        }
+        for (ItemSlot slot : itemSlots) {
+            if (slot.rect().contains(lastMouseX, lastMouseY) && JeiBridge.matches("bookmark", keyCode, Keyboard.KEY_A)) {
+                JeiBridge.bookmark(slot.stack());
+                return true;
+            }
         }
         if (keyCode == Keyboard.KEY_ESCAPE && !menu.isEmpty()) {
             menu = List.of();

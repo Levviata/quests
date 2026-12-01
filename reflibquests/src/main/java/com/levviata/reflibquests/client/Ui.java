@@ -468,16 +468,61 @@ final class Ui {
         if (lines.isEmpty()) {
             return;
         }
-        int w = 0;
-        for (String l : lines) {
-            w = Math.max(w, width(fr, l));
+        drawTooltip(fr, lines, null, mouseX, mouseY, screenW, screenH);
+    }
+
+    /** Sprite size and the room it takes in front of a tooltip line; the line pitch (11) stays as it was. */
+    static final int TIP_SPRITE = 9;
+    static final int TIP_INDENT = TIP_SPRITE + 2;
+
+    static boolean hasSprite(java.util.List<net.minecraft.item.ItemStack> icons, int i) {
+        return icons != null && i < icons.size() && icons.get(i) != null && !icons.get(i).isEmpty();
+    }
+
+    /** Draws an item, or the picture standing in for it, at {@code size} pixels. */
+    static void sprite(net.minecraft.item.ItemStack stack, float x, float y, float size) {
+        if (stack == null || stack.isEmpty()) {
+            return;
         }
-        drawTooltipBox(fr, lines, w, mouseX, mouseY, screenW, screenH);
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        String image = QuestText.imageOf(stack);
+        if (image != null) {
+            ImageCatalog.draw(mc, image, x, y, size);
+            return;
+        }
+        net.minecraft.client.renderer.GlStateManager.pushMatrix();
+        net.minecraft.client.renderer.GlStateManager.translate(x, y, 0);
+        net.minecraft.client.renderer.GlStateManager.scale(size / 16f, size / 16f, 1f);
+        net.minecraft.client.renderer.GlStateManager.enableDepth();
+        net.minecraft.client.renderer.RenderHelper.enableGUIStandardItemLighting();
+        mc.getRenderItem().renderItemAndEffectIntoGUI(stack, 0, 0);
+        net.minecraft.client.renderer.RenderHelper.disableStandardItemLighting();
+        net.minecraft.client.renderer.GlStateManager.disableLighting();
+        net.minecraft.client.renderer.GlStateManager.disableDepth();
+        net.minecraft.client.renderer.GlStateManager.popMatrix();
+    }
+
+    /** A tooltip with an item sprite in front of each line whose entry in {@code icons} is not empty. */
+    static void drawTooltip(net.minecraft.client.gui.FontRenderer fr, java.util.List<String> lines, java.util.List<net.minecraft.item.ItemStack> icons,
+                            int mouseX, int mouseY, int screenW, int screenH) {
+        if (lines.isEmpty()) {
+            return;
+        }
+        int w = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            w = Math.max(w, width(fr, lines.get(i)) + (hasSprite(icons, i) ? TIP_INDENT : 0));
+        }
+        drawTooltipBox(fr, lines, icons, w, mouseX, mouseY, screenW, screenH);
     }
 
     /** A tooltip with a given inner width, which may leave room beside the text. Returns the area the text sits in. */
     static Rect drawTooltipBox(net.minecraft.client.gui.FontRenderer fr, java.util.List<String> lines, int w, int mouseX, int mouseY,
                                int screenW, int screenH) {
+        return drawTooltipBox(fr, lines, null, w, mouseX, mouseY, screenW, screenH);
+    }
+
+    static Rect drawTooltipBox(net.minecraft.client.gui.FontRenderer fr, java.util.List<String> lines, java.util.List<net.minecraft.item.ItemStack> icons,
+                               int w, int mouseX, int mouseY, int screenW, int screenH) {
         int h = 8 + (lines.size() - 1) * 11 + (lines.size() > 1 ? 2 : 0);
         int x = mouseX + 12;
         int y = mouseY - 12;
@@ -500,7 +545,12 @@ final class Ui {
         Gui.drawRect(x + w + 2, y - 3, x + w + 3, y + h + 3, 0x5028007F);
         int ly = y;
         for (int i = 0; i < lines.size(); i++) {
-            drawText(fr, lines.get(i), x, ly, 0xFFFFFFFF, Integer.MAX_VALUE, true);
+            if (hasSprite(icons, i)) {
+                sprite(icons.get(i), x, ly - 1, TIP_SPRITE);
+                drawText(fr, lines.get(i), x + TIP_INDENT, ly, 0xFFFFFFFF, Integer.MAX_VALUE, true);
+            } else {
+                drawText(fr, lines.get(i), x, ly, 0xFFFFFFFF, Integer.MAX_VALUE, true);
+            }
             ly += i == 0 ? 12 : 11;
         }
         net.minecraft.client.renderer.GlStateManager.popMatrix();

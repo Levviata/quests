@@ -197,6 +197,19 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return new SelectorScreen(parent, true, false, null, picked);
     }
 
+    /** Opens with the image whose id is {@code id} already selected, when the catalog has it. */
+    SelectorScreen preselectImage(String id) {
+        if (id != null && !id.isBlank()) {
+            for (ImageCatalog.Entry entry : ImageCatalog.all()) {
+                if (entry.id().equalsIgnoreCase(id.trim())) {
+                    selectedImage = entry;
+                    break;
+                }
+            }
+        }
+        return this;
+    }
+
     SelectorScreen allowEmpty() {
         this.allowEmpty = true;
         return this;

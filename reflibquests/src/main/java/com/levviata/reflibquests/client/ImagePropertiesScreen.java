@@ -85,7 +85,7 @@ final class ImagePropertiesScreen extends SettingsScreen {
         text("Dependency", () -> values.get("dependency"), v -> values.put("dependency", v.strip())).plainText()
                 .info(() -> "ID: " + (values.get("dependency").isEmpty() ? "null" : values.get("dependency")));
         number("Height", false, () -> values.get("height"), v -> values.put("height", plain(Math.max(0.0625, Math.min(200, Double.parseDouble(v)))))).defaults("1");
-        text("Image", () -> values.get("image"), v -> values.put("image", v)).plainText().defaults("");
+        text("Image", () -> values.get("image"), v -> values.put("image", v)).plainText().withImagePicker().defaults("");
         number("Image Alpha", true, () -> values.get("alpha"), v -> values.put("alpha", String.valueOf(Math.max(0, Math.min(255, Integer.parseInt(v)))))).defaults("255");
         text("Image Tint", () -> values.get("color"), v -> values.put("color", v.strip())).plainText().withSwatch().defaults("#FFFFFF");
         bool("Lock Position", () -> Boolean.parseBoolean(values.get("position_locked")), v -> values.put("position_locked", String.valueOf(v)))
