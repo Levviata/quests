@@ -3065,7 +3065,7 @@ final class QuestBookWidget extends Widget {
         if (fluid != null && QuestArt.fluid(fluid.getStill(), x, y, size, fluid.getColor())) {
             return;
         }
-        if (named != null && !first.type().equals("item")) {
+        if (named != null && (!first.type().equals("item") || SlotIcons.own(first.params()) != null)) {
             drawItem(named, x, y, size / 16f);
         } else if (first.type().equals("custom")) {
             Ui.icon(Ui.LIBRARY, "textures/icons/color_hsb.png", x, y, size, size, 0xFFFFFFFF);
@@ -3100,30 +3100,6 @@ final class QuestBookWidget extends Widget {
         Ui.box(new Rect(x, y, 18, 18), 0xFF2E323B);
         fr.drawStringWithShadow(label, x + 9 - fr.getStringWidth(label) / 2, y + 5, 0xCCCCCC);
     }
-
-    private static final Map<String, String> TASK_BADGES = Map.ofEntries(
-            Map.entry("kill", "item:minecraft:iron_sword"),
-            Map.entry("dimension", "lib:globe"),
-            Map.entry("biome", "lib:map"),
-            Map.entry("structure", "lib:marker"),
-            Map.entry("location", "lib:map2"),
-            Map.entry("advancement", "lib:star"),
-            Map.entry("stat", "lib:notes"),
-            Map.entry("observation", "lib:visibility_show"),
-            Map.entry("interaction", "lib:keyboard"),
-            Map.entry("gamestage", "lib:controller"),
-            Map.entry("custom", "lib:color_hsb"));
-
-    private static final Map<String, String> REWARD_BADGES = Map.ofEntries(
-            Map.entry("command", "item:minecraft:command_block"),
-            Map.entry("toast", "lib:chat"),
-            Map.entry("advancement", "lib:star"),
-            Map.entry("gamestage", "lib:controller"),
-            Map.entry("custom", "lib:color_hsb"),
-            Map.entry("choice", "lib:sort_az"),
-            Map.entry("random", "lib:dice"),
-            Map.entry("loot", "lib:money_bag"),
-            Map.entry("all_table", "shape:equals"));
 
     /**
      * Small type badge in the top left corner of a 16x16 slot whose icon is drawn at (x + 1, y + 1). The top right is
@@ -3181,13 +3157,14 @@ final class QuestBookWidget extends Widget {
 
     private void drawTaskIcon(FontRenderer fr, Task t, boolean done, int x, int y) {
         drawTaskIconBody(fr, t, done, x, y);
-        drawTypeBadge(TASK_BADGES.get(t.type()), x, y);
+        drawTypeBadge(SlotIcons.taskBadge(t), x, y);
     }
 
     private void drawTaskIconBody(FontRenderer fr, Task t, boolean done, int x, int y) {
         net.minecraftforge.fluids.Fluid fluid = QuestText.flatIconOf(t);
         net.minecraft.util.ResourceLocation fluidStill = fluid == null ? null : fluid.getStill();
-        ItemStack named = t.type().equals("item") || t.type().equals("checkmark") ? null : QuestText.taskIcon(t);
+        ItemStack own = SlotIcons.own(t.params());
+        ItemStack named = own != null ? own : (t.type().equals("item") || t.type().equals("checkmark") ? null : QuestText.taskIcon(t));
         if (fluidStill != null) {
             if (!QuestArt.fluid(fluidStill, x + 1, y + 1, 16, fluid.getColor())) {
                 ImageCatalog.draw(mc(), fluidStill.getNamespace() + ":textures/" + fluidStill.getPath() + ".png", x + 1, y + 1, 16, fluid.getColor());
@@ -3205,6 +3182,10 @@ final class QuestBookWidget extends Widget {
             } else if (t.type().equals("fluid")) {
                 long mb = t.params().get("fluid") instanceof DataNode.Compound fc ? fc.getLong("amount", 1000) : 1000;
                 countText(fr, mb % 1000 == 0 ? mb / 1000 + " B" : mb + " mB", x + 1, y + 1);
+            } else if (t.type().equals("forge_energy")) {
+                countText(fr, QuestText.energy(t.maxProgress()), x + 1, y + 1);
+            } else if (t.type().equals("item") && t.maxProgress() > 1) {
+                countText(fr, String.valueOf(t.maxProgress()), x + 1, y + 1);
             }
         } else if (t.type().equals("custom")) {
             Ui.icon(Ui.LIBRARY, "textures/icons/color_hsb.png", x + 1, y + 1, 16, 16, 0xFFFFFFFF);
@@ -3240,22 +3221,24 @@ final class QuestBookWidget extends Widget {
 
     private void drawRewardIcon(FontRenderer fr, Reward rw, int x, int y) {
         drawRewardIconBody(fr, rw, x, y);
-        String badge = REWARD_BADGES.get(rw.type());
-        if (rw.type().equals("command") || rw.type().equals("gamestage") || rw.type().equals("custom")) {
-            // Without an icon of their own these slots already draw what the badge would show (a command block, the
-            // controller, the color wheel), so the badge is only for the case where the reward has its own icon. A
-            // command reward whose own icon is a command block gets none either.
-            ItemStack own = rw.params().get("icon") instanceof DataNode.Compound ic && !ic.entries().isEmpty() ? QuestText.stackOf(ic) : null;
-            if (own == null || (rw.type().equals("command")
-                    && own.getItem() == net.minecraft.item.Item.getItemFromBlock(net.minecraft.init.Blocks.COMMAND_BLOCK))) {
-                badge = null;
-            }
-        }
-        drawTypeBadge(badge, x, y);
+        drawTypeBadge(SlotIcons.rewardBadge(rw), x, y);
     }
 
     private void drawRewardIconBody(FontRenderer fr, Reward rw, int x, int y) {
         DataNode.Compound pm = rw.params();
+        ItemStack custom = SlotIcons.own(pm);
+        if (custom != null) {
+            drawItem(custom, x + 1, y + 1, 1f);
+            if (rw.type().equals("item")) {
+                int shown = (int) Math.min(Integer.MAX_VALUE, Task.itemCount(pm));
+                if (shown > 1) {
+                    countText(fr, String.valueOf(shown), x + 1, y + 1);
+                }
+            } else if (rw.type().equals("xp") || rw.type().equals("xp_levels")) {
+                countText(fr, "+" + Math.max(1, pm.getInt(rw.type(), 1)), x + 1, y + 1);
+            }
+            return;
+        }
         switch (rw.type()) {
             case "item": {
                 ItemStack s = QuestText.stackOf(pm.get("item"));
@@ -3309,10 +3292,7 @@ final class QuestBookWidget extends Widget {
                 drawItem(new ItemStack(net.minecraft.init.Items.SIGN), x + 1, y + 1, 1f);
                 break;
             default: {
-                ItemStack own = pm.get("icon") instanceof DataNode.Compound ic && !ic.entries().isEmpty() ? QuestText.stackOf(ic) : null;
-                if (own != null) {
-                    drawItem(own, x + 1, y + 1, 1f);
-                } else if (rw.type().equals("command")) {
+                if (rw.type().equals("command")) {
                     drawItem(new ItemStack(net.minecraft.init.Blocks.COMMAND_BLOCK), x + 1, y + 1, 1f);
                 } else if (rw.type().equals("gamestage") && Ui.icon(Ui.LIBRARY, "textures/icons/controller.png", x + 1, y + 1, 16, 16, 0xFFFFFFFF)) {
 
@@ -3614,8 +3594,16 @@ final class QuestBookWidget extends Widget {
             boolean done = QuestRules.taskDone(p, t);
             slotHover(sx, sy);
             drawTaskIcon(fr, t, done, sx, sy);
-            if (done && !t.type().equals("checkmark")) {
-                Ui.check(sx + 10, sy - 3, 9, 0xFFFFFFFF);
+            // A checkmark task draws its tick as the body; once it has another icon the tick moves to the top right,
+            // gray until the task is done.
+            boolean checkmark = t.type().equals("checkmark");
+            boolean tickIsBody = checkmark && SlotIcons.own(t.params()) == null;
+            if (!tickIsBody) {
+                if (done) {
+                    Ui.check(sx + 10, sy - 3, 9, 0xFFFFFFFF);
+                } else if (checkmark) {
+                    Ui.checkGray(sx + 10, sy - 3, 9);
+                }
             }
             StringBuilder tip = new StringBuilder();
             Runnable act = () -> { };

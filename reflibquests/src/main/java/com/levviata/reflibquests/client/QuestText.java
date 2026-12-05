@@ -99,7 +99,7 @@ final class QuestText {
             case "observation":
                 return "Observation: \u00a72" + t.params().getString("to_observe", "");
             case "gamestage":
-                return "Stage: " + t.params().getString("stage", "");
+                return "Stage: \u00a7e" + t.params().getString("stage", "");
             case "interaction":
                 return "Interaction: " + t.params().getString("to_interact", "minecraft:air");
             case "forge_energy":

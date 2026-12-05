@@ -202,17 +202,7 @@ final class RewardsScreen extends GuiScreen {
     }
 
     static ItemStack rewardIcon(Reward rw) {
-        switch (rw.type()) {
-            case "item": {
-                ItemStack s = QuestText.stackOf(rw.params().get("item"));
-                return s;
-            }
-            case "xp":
-            case "xp_levels":
-                return new ItemStack(net.minecraft.init.Items.EXPERIENCE_BOTTLE);
-            default:
-                return new ItemStack(net.minecraft.init.Blocks.CHEST);
-        }
+        return SlotIcons.rewardStack(rw);
     }
 
     private boolean hasXp() {

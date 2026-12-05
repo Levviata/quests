@@ -89,13 +89,22 @@ final class Ui {
     private static final int TICK_FILL = 0xFF9BC600;
 
     static boolean check(double x, double y, double size, int argb) {
+        return tickAt(x, y, size, TICK_BORDER, TICK_FILL);
+    }
+
+    /** The same tick in gray, for a check that is not earned yet. */
+    static boolean checkGray(double x, double y, double size) {
+        return tickAt(x, y, size, 0xFF4E4F4A, 0xFF828478);
+    }
+
+    private static boolean tickAt(double x, double y, double size, int border, int fill) {
         double k = size / 640.0;
         double ox = x - 40 * k;
         double oy = y + (size - 510 * k) / 2 - 40 * k;
         net.minecraft.client.renderer.GlStateManager.pushMatrix();
         net.minecraft.client.renderer.GlStateManager.translate(0, 0, 400);
-        tick(TICK, ox, oy, k, TICK_BORDER);
-        tick(TICK_INNER, ox, oy, k, TICK_FILL);
+        tick(TICK, ox, oy, k, border);
+        tick(TICK_INNER, ox, oy, k, fill);
         net.minecraft.client.renderer.GlStateManager.popMatrix();
         return true;
     }
