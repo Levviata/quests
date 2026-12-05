@@ -15,6 +15,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import com.levviata.reflib.api.assets.SuppliedAssets;
 import com.levviata.reflib.gui.Rect;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class Ui {
@@ -367,6 +368,10 @@ final class Ui {
     private static final ResourceLocation WIDGETS = new ResourceLocation("textures/gui/widgets.png");
 
     static void vanillaButton(Rect r, boolean hover) {
+        if (Theme.flatButtons()) {
+            box(r, Theme.color(hover ? Tok.BUTTON_HOVER : Tok.BUTTON_FILL));
+            return;
+        }
         net.minecraft.client.Minecraft.getMinecraft().getTextureManager().bindTexture(WIDGETS);
         net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
         int v = 46 + (hover ? 2 : 1) * 20;
@@ -568,8 +573,61 @@ final class Ui {
     }
 
     static void box(Rect r, int fill) {
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), 0xFF1B1D1E);
-        Gui.drawRect(r.x() + 1, r.y() + 1, r.x() + r.width() - 1, r.y() + r.height() - 1, fill);
+        int t = Math.max(1, Math.min(3, (int) Math.round(Theme.number(Tok.BORDER_THICKNESS))));
+        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Theme.color(Tok.BOX_BORDER));
+        Gui.drawRect(r.x() + t, r.y() + t, r.x() + r.width() - t, r.y() + r.height() - t, fill);
+    }
+
+    /**
+     * A window in the theme's look: its texture tinted, with a title bar texture across the top {@code titleBar} pixels, or a
+     * flat fill when the theme gives no texture. A window with no title bar passes 0.
+     */
+    static void window(Rect win, int titleBar) {
+        ResourceLocation body = Theme.texture(Tok.WINDOW_TEXTURE);
+        if (body != null) {
+            QuestArt.tile(body, win.x(), win.y(), win.width(), win.height(), tileSize(), Theme.color(Tok.WINDOW_TINT));
+        } else {
+            Gui.drawRect(win.x(), win.y(), win.x() + win.width(), win.y() + win.height(), Theme.color(Tok.WINDOW_FILL));
+        }
+        titleBar(win, titleBar);
+        outline(win, Theme.color(Tok.WINDOW_BORDER));
+    }
+
+    /** The chapter panel: its own texture, with the same title bar as the windows. */
+    static void sidebar(Rect r, int titleBar) {
+        ResourceLocation body = Theme.texture(Tok.SIDEBAR_TEXTURE);
+        if (body != null) {
+            QuestArt.tile(body, r.x(), r.y(), r.width(), r.height(), tileSize(), Theme.color(Tok.SIDEBAR_TINT));
+        } else {
+            Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Theme.color(Tok.WINDOW_FILL));
+        }
+        titleBar(r, titleBar);
+    }
+
+    private static void titleBar(Rect r, int titleBar) {
+        if (titleBar <= 0) {
+            return;
+        }
+        ResourceLocation head = Theme.texture(Tok.HEADER_TEXTURE);
+        if (head != null) {
+            QuestArt.tile(head, r.x(), r.y(), r.width(), titleBar, tileSize(), Theme.color(Tok.HEADER_TINT));
+        } else {
+            Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + titleBar, Theme.color(Tok.HEADER_FILL));
+        }
+    }
+
+    /** The inner area of a window that holds lists and grids: its texture, or a flat fill. */
+    static void content(Rect r) {
+        ResourceLocation tex = Theme.texture(Tok.CONTENT_TEXTURE);
+        if (tex != null) {
+            QuestArt.tile(tex, r.x(), r.y(), r.width(), r.height(), tileSize(), Theme.color(Tok.CONTENT_TINT));
+        } else {
+            Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Theme.color(Tok.PANEL_FILL));
+        }
+    }
+
+    private static int tileSize() {
+        return 32;
     }
 
     static void shadow(Rect r) {

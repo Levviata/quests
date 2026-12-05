@@ -366,16 +366,16 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     protected void drawExtras(Rect win, int mouseX, int mouseY) {
         hoverNbt = false;
         if (!images && !selectedItem.isEmpty() && askCount) {
-            fontRenderer.drawString("×", win.x() + 41, win.y() + 31, TEXT);
+            fontRenderer.drawString("×", win.x() + 41, win.y() + 31, text());
             field(at(win, COUNT), countText, !searchFocused, null);
             for (Rect r : new Rect[] {PLUS, MINUS}) {
                 Rect b = at(win, r);
                 button(b, b.contains(mouseX, mouseY));
                 int cx = b.x() + b.width() / 2;
                 int cy = b.y() + b.height() / 2;
-                Gui.drawRect(cx - 2, cy, cx + 3, cy + 1, TEXT);
+                Gui.drawRect(cx - 2, cy, cx + 3, cy + 1, text());
                 if (r == PLUS) {
-                    Gui.drawRect(cx, cy - 2, cx + 1, cy + 3, TEXT);
+                    Gui.drawRect(cx, cy - 2, cx + 1, cy + 3, text());
                 }
             }
         }

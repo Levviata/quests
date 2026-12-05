@@ -361,6 +361,13 @@ public final class BookEditor {
                 }
                 s = s.with("title", t);
             }
+            case "reflib_theme" -> {
+
+                if (!v.isEmpty() && !v.matches("(builtin|book|pack):[a-z0-9_-]{1,32}")) {
+                    return Result.INVALID;
+                }
+                s = v.isEmpty() ? s.without(key) : s.with(key, v);
+            }
             case "default_quest_shape" -> {
                 if (!SHAPES.contains(v.toLowerCase(Locale.ROOT))) {
                     return Result.INVALID;

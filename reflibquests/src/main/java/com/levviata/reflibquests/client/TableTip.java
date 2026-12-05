@@ -268,7 +268,7 @@ final class TableTip {
                 Gui.drawRect(text.x() - 1, hoverY - 1, text.x() + width + 1, hoverY + 10, 0x40FFFFFF);
             }
             if (bar != null) {
-                Gui.drawRect(bar.x(), bar.y(), bar.x() + BAR, bar.y() + bar.height(), 0xFF373737);
+                Gui.drawRect(bar.x(), bar.y(), bar.x() + BAR, bar.y() + bar.height(), Theme.chrome(0xFF373737));
                 Gui.drawRect(bar.x() + 1, ty, bar.x() + BAR - 1, ty + thumb, 0xFFC6C6C6);
             }
             net.minecraft.client.renderer.GlStateManager.enableDepth();

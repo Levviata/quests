@@ -24,6 +24,7 @@ import org.lwjgl.input.Mouse;
 
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflib.api.data.DataNode;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class IconPicker {
@@ -151,7 +152,7 @@ final class IconPicker {
             }
             Rect b = box();
             Ui.shadow(b);
-            Ui.box(b, 0xFF2F343B);
+            Ui.box(b, Theme.color(Tok.POPUP_FILL));
             int y = b.y() + 2;
             for (int i = 0; i < LABELS.size(); i++) {
                 Rect row = new Rect(b.x() + 1, y, b.width() - 2, ROW);

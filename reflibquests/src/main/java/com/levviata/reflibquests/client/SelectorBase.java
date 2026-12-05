@@ -25,6 +25,7 @@ import org.lwjgl.input.Mouse;
 
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.model.CellSort;
+import com.levviata.reflibquests.theme.Tok;
 
 /**
  * Shared frame of every grid selector: window, header, preview box, List Mode button, search bar, Sort by and Sort by
@@ -51,11 +52,25 @@ abstract class SelectorBase<C> extends GuiScreen {
     static final Rect ACCEPT0 = new Rect(50, 177, 62, 20);
     static final Rect CANCEL0 = new Rect(117, 177, 62, 20);
 
-    static final int TEXT = 0xFFD8DEE9;
-    static final int BG = 0xFF3B4252;
-    static final int PANEL = 0xFF2E3440;
-    static final int DARK = 0xFF1C1F27;
-    static final int LIGHT = 0xFF495366;
+    static int text() {
+        return Theme.color(Tok.TEXT);
+    }
+
+    static int bg() {
+        return Theme.chrome(0xFF3B4252);
+    }
+
+    static int panel() {
+        return Theme.chrome(0xFF2E3440);
+    }
+
+    static int dark() {
+        return Theme.chrome(0xFF1C1F27);
+    }
+
+    static int light() {
+        return Theme.chrome(0xFF495366);
+    }
 
     protected final GuiScreen parent;
     protected final TextEditor search = new TextEditor("", 60);
@@ -274,7 +289,7 @@ abstract class SelectorBase<C> extends GuiScreen {
     }
 
     private void drawButtonText(Rect b, String text) {
-        fontRenderer.drawStringWithShadow(text, b.x() + (b.width() - fontRenderer.getStringWidth(text)) / 2, b.y() + 6, TEXT);
+        fontRenderer.drawStringWithShadow(text, b.x() + (b.width() - fontRenderer.getStringWidth(text)) / 2, b.y() + 6, text());
     }
 
     private static String orderName(CellSort.Order order) {
@@ -304,7 +319,7 @@ abstract class SelectorBase<C> extends GuiScreen {
 
     /** A single letter in the middle of a cell, standing in for an icon. */
     protected final void drawLetter(String letter, int cx, int cy) {
-        fontRenderer.drawStringWithShadow(letter, cx + (CELL - fontRenderer.getStringWidth(letter)) / 2 + 1, cy + 5, TEXT);
+        fontRenderer.drawStringWithShadow(letter, cx + (CELL - fontRenderer.getStringWidth(letter)) / 2 + 1, cy + 5, text());
     }
 
     /** A single letter at double size in the middle of the preview box. */
@@ -312,7 +327,7 @@ abstract class SelectorBase<C> extends GuiScreen {
         GlStateManager.pushMatrix();
         GlStateManager.translate(p.x() + p.width() / 2 - fontRenderer.getStringWidth(letter) + 1, p.y() + 9, 0);
         GlStateManager.scale(2, 2, 1);
-        fontRenderer.drawStringWithShadow(letter, 0, 0, TEXT);
+        fontRenderer.drawStringWithShadow(letter, 0, 0, text());
         GlStateManager.popMatrix();
     }
 
@@ -326,7 +341,7 @@ abstract class SelectorBase<C> extends GuiScreen {
 
     static void button(Rect r, boolean hover) {
         Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), 0xFF000000);
-        box(r.x() + 1, r.y() + 1, r.width() - 2, r.height() - 2, BG, 0xFF4F5666, 0xFF2F3645);
+        box(r.x() + 1, r.y() + 1, r.width() - 2, r.height() - 2, bg(), Theme.chrome(0xFF4F5666), Theme.chrome(0xFF2F3645));
         if (hover) {
             int x = r.x() + 1;
             int y = r.y() + 1;
@@ -363,10 +378,10 @@ abstract class SelectorBase<C> extends GuiScreen {
                         x + fontRenderer.getStringWidth(text.substring(first, s1)), r.y() + r.height() - 2, 0xAA3A6FD0);
             }
         }
-        fontRenderer.drawString(visible, x, y, TEXT);
+        fontRenderer.drawString(visible, x, y, text());
         if (focused && (System.currentTimeMillis() / 500) % 2 == 0) {
             int cx = x + fontRenderer.getStringWidth(text.substring(first, Math.max(first, caret)));
-            fontRenderer.drawString("_", cx, y, TEXT);
+            fontRenderer.drawString("_", cx, y, text());
         }
     }
 
@@ -403,16 +418,16 @@ abstract class SelectorBase<C> extends GuiScreen {
 
     private void drawScrollBar(Rect win, List<C> list) {
         Rect t = at(win, trackR());
-        Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), 0xFF101010);
-        box(t.x() + 1, t.y() + 1, t.width() - 2, t.height() - 2, PANEL, DARK, LIGHT);
+        Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), Theme.chrome(0xFF101010));
+        box(t.x() + 1, t.y() + 1, t.width() - 2, t.height() - 2, panel(), dark(), light());
         int max = maxScroll(list);
         int th = thumbHeight(list);
         int travel = t.height() - 4 - th;
         int ty = t.y() + 2 + (max == 0 ? 0 : travel * scroll / max);
         int tx = t.x() + 2;
-        Gui.drawRect(tx, ty, tx + 7, ty + th, 0xFF313745);
+        Gui.drawRect(tx, ty, tx + 7, ty + th, Theme.chrome(0xFF313745));
         Gui.drawRect(tx, ty, tx + 7, ty + 1, 0xFF5E6B84);
-        Gui.drawRect(tx, ty + 1, tx + 6, ty + th - 1, 0xFF434C5E);
+        Gui.drawRect(tx, ty + 1, tx + 6, ty + th - 1, Theme.chrome(0xFF434C5E));
     }
 
     private void dragTo(int mouseY) {
@@ -458,15 +473,14 @@ abstract class SelectorBase<C> extends GuiScreen {
         scroll = Math.max(0, Math.min(maxScroll(list), scroll));
 
         final int ww = W + extra();
-        Gui.drawRect(wx, wy, wx + ww, wy + H, 0xFF101010);
-        box(wx + 1, wy + 1, ww - 2, H - 2, BG, LIGHT, DARK);
+        Ui.window(new Rect(wx, wy, ww, H), 18);
 
         String title = titleText();
-        fontRenderer.drawString(fontRenderer.trimStringToWidth(title, ww - 14), wx + 7, wy + 6, TEXT);
+        fontRenderer.drawString(fontRenderer.trimStringToWidth(title, ww - 14), wx + 7, wy + 6, text());
 
         if (showPreview()) {
             Rect p = at(win, PREVIEW);
-            box(p.x(), p.y(), p.width(), p.height(), PANEL, DARK, LIGHT);
+            box(p.x(), p.y(), p.width(), p.height(), panel(), dark(), light());
             drawPreview(p);
         }
 
@@ -480,12 +494,12 @@ abstract class SelectorBase<C> extends GuiScreen {
         drawSortButtons(win, mouseX, mouseY);
 
         int top = wy + 79 - lift();
-        Gui.drawRect(wx + 2, top, wx + 183 + extra(), top + 1, 0xFF282D38);
-        Gui.drawRect(wx + 2, top + 1, wx + 183 + extra(), wy + 175, PANEL);
-        Gui.drawRect(wx + 2, wy + 175, wx + 183 + extra(), wy + 176, 0xFF535864);
+        Gui.drawRect(wx + 2, top, wx + 183 + extra(), top + 1, Theme.chrome(0xFF282D38));
+        Ui.content(new Rect(wx + 2, top + 1, 181 + extra(), wy + 175 - top - 1));
+        Gui.drawRect(wx + 2, wy + 175, wx + 183 + extra(), wy + 176, Theme.chrome(0xFF535864));
         Rect g = at(win, gridR());
-        Gui.drawRect(g.x(), g.y(), g.x() + g.width(), g.y() + g.height(), 0xFF101010);
-        Gui.drawRect(g.x() + 1, g.y() + 1, g.x() + g.width() - 1, g.y() + g.height() - 1, PANEL);
+        Gui.drawRect(g.x(), g.y(), g.x() + g.width(), g.y() + g.height(), Theme.chrome(0xFF101010));
+        Ui.content(new Rect(g.x() + 1, g.y() + 1, g.width() - 2, g.height() - 2));
         Rect view = new Rect(g.x() + 1, g.y() + 1, g.width() - 2, g.height() - 2);
         RewardTablesScreen.scissor(mc, view);
         int first = Math.max(0, (scroll - 2) / CELL);
@@ -499,7 +513,7 @@ abstract class SelectorBase<C> extends GuiScreen {
                 C cell = list.get(index);
                 int cx = wx + 5 + c * CELL;
                 int cy = g.y() + 2 + r * CELL - scroll;
-                box(cx, cy, CELL, CELL, PANEL, DARK, LIGHT);
+                box(cx, cy, CELL, CELL, panel(), dark(), light());
                 drawCell(cell, cx, cy);
                 if (view.contains(mouseX, mouseY) && mouseX >= cx && mouseX < cx + CELL && mouseY >= cy && mouseY < cy + CELL) {
                     Gui.drawRect(cx + 1, cy + 1, cx + CELL - 1, cy + CELL - 1, 0x40FFFFFF);
@@ -518,7 +532,7 @@ abstract class SelectorBase<C> extends GuiScreen {
             if (!Ui.icon(Ui.LIBRARY, icon, b.x() + 4, b.y() + 2, 16, 16, 0xFFFFFFFF)) {
                 fontRenderer.drawStringWithShadow(accept ? "✔" : "✘", b.x() + 8, b.y() + 8, accept ? 0xFF98C600 : 0xFFFF3F27);
             }
-            fontRenderer.drawStringWithShadow(accept ? "Accept" : "Cancel", b.x() + 22, b.y() + 8, b.contains(mouseX, mouseY) ? 0xFFEBCB8B : TEXT);
+            fontRenderer.drawStringWithShadow(accept ? "Accept" : "Cancel", b.x() + 22, b.y() + 8, b.contains(mouseX, mouseY) ? 0xFFEBCB8B : text());
         }
 
         if (at(win, acceptR()).contains(mouseX, mouseY)) {

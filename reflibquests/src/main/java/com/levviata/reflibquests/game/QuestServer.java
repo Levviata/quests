@@ -142,6 +142,11 @@ public final class QuestServer {
         return nested;
     }
 
+    /** Where the quest book themes live: the quests folder's themes folder, so they travel with the book. */
+    public java.nio.file.Path themeFolder() {
+        return questFolder().toPath().resolve("themes");
+    }
+
     private static boolean hasChapters(File folder) {
         String[] names = new File(folder, "chapters").list();
         return names != null && names.length > 0;
@@ -167,6 +172,7 @@ public final class QuestServer {
         }
         UpstreamImporter.Result r = UpstreamImporter.load(questFolder().toPath());
         book = r.book();
+        book.themeFiles = com.levviata.reflibquests.theme.ThemeStore.readAll(themeFolder(), com.levviata.reflibquests.theme.ThemeFile.Scope.QUEST_BOOK);
         engine = new ProgressEngine(book);
         ReflibQuestsMod.LOGGER.info("Loaded {} chapters, {} quests, {} tasks, {} rewards, {} reward tables from {}",
                 book.chapters().size(), r.quests(), r.tasks(), r.rewards(), book.tables().size(), questFolder());
@@ -225,6 +231,10 @@ public final class QuestServer {
             args = com.levviata.reflib.api.data.Snbt.parse(argsText);
         } catch (RuntimeException ex) {
             player.sendMessage(new TextComponentString("[Quests] Couldn't read that edit."));
+            return;
+        }
+        if (op.equals("save_theme") || op.equals("delete_theme") || op.equals("export_theme")) {
+            handleThemeOp(player, op, args);
             return;
         }
         if (op.equals("save_now")) {
@@ -346,6 +356,48 @@ public final class QuestServer {
         }
         ReflibQuestsMod.LOGGER.info("{} edited the quest book: {}", player.getName(), op);
         editApplied(op);
+    }
+
+    private void handleThemeOp(EntityPlayerMP player, String op, com.levviata.reflib.api.data.DataNode.Compound args) {
+        com.levviata.reflibquests.theme.ThemeFile.Scope scope = com.levviata.reflibquests.theme.ThemeFile.Scope.QUEST_BOOK;
+        String name = com.levviata.reflibquests.theme.ThemeFile.cleanName(args.getString("name", ""));
+        if (name.isEmpty()) {
+            player.sendMessage(new TextComponentString("[Quests] That theme name won't work."));
+            return;
+        }
+        switch (op) {
+            case "save_theme" -> {
+                String text = args.getString("text", "");
+                if (!com.levviata.reflibquests.theme.ThemeStore.write(themeFolder(), scope, name, text)) {
+                    player.sendMessage(new TextComponentString("[Quests] Couldn't save that theme."));
+                    return;
+                }
+                book.themeFiles.put(name, text);
+                player.sendMessage(new TextComponentString("[Quests] Saved the quest book theme '" + name + "'."));
+            }
+            case "delete_theme" -> {
+                if (!com.levviata.reflibquests.theme.ThemeStore.delete(themeFolder(), scope, name)) {
+                    player.sendMessage(new TextComponentString("[Quests] That theme doesn't exist."));
+                    return;
+                }
+                book.themeFiles.remove(name);
+                player.sendMessage(new TextComponentString("[Quests] Deleted the quest book theme '" + name + "'."));
+            }
+            default -> {
+                String text = book.themeFiles.get(name);
+                java.nio.file.Path out = text == null ? null : com.levviata.reflibquests.theme.ThemeStore.exportFtb(themeFolder(), text);
+                player.sendMessage(new TextComponentString(out == null ? "[Quests] That theme doesn't exist."
+                        : "[Quests] Exported '" + name + "' in FTB Quests format to " + out + " (Reflib-only keys are left out)."));
+                return;
+            }
+        }
+        ReflibQuestsMod.LOGGER.info("{} ran {} on theme {}", player.getName(), op, name);
+        bookBytesStale = true;
+        long now = System.currentTimeMillis();
+        resyncAt = now;
+        if (resyncFirstAt == 0) {
+            resyncFirstAt = now;
+        }
     }
 
     public int generateItemChapter() {

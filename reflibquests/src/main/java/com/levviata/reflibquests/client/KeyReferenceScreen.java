@@ -141,14 +141,14 @@ final class KeyReferenceScreen extends GuiScreen {
         drawDefaultBackground();
         Rect win = window();
         fontRenderer.drawStringWithShadow("Key Reference", win.x() + win.width() / 2 - fontRenderer.getStringWidth("Key Reference") / 2, win.y() - 11, 0x55FFFF);
-        Gui.drawRect(win.x() - 1, win.y() - 1, win.x() + win.width() + 1, win.y() + win.height() + 1, 0xFF0F1016);
-        Gui.drawRect(win.x(), win.y(), win.x() + win.width(), win.y() + win.height(), 0xFF4B5365);
-        Gui.drawRect(win.x() + 1, win.y() + 1, win.x() + win.width() - 1, win.y() + win.height() - 1, 0xFF2D343F);
+        Gui.drawRect(win.x() - 1, win.y() - 1, win.x() + win.width() + 1, win.y() + win.height() + 1, Theme.chrome(0xFF0F1016));
+        Gui.drawRect(win.x(), win.y(), win.x() + win.width(), win.y() + win.height(), Theme.chrome(0xFF4B5365));
+        Gui.drawRect(win.x() + 1, win.y() + 1, win.x() + win.width() - 1, win.y() + win.height() - 1, Theme.chrome(0xFF2D343F));
 
         Rect close = closeBox(win);
         Gui.drawRect(close.x(), close.y(), close.x() + close.width(), close.y() + close.height(), 0xFF000000);
         Gui.drawRect(close.x() + 1, close.y() + 1, close.x() + close.width() - 1, close.y() + close.height() - 1,
-                close.contains(mouseX, mouseY) ? 0xFF4A5164 : 0xFF3B4252);
+                close.contains(mouseX, mouseY) ? Theme.chrome(0xFF4A5164) : Theme.chrome(0xFF3B4252));
         if (!Ui.questsGui("close", close.x() + 3, close.y() + 3, 12, 12, 0xFFFFFFFF)) {
             fontRenderer.drawStringWithShadow("x", close.x() + 6, close.y() + 5, 0xFF5555);
         }
@@ -202,12 +202,12 @@ final class KeyReferenceScreen extends GuiScreen {
 
         Rect t = track(list);
         int max = Math.max(0, contentHeight - list.height());
-        Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), 0xFF0F1016);
-        Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + t.width() - 1, t.y() + t.height() - 1, 0xFF2E333F);
+        Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), Theme.chrome(0xFF0F1016));
+        Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + t.width() - 1, t.y() + t.height() - 1, Theme.chrome(0xFF2E333F));
         if (max > 0) {
             int thumb = Math.max(7, Math.min(t.height() - 4, (t.height() - 4) * list.height() / Math.max(1, contentHeight)));
             int ty = t.y() + 2 + (t.height() - 4 - thumb) * scroll / max;
-            Gui.drawRect(t.x() + 2, ty, t.x() + t.width() - 2, ty + thumb, 0xFF444C5E);
+            Gui.drawRect(t.x() + 2, ty, t.x() + t.width() - 2, ty + thumb, Theme.chrome(0xFF444C5E));
             Gui.drawRect(t.x() + 2, ty, t.x() + t.width() - 2, ty + 1, 0xFF5F6981);
         }
     }

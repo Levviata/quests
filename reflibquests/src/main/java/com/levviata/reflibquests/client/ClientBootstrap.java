@@ -58,7 +58,7 @@ public final class ClientBootstrap {
     public static void init() {
         ClientRegistry.registerKeyBinding(OPEN);
         ((net.minecraft.client.resources.IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager())
-                .registerReloadListener(manager -> Theme.invalidate());
+                .registerReloadListener(manager -> Themes.refresh());
         com.levviata.reflibquests.LootCrates.clientBook = () -> ClientQuests.ready() ? ClientQuests.book() : null;
         MinecraftForge.EVENT_BUS.register(new ClientBootstrap());
         MinecraftForge.EVENT_BUS.register(new InventoryBookButton());

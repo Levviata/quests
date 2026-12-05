@@ -16,6 +16,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.input.Keyboard;
 
 import com.levviata.reflib.gui.Rect;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class NamePrompt extends GuiScreen {
@@ -82,8 +83,8 @@ final class NamePrompt extends GuiScreen {
         }
         drawDefaultBackground();
         Rect b = box();
-        Gui.drawRect(b.x() - 1, b.y() - 1, b.x() + b.width() + 1, b.y() + b.height() + 1, 0xFF0E0F12);
-        Gui.drawRect(b.x(), b.y(), b.x() + b.width(), b.y() + b.height(), 0xFF262B35);
+        Gui.drawRect(b.x() - 1, b.y() - 1, b.x() + b.width() + 1, b.y() + b.height() + 1, Theme.color(Tok.WINDOW_BORDER));
+        Gui.drawRect(b.x(), b.y(), b.x() + b.width(), b.y() + b.height(), Theme.chrome(0xFF262B35));
         if (title.isEmpty()) {
             RewardTablesScreen.drawFieldText(fontRenderer, new Rect(b.x() + 3, b.y() + 3, b.width() - 6, 12), edit);
         } else {

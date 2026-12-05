@@ -73,9 +73,9 @@ final class SelectRewardTableScreen extends GuiScreen {
         }
         drawDefaultBackground();
         Rect win = window();
-        Gui.drawRect(win.x() - 1, win.y() - 1, win.x() + win.width() + 1, win.y() + win.height() + 1, 0xFF4C5565);
-        Gui.drawRect(win.x(), win.y(), win.x() + win.width(), win.y() + 38, 0xFF3C4352);
-        Gui.drawRect(win.x(), win.y() + 38, win.x() + win.width(), win.y() + win.height(), 0xFF2F3541);
+        Gui.drawRect(win.x() - 1, win.y() - 1, win.x() + win.width() + 1, win.y() + win.height() + 1, Theme.chrome(0xFF4C5565));
+        Gui.drawRect(win.x(), win.y(), win.x() + win.width(), win.y() + 38, Theme.chrome(0xFF3C4352));
+        Gui.drawRect(win.x(), win.y() + 38, win.x() + win.width(), win.y() + win.height(), Theme.chrome(0xFF2F3541));
         fontRenderer.drawStringWithShadow("Select Reward Table", win.x() + 6, win.y() + 6, 0xFFFFFF);
         Rect field = new Rect(win.x() + 6, win.y() + 20, win.width() - 34, 14);
         Gui.drawRect(field.x(), field.y(), field.x() + field.width(), field.y() + field.height(), 0xFF5F83AE);
@@ -111,7 +111,7 @@ final class SelectRewardTableScreen extends GuiScreen {
             }
             Rect row = new Rect(list.x(), y, rowWidth, ROW);
             if (row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY)) {
-                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0xFF4C5565);
+                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), Theme.chrome(0xFF4C5565));
             }
             RenderHelper.enableGUIStandardItemLighting();
             itemRender.renderItemAndEffectIntoGUI(RewardTablesScreen.iconOf(t), row.x() + 2, row.y() + 1);

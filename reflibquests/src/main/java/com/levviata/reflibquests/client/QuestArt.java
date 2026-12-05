@@ -90,7 +90,12 @@ final class QuestArt {
             tilesAvailable = available() && SuppliedAssets.read("ftblibrary", "textures/gui/background_squares.png") != null;
         }
 
-        tile(STONE, r.x(), r.y(), r.width(), r.height(), 32, 0xFF57616E);
+        ResourceLocation tex = Theme.texture(com.levviata.reflibquests.theme.Tok.MAP_TEXTURE);
+        if (tex != null) {
+            tile(tex, r.x(), r.y(), r.width(), r.height(), 32, Theme.color(com.levviata.reflibquests.theme.Tok.MAP_TINT));
+        } else {
+            net.minecraft.client.gui.Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Theme.color(com.levviata.reflibquests.theme.Tok.MAP_FILL));
+        }
     }
 
     static void tile(ResourceLocation texture, double x, double y, double w, double h, int tileSize, int argb) {

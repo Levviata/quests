@@ -98,13 +98,12 @@ final class ValidItemsScreen extends GuiScreen {
         }
         drawDefaultBackground();
         Rect win = window();
-        QuestArt.tile(QuestArt.DIRT, win.x(), win.y(), win.width(), win.height(), 32, 0xFF505560);
-        Ui.outline(win, 0xFF0E0F12);
+        Ui.window(win, TITLE);
         String head = picker != null ? "Copy which item? " + title : "Items that work for " + title;
         int headWidth = Math.min(Ui.width(fontRenderer, head), win.width() - 10);
         Ui.drawText(fontRenderer, head, win.x() + win.width() / 2 - headWidth / 2, win.y() + 7, 0xFFFFFFFF, win.width() - 10);
         Rect grid = grid(win);
-        Gui.drawRect(grid.x(), grid.y(), grid.x() + grid.width(), grid.y() + grid.height(), 0xFF22252C);
+        Ui.content(grid);
         int rows = (stacks.size() + COLUMNS - 1) / COLUMNS;
         int maxScroll = Math.max(0, rows * CELL - grid.height());
         scroll = Math.max(0, Math.min(maxScroll, scroll));

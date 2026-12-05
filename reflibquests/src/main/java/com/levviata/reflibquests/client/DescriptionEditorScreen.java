@@ -29,6 +29,7 @@ import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.QuestBook;
 import com.levviata.reflibquests.net.QuestNet;
 import com.levviata.reflibquests.text.RichText;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class DescriptionEditorScreen extends GuiScreen {
@@ -225,11 +226,11 @@ final class DescriptionEditorScreen extends GuiScreen {
         drawDefaultBackground();
         FontRenderer fr = fontRenderer;
         Rect win = window();
-        Ui.box(win, 0xFF2B2F3A);
+        Ui.box(win, Theme.chrome(0xFF2B2F3A));
         fr.drawStringWithShadow("Quest Description Editor", win.x() + win.width() / 2 - fr.getStringWidth("Quest Description Editor") / 2, win.y() + 4, 0xFFFFFF);
 
         Rect bar = new Rect(win.x() + 3, win.y() + 16, win.width() - 6, 22);
-        Gui.drawRect(bar.x(), bar.y(), bar.x() + bar.width(), bar.y() + bar.height(), 0xFF1F222B);
+        Gui.drawRect(bar.x(), bar.y(), bar.x() + bar.width(), bar.y() + bar.height(), Theme.chrome(0xFF1F222B));
         List<Object> items = toolbar(fr);
         int x = bar.x() + 2;
         for (Object o : items) {
@@ -240,7 +241,7 @@ final class DescriptionEditorScreen extends GuiScreen {
             Tool t = (Tool) o;
             Rect b = new Rect(x, bar.y() + 2, 18, 18);
             boolean hover = b.contains(mouseX, mouseY) && overlay == Overlay.NONE;
-            Ui.box(b, !t.enabled() ? 0xFF1A1C23 : hover ? 0xFF3C4254 : 0xFF2A2E3A);
+            Ui.box(b, !t.enabled() ? Theme.chrome(0xFF1A1C23) : hover ? Theme.chrome(0xFF3C4254) : Theme.chrome(0xFF2A2E3A));
             t.paint().accept(b);
             if (t.enabled()) {
                 hits.add(new Object[] {b, t.action()});
@@ -260,7 +261,7 @@ final class DescriptionEditorScreen extends GuiScreen {
         toolTips.add(new Object[] {cancel, "Cancel"});
 
         area = new Rect(win.x() + 4, bar.y() + bar.height() + 4, win.width() - 8, win.height() - (bar.y() - win.y()) - bar.height() - 8);
-        Gui.drawRect(area.x(), area.y(), area.x() + area.width(), area.y() + area.height(), 0xFF3B4150);
+        Gui.drawRect(area.x(), area.y(), area.x() + area.width(), area.y() + area.height(), Theme.chrome(0xFF3B4150));
         rows = editor.layout(fr, area.width() - 8);
         int visible = Math.max(1, (area.height() - 4) / ROW);
         scrollRows = Math.max(0, Math.min(Math.max(0, rows.size() - visible), scrollRows));
@@ -363,7 +364,7 @@ final class DescriptionEditorScreen extends GuiScreen {
     private void drawOverlay(FontRenderer fr, int mouseX, int mouseY) {
         if (overlay == Overlay.PALETTE) {
             Rect box = new Rect(paletteButton.x(), paletteButton.y() + 20, 4 * 14 + 6, 4 * 14 + 6);
-            Ui.box(box, 0xFF23262F);
+            Ui.box(box, Theme.color(Tok.BUTTON_FILL));
             for (int i = 0; i < 16; i++) {
                 Rect sw = new Rect(box.x() + 3 + (i % 4) * 14, box.y() + 3 + (i / 4) * 14, 12, 12);
                 Gui.drawRect(sw.x(), sw.y(), sw.x() + 12, sw.y() + 12, 0xFF000000 | PALETTE[i]);
@@ -379,12 +380,12 @@ final class DescriptionEditorScreen extends GuiScreen {
         } else if (overlay == Overlay.CONFIRM) {
             Gui.drawRect(0, 0, width, height, 0x88000000);
             Rect box = new Rect(width / 2 - 90, height / 2 - 28, 180, 56);
-            Ui.box(box, 0xFF2B2F3A);
+            Ui.box(box, Theme.chrome(0xFF2B2F3A));
             fr.drawStringWithShadow("Discard Unsaved Changes?", box.x() + 90 - fr.getStringWidth("Discard Unsaved Changes?") / 2, box.y() + 10, 0xFFFFFF);
             Rect yes = new Rect(box.x() + 12, box.y() + 30, 70, 18);
             Rect no = new Rect(box.x() + 98, box.y() + 30, 70, 18);
-            Ui.box(yes, yes.contains(mouseX, mouseY) ? 0xFF3A4054 : 0xFF23262F);
-            Ui.box(no, no.contains(mouseX, mouseY) ? 0xFF3A4054 : 0xFF23262F);
+            Ui.box(yes, yes.contains(mouseX, mouseY) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
+            Ui.box(no, no.contains(mouseX, mouseY) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
             fr.drawStringWithShadow("Discard", yes.x() + 35 - fr.getStringWidth("Discard") / 2, yes.y() + 5, 0xFF8080);
             fr.drawStringWithShadow("Keep editing", no.x() + 35 - fr.getStringWidth("Keep editing") / 2, no.y() + 5, 0xFFFFFF);
             hits.clear();
@@ -393,14 +394,14 @@ final class DescriptionEditorScreen extends GuiScreen {
         } else if (overlay == Overlay.QUEST) {
             Gui.drawRect(0, 0, width, height, 0x88000000);
             Rect box = new Rect(width / 2 - 150, height / 2 - 120, 300, 240);
-            Ui.box(box, 0xFF2B2F3A);
+            Ui.box(box, Theme.chrome(0xFF2B2F3A));
             fr.drawStringWithShadow("Select Quest Object", box.x() + 8, box.y() + 7, 0xFFFFFF);
             Rect field = new Rect(box.x() + 6, box.y() + 20, box.width() - 12, 14);
             Gui.drawRect(field.x(), field.y(), field.x() + field.width(), field.y() + field.height(), 0xFF4C7BC4);
             boolean caret = (System.currentTimeMillis() / 500) % 2 == 0;
             RewardTablesScreen.drawFieldText(fr, field, questQuery);
             Rect list = new Rect(box.x() + 6, box.y() + 38, box.width() - 12, box.height() - 44);
-            Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), 0xFF181A20);
+            Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), Theme.color(Tok.FIELD_FILL));
             int visible = list.height() / 14;
             questScroll = Math.max(0, Math.min(Math.max(0, questRows.size() - visible), questScroll));
             hits.clear();

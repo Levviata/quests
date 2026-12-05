@@ -63,6 +63,7 @@ final class BookSettingsScreen extends SettingsScreen {
             values.put("reward_team_" + t[0], !byType.has(k) ? "Default" : byType.getBool(k, false) ? "True" : "False");
         }
         DataNode.Compound loot = s.getCompound("loot_crate_no_drop");
+        values.put("reflib_theme", Themes.labelOf(s.getString("reflib_theme", "")));
         values.put("loot_boss", String.valueOf(loot.getInt("boss", 0)));
         values.put("loot_monster", String.valueOf(loot.getInt("monster", 600)));
         values.put("loot_passive", String.valueOf(loot.getInt("passive", 4000)));
@@ -109,6 +110,18 @@ final class BookSettingsScreen extends SettingsScreen {
         bool("Disable Completion Toast", () -> Boolean.parseBoolean(values.get("disable_toast")),
                 v -> values.put("disable_toast", String.valueOf(v))).tip("No pop-up when any quest is completed.");
 
+        section("Quest Book \u2192 Theme");
+        List<Themes.Entry> themes = Themes.choices(true);
+        List<String> themeLabels = themes.stream().map(Themes.Entry::label).toList();
+        choice("Theme", themeLabels, () -> values.get("reflib_theme"), v -> values.put("reflib_theme", v))
+                .tip("The theme every player sees unless they pick their own.\nIt beats the resource pack's theme.").defaults("None");
+        SettingsScreen.Entry manageThemes = text("Edit Quest Book Themes", () -> "Open", v -> { }).plainText()
+                .tip("Create, import and edit themes saved with this book, in its themes folder.");
+        manageThemes.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(new ThemeManagerScreen(this, com.levviata.reflibquests.theme.ThemeFile.Scope.QUEST_BOOK));
+        SettingsScreen.Entry exportTheme = text("Export Theme in FTB Quests Format", () -> "Export", v -> { }).plainText()
+                .tip("Writes the chosen quest book theme to the book's themes/export/ftb_quests_theme.txt\nwithout the keys only Reflib Quests knows.");
+        exportTheme.pick = done -> exportChosenTheme(values.get("reflib_theme"), themes);
+
         section("Quest Book \u2192 Defaults");
         bool("Default: Disable JEI Recipe", () -> Boolean.parseBoolean(values.get("default_quest_disable_jei")),
                 v -> values.put("default_quest_disable_jei", String.valueOf(v)));
@@ -137,6 +150,18 @@ final class BookSettingsScreen extends SettingsScreen {
         {"custom", "Custom"}, {"item", "Item"}, {"loot", "Loot Reward"}, {"random", "Random Reward"}, {"gamestage", "Stage"},
         {"toast", "Toast"}, {"xp", "XP"}, {"xp_levels", "XP Levels"}};
     private static final List<String> TEAM_LABELS = List.of("Default", "False", "True");
+
+    private static void exportChosenTheme(String label, List<Themes.Entry> themes) {
+        String ref = themes.stream().filter(t -> t.label().equals(label)).map(Themes.Entry::ref).findFirst().orElse("");
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        if (!ref.startsWith("book:")) {
+            if (mc.player != null) {
+                mc.player.sendMessage(new net.minecraft.util.text.TextComponentString("[Quests] Pick one of the quest book's own themes first, then accept, then export."));
+            }
+            return;
+        }
+        TableEdits.send("export_theme", DataNode.Compound.empty().with("name", ref.substring(5)));
+    }
 
     private void unusedBool(String label, String key, String tip) {
         bool(label, () -> Boolean.parseBoolean(values.get(key)), v -> values.put(key, String.valueOf(v))).tip(tip).defaults("False");
@@ -174,6 +199,10 @@ final class BookSettingsScreen extends SettingsScreen {
                         "reward_team_advancement", "reward_team_toast", "reward_team_gamestage" -> v = v.toLowerCase(Locale.ROOT);
                 case "default_autoclaim_rewards" -> v = AUTO_VALUES.get(AUTO_LABELS.indexOf(v));
                 case "progression_mode" -> v = v.toUpperCase(Locale.ROOT);
+                case "reflib_theme" -> {
+                    String chosen = v;
+                    v = Themes.choices(true).stream().filter(t -> t.label().equals(chosen)).map(Themes.Entry::ref).findFirst().orElse("");
+                }
                 case "title" -> v = RichText.stripCodes(v).isEmpty() ? initial.get("title") : v.strip();
                 default -> { }
             }

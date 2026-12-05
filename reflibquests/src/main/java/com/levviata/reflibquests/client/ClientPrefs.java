@@ -27,6 +27,8 @@ final class ClientPrefs {
     static boolean showLockIcon = true;
     /** Whether reward table entries are sorted into weight groups on their own; shared by all tables. */
     static boolean autoWeightGroups = false;
+    /** The theme the player picked, as a reference (see Themes); empty follows the quest book. */
+    static String themeName = "";
     private static final java.util.Set<String> COLLAPSED_GROUPS = new java.util.TreeSet<>();
 
     static boolean groupCollapsed(String groupId) {
@@ -197,7 +199,7 @@ final class ClientPrefs {
                 .with("alwaysShowHistory", alwaysShowHistory).with("historySeconds", historySeconds)
                 .with("changelogScale", changelogScale).with("maxLines", maxLines)
                 .with("bookButtonFraction", bookButtonText()).with("selectorSort", sortText())
-                .with("autoWeightGroups", autoWeightGroups).with("collapsedWeightGroups", String.join(",", COLLAPSED_GROUPS));
+                .with("themeName", themeName).with("autoWeightGroups", autoWeightGroups).with("collapsedWeightGroups", String.join(",", COLLAPSED_GROUPS));
     }
 
     static void restore(DataNode.Compound c) {
@@ -226,6 +228,7 @@ final class ClientPrefs {
         restoreBookButton(c.getString("bookButtonFraction", ""));
         restoreSorts(c.getString("selectorSort", ""));
         autoWeightGroups = c.getBool("autoWeightGroups", false);
+        themeName = c.getString("themeName", "");
         COLLAPSED_GROUPS.clear();
         for (String id : c.getString("collapsedWeightGroups", "").split(",")) {
             if (!id.isEmpty()) {

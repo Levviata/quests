@@ -150,10 +150,10 @@ final class DescriptionView {
             GlStateManager.disableBlend();
         } else {
             Gui.drawRect(x, y, x + img.w(), y + img.h(), 0x66000000);
-            Gui.drawRect(x, y, x + img.w(), y + 1, 0xFF555566);
-            Gui.drawRect(x, y + img.h() - 1, x + img.w(), y + img.h(), 0xFF555566);
-            Gui.drawRect(x, y, x + 1, y + img.h(), 0xFF555566);
-            Gui.drawRect(x + img.w() - 1, y, x + img.w(), y + img.h(), 0xFF555566);
+            Gui.drawRect(x, y, x + img.w(), y + 1, Theme.chrome(0xFF555566));
+            Gui.drawRect(x, y + img.h() - 1, x + img.w(), y + img.h(), Theme.chrome(0xFF555566));
+            Gui.drawRect(x, y, x + 1, y + img.h(), Theme.chrome(0xFF555566));
+            Gui.drawRect(x + img.w() - 1, y, x + img.w(), y + img.h(), Theme.chrome(0xFF555566));
             String name = img.texture().substring(img.texture().lastIndexOf('/') + 1);
             fr.drawString(fr.trimStringToWidth(name, img.w() - 6), x + 3, y + img.h() / 2 - 4, 0x888899);
         }

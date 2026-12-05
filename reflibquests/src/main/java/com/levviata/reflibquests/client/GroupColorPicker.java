@@ -16,6 +16,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.input.Keyboard;
 
 import com.levviata.reflib.gui.Rect;
+import com.levviata.reflibquests.theme.Tok;
 
 /** Minecraft's 16 text colours in a small grid, for a weight group's title. */
 @SideOnly(Side.CLIENT)
@@ -61,7 +62,7 @@ final class GroupColorPicker extends GuiScreen {
         net.minecraft.client.renderer.GlStateManager.pushMatrix();
         net.minecraft.client.renderer.GlStateManager.translate(0, 0, 300);
         Ui.shadow(b);
-        Ui.box(b, 0xFF2F343B);
+        Ui.box(b, Theme.color(Tok.POPUP_FILL));
         for (int i = 0; i < COLORS.length; i++) {
             Rect c = cell(b, i);
             if (c.contains(mouseX, mouseY)) {

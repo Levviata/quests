@@ -52,6 +52,7 @@ import com.levviata.reflibquests.model.QuestSearch;
 import com.levviata.reflibquests.model.TeamProgress;
 import com.levviata.reflibquests.model.WeightGroups;
 import com.levviata.reflibquests.net.QuestNet;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class QuestBookWidget extends Widget {
@@ -842,7 +843,8 @@ final class QuestBookWidget extends Widget {
     }
 
     private Rect detailRect() {
-        if (Theme.number("full_screen_quest", 0) >= 1) {
+        QuestBook styled = ClientQuests.book();
+        if (Theme.number("full_screen_quest", 0, styled == null || selectedQuest.isEmpty() ? null : styled.quest(selectedQuest)) >= 1) {
             return bounds;
         }
         int h = Math.max(70, Math.min(bounds.height() - 40, detailContentHeight));
@@ -949,7 +951,7 @@ final class QuestBookWidget extends Widget {
             case DONE:
                 return 0xFF2E8B3A;
             case LOCKED:
-                return 0xFF555560;
+                return Theme.chrome(0xFF555560);
             case ACTIVE:
                 return 0xFFC9A227;
             default:
@@ -1294,7 +1296,7 @@ final class QuestBookWidget extends Widget {
         buildRows(book, p);
         Rect win = searchWindow();
         Gui.drawRect(bounds.x(), bounds.y(), bounds.x() + bounds.width(), bounds.y() + bounds.height(), 0x99000000);
-        Ui.box(win, 0xF0252932);
+        Ui.box(win, Theme.chrome(0xF0252932));
         fr.drawStringWithShadow("Select Quest Object", win.x() + 7, win.y() + 7, 0xFFFFFF);
         Rect close = new Rect(win.x() + win.width() - 16, win.y() + 6, 10, 10);
         if (!Ui.questsGui("close", close.x(), close.y(), 10, 10, 0xFFFFFFFF)) {
@@ -1306,7 +1308,7 @@ final class QuestBookWidget extends Widget {
         boolean caret = (System.currentTimeMillis() / 500) % 2 == 0;
         RewardTablesScreen.drawFieldText(fr, field, QUERY);
         Rect list = new Rect(win.x() + 6, win.y() + 38, win.width() - 22, win.height() - 44);
-        Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), 0xFF181A20);
+        Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), Theme.color(Tok.FIELD_FILL));
         int visible = list.height() / SEARCH_ROW;
         int maxScroll = Math.max(0, searchRows.size() - visible);
         searchScroll = Math.max(0, Math.min(maxScroll, searchScroll));
@@ -1334,7 +1336,7 @@ final class QuestBookWidget extends Widget {
         }
 
         Rect bar = new Rect(list.x() + list.width() + 3, list.y(), 8, list.height());
-        Gui.drawRect(bar.x(), bar.y(), bar.x() + bar.width(), bar.y() + bar.height(), 0xFF181A20);
+        Gui.drawRect(bar.x(), bar.y(), bar.x() + bar.width(), bar.y() + bar.height(), Theme.color(Tok.FIELD_FILL));
         if (maxScroll > 0) {
             int knob = Math.max(10, bar.height() * visible / searchRows.size());
             int ky = bar.y() + (bar.height() - knob) * searchScroll / maxScroll;
@@ -1379,8 +1381,8 @@ final class QuestBookWidget extends Widget {
     }
 
     private static void panelBox(Rect r, int fill) {
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), 0xFF1B1D1E);
-        Gui.drawRect(r.x() + 1, r.y() + 1, r.x() + r.width() - 1, r.y() + r.height() - 1, 0xFF2B2D31);
+        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Theme.chrome(0xFF1B1D1E));
+        Gui.drawRect(r.x() + 1, r.y() + 1, r.x() + r.width() - 1, r.y() + r.height() - 1, Theme.chrome(0xFF2B2D31));
         Gui.drawRect(r.x() + 1, r.y() + 1, r.x() + r.width() - 1, r.y() + r.height() - 1, fill);
     }
 
@@ -1516,10 +1518,9 @@ final class QuestBookWidget extends Widget {
         }
         updateListFull(fr, book);
         Rect r = new Rect(bounds.x() - (listFull - listWidth()), bounds.y(), listFull, bounds.height());
-        QuestArt.tile(QuestArt.DIRT_BLOCK, r.x(), r.y(), r.width(), r.height(), 32, 0xFF7A7A7A);
-        QuestArt.tile(QuestArt.GRASS, r.x(), r.y(), r.width(), 18, 32, 0xFF5A8A3C);
+        Ui.sidebar(r, 18);
         Gui.drawRect(r.x() + r.width() - 1, r.y(), r.x() + r.width(), r.y() + r.height(), 0xFF000000);
-        Gui.drawRect(r.x() + r.width() - 2, r.y(), r.x() + r.width() - 1, r.y() + r.height(), 0xFF555555);
+        Gui.drawRect(r.x() + r.width() - 2, r.y(), r.x() + r.width() - 1, r.y() + r.height(), Theme.chrome(0xFF555555));
 
         hotbarRim(new Rect(r.x() + 2, r.y() + 2, r.width() - 6, 15), 0.55f);
         ItemStack bookIcon = QuestText.stackOf(book.settings.get("icon"));
@@ -1592,9 +1593,9 @@ final class QuestBookWidget extends Widget {
             boolean groupSelected = parentChapter != null && parentChapter.id.equals(chapterId);
             if (groupSelected) {
                 Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0xFF88898B);
-                Gui.drawRect(row.x() + 1, row.y() + 1, row.x() + row.width() - 1, row.y() + row.height() - 1, 0xFF4C4F55);
+                Gui.drawRect(row.x() + 1, row.y() + 1, row.x() + row.width() - 1, row.y() + row.height() - 1, Theme.chrome(0xFF4C4F55));
             } else if (row.contains(mouseX, mouseY)) {
-                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0xFF4C5055);
+                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), Theme.chrome(0xFF4C5055));
             }
 
             if (!Ui.questsGui(open ? "arrow_expanded" : "arrow_collapsed", row.x() + 3, row.y() + 4, 8, 8, 0xFFDDDDDD)) {
@@ -1747,12 +1748,12 @@ final class QuestBookWidget extends Widget {
         boolean selected = c.id.equals(chapterId);
         boolean hover = row.contains(mouseX, mouseY);
         if (hover && !selected) {
-            Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0xFF4C5055);
+            Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), Theme.chrome(0xFF4C5055));
         }
         if (selected) {
 
             Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0xFF88898B);
-            Gui.drawRect(row.x() + 1, row.y() + 1, row.x() + row.width() - 1, row.y() + row.height() - 1, 0xFF4C4F55);
+            Gui.drawRect(row.x() + 1, row.y() + 1, row.x() + row.width() - 1, row.y() + row.height() - 1, Theme.chrome(0xFF4C4F55));
         }
 
         int tx = row.x() + 15 + indent;
@@ -1875,7 +1876,7 @@ final class QuestBookWidget extends Widget {
                 boolean lockedByDeps = state != State.DONE && !QuestRules.dependenciesMet(book, p, q);
                 int body = lockedByDeps ? 0xFF4A4C52 : 0xFF9C9EA6;
                 int edge = state == State.DONE ? 0xFF6BD36B : lockedByDeps ? 0xFF5E6066 : 0xFFC9CBD2;
-                if (Theme.has("quest_completed_color")) {
+                if (Theme.has("quest_completed_color", q) || Theme.has("quest_locked_color", q) || Theme.has("quest_started_color", q) || Theme.has("quest_not_started_color", q)) {
                     String themeKey = state == State.DONE ? "quest_completed_color" : lockedByDeps || state == State.LOCKED ? "quest_locked_color"
                             : state == State.ACTIVE ? "quest_started_color" : "quest_not_started_color";
                     edge = Theme.color(themeKey, edge, q);
@@ -2093,23 +2094,24 @@ final class QuestBookWidget extends Widget {
                 }
 
                 int tint = 0xFF7A6B71;
-                int flow = 0;
+                double flow = 0;
                 if (q.id.equals(focus)) {
-                    tint = Theme.color("dependency_line_requires_color", 0xFF00C4C4);
-                    flow = 1;
+                    tint = Theme.color("dependency_line_requires_color", 0xFF00C4C4, q);
+                    flow = Theme.number("dependency_line_requires_speed", 1, q);
                 } else if (depId.equals(focus)) {
-                    tint = Theme.color("dependency_line_required_for_color", 0xFFC4C400);
-                    flow = 1;
-                } else if (Theme.has("dependency_line_completed_color")) {
-                    if (p.isCompleted(depId)) {
-                        tint = Theme.color("dependency_line_completed_color", tint);
-                    } else if (!QuestRules.dependenciesMet(book, p, dep)) {
-                        tint = Theme.color("dependency_line_unavailable_color", tint);
-                    } else {
-                        tint = Theme.color("dependency_line_uncompleted_color", tint);
-                    }
+                    tint = Theme.color("dependency_line_required_for_color", 0xFFC4C400, q);
+                    flow = Theme.number("dependency_line_required_for_speed", 1, q);
+                } else if (p.isCompleted(depId)) {
+                    tint = Theme.color("dependency_line_completed_color", tint, q);
+                    flow = Theme.number("dependency_line_completed_speed", 0, q);
+                } else if (!QuestRules.dependenciesMet(book, p, dep)) {
+                    tint = Theme.color("dependency_line_unavailable_color", tint, q);
+                    flow = Theme.number("dependency_line_unavailable_speed", 0, q);
+                } else {
+                    tint = Theme.color("dependency_line_uncompleted_color", tint, q);
+                    flow = Theme.number("dependency_line_uncompleted_speed", 0, q);
                 }
-                drawDependency(q, depId, dx, dy, sx, sy, v, Math.max(1.0, Math.min(9.0, zoom * NODE * Theme.number("dependency_line_thickness", DEP_LINE_PER_NODE))), tint, flow, List.of());
+                drawDependency(q, depId, dx, dy, sx, sy, v, Math.max(1.0, Math.min(9.0, zoom * NODE * Theme.number("dependency_line_thickness", DEP_LINE_PER_NODE, q))), tint, flow, List.of());
             }
         }
     }
@@ -2243,7 +2245,7 @@ final class QuestBookWidget extends Widget {
         return saved == null || saved.size() != 4 ? null : new double[] {saved.get(0), saved.get(1), saved.get(2), saved.get(3)};
     }
 
-    private void drawDependency(Quest q, String depId, double dx, double dy, double sx, double sy, ViewTransform v, double thick, int tint, int flow,
+    private void drawDependency(Quest q, String depId, double dx, double dy, double sx, double sy, ViewTransform v, double thick, int tint, double flow,
             List<PathClip.Cover> covers) {
         double[] c = controlPoints(q, depId);
         if (c == null) {
@@ -2270,7 +2272,7 @@ final class QuestBookWidget extends Widget {
         }
     }
 
-    private static void ladderPath(double[] xs, double[] ys, int count, double thickness, int argb, int flow, double from) {
+    private static void ladderPath(double[] xs, double[] ys, int count, double thickness, int argb, double flow, double from) {
         if (count < 2) {
             return;
         }
@@ -2767,7 +2769,7 @@ final class QuestBookWidget extends Widget {
     }
     private static final net.minecraft.util.ResourceLocation LADDER = new net.minecraft.util.ResourceLocation("textures/blocks/ladder.png");
 
-    private static void ladderLine(double x1, double y1, double x2, double y2, double thickness, int argb, int flow, double from) {
+    private static void ladderLine(double x1, double y1, double x2, double y2, double thickness, int argb, double flow, double from) {
         double dx = x2 - x1;
         double dy = y2 - y1;
         double len = Math.sqrt(dx * dx + dy * dy);
@@ -2970,10 +2972,9 @@ final class QuestBookWidget extends Widget {
         Rect r = detailRect();
 
         ScaledResolution whole = new ScaledResolution(mc());
-        Gui.drawRect(0, 0, whole.getScaledWidth(), whole.getScaledHeight(), 0xA0202426);
+        Gui.drawRect(0, 0, whole.getScaledWidth(), whole.getScaledHeight(), Theme.color(Tok.SCREEN_DIM));
         Ui.shadow(r);
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), 0xFF0E0F12);
-        Gui.drawRect(r.x() + 1, r.y() + 1, r.x() + r.width() - 1, r.y() + r.height() - 1, 0xF51F2228);
+        Ui.window(r, 0);
         if (!selectedQuest.equals(lastDetailQuest)) {
             lastDetailQuest = selectedQuest;
             detailScroll = 0;
@@ -3030,7 +3031,7 @@ final class QuestBookWidget extends Widget {
             if (t.maxProgress() > 1) {
                 long have = Math.min(p.taskProgress(t.id()), t.maxProgress());
                 int barW = w - 60;
-                rect(x + 4, y, barW, 5, 0xFF33333D);
+                rect(x + 4, y, barW, 5, Theme.chrome(0xFF33333D));
                 rect(x + 4, y, (int) (barW * have / (double) t.maxProgress()), 5, 0xFF3C9A4A);
                 fr.drawString(have + "/" + t.maxProgress(), x + 8 + barW, y - 2, 0xAAAAAA);
                 y += 9;
@@ -3146,7 +3147,7 @@ final class QuestBookWidget extends Widget {
     }
 
     private void iconBox(FontRenderer fr, String label, int x, int y) {
-        Ui.box(new Rect(x, y, 18, 18), 0xFF2E323B);
+        Ui.box(new Rect(x, y, 18, 18), Theme.chrome(0xFF2E323B));
         fr.drawStringWithShadow(label, x + 9 - fr.getStringWidth(label) / 2, y + 5, 0xCCCCCC);
     }
 
@@ -3263,7 +3264,7 @@ final class QuestBookWidget extends Widget {
 
     private void slotHover(int x, int y) {
         if (lastMouseX >= x - 1 && lastMouseX < x + 19 && lastMouseY >= y - 1 && lastMouseY < y + 19 && !(!menu.isEmpty() && menuRect(menu).contains(lastMouseX, lastMouseY))) {
-            Gui.drawRect(x - 1, y - 1, x + 19, y + 19, 0xFF1B1D1E);
+            Gui.drawRect(x - 1, y - 1, x + 19, y + 19, Theme.chrome(0xFF1B1D1E));
             Gui.drawRect(x, y, x + 18, y + 18, 0x42000000);
         }
     }
@@ -3514,14 +3515,14 @@ final class QuestBookWidget extends Widget {
             choiceFor = "";
         }
         final int right = r.x() + r.width();
-        Gui.drawRect(r.x(), r.y(), right, r.y() + r.height(), 0xFF0E0F12);
-        Gui.drawRect(r.x() + 1, r.y() + 1, right - 1, r.y() + r.height() - 1, 0xF5202329);
+        Gui.drawRect(r.x(), r.y(), right, r.y() + r.height(), Theme.color(Tok.WINDOW_BORDER));
+        Gui.drawRect(r.x() + 1, r.y() + 1, right - 1, r.y() + r.height() - 1, Theme.chrome(0xF5202329));
         boolean details = QuestRules.detailsVisible(book, p, q);
         UUID me = mc().player == null ? null : mc().player.getUniqueID();
 
         final int bar = 20;
-        Gui.drawRect(r.x() + 1, r.y() + 1, right - 1, r.y() + bar, 0xFF2A2D35);
-        Gui.drawRect(r.x() + 1, r.y() + bar, right - 1, r.y() + bar + 1, 0xFF0E0F12);
+        Gui.drawRect(r.x() + 1, r.y() + 1, right - 1, r.y() + bar, Theme.chrome(0xFF2A2D35));
+        Gui.drawRect(r.x() + 1, r.y() + bar, right - 1, r.y() + bar + 1, Theme.color(Tok.WINDOW_BORDER));
         drawQuestIcon(q, r.x() + 5, r.y() + 3, 14, p.isCompleted(q.id));
         if (inlineOn("title", q)) {
             drawInlineField(fr, r.x() + 24, r.y() + 4, r.width() - 64);
@@ -3590,9 +3591,9 @@ final class QuestBookWidget extends Widget {
         int rows = Math.max(1, Math.max(taskRows, rewardRows));
         int secH = 18 + rows * 21 + 4;
         int mid = r.x() + r.width() / 2;
-        Gui.drawRect(r.x() + 1, y, right - 1, y + secH, 0xFF252932);
-        Gui.drawRect(mid, y, mid + 1, y + secH, 0xFF0E0F12);
-        Gui.drawRect(r.x() + 1, y + secH, right - 1, y + secH + 1, 0xFF0E0F12);
+        Gui.drawRect(r.x() + 1, y, right - 1, y + secH, Theme.chrome(0xFF252932));
+        Gui.drawRect(mid, y, mid + 1, y + secH, Theme.color(Tok.WINDOW_BORDER));
+        Gui.drawRect(r.x() + 1, y + secH, right - 1, y + secH + 1, Theme.color(Tok.WINDOW_BORDER));
         boolean hasDeps = !q.dependencies.isEmpty();
         List<Quest> dependants = dependantsOf(book, q);
         Rect left = new Rect(r.x() + 1, y + 3, 16, 16);
@@ -3913,7 +3914,7 @@ final class QuestBookWidget extends Widget {
             if (isEditing()) {
 
                 Rect btn = new Rect(mid - 28, rowY, 56, 14);
-                Ui.box(btn, btn.contains(lastMouseX, lastMouseY) ? 0xFF3A404B : 0xFF2C3138);
+                Ui.box(btn, btn.contains(lastMouseX, lastMouseY) ? Theme.chrome(0xFF3A404B) : Theme.chrome(0xFF2C3138));
                 Ui.questsGui("settings", btn.x() + 5, btn.y() + 3, 8, 8, 0xFFFFFFFF);
                 fr.drawStringWithShadow("Edit", btn.x() + 15, btn.y() + 3, 0xFFFFFF);
                 fr.drawStringWithShadow("\u25BC", btn.x() + 39, btn.y() + 3, 0xFFFFFF);
@@ -3963,7 +3964,7 @@ final class QuestBookWidget extends Widget {
     }
 
     private void pageArrow(FontRenderer fr, Rect box, String icon, String fallback) {
-        Ui.box(box, box.contains(lastMouseX, lastMouseY) ? 0xFF2E323B : 0xFF1F2128);
+        Ui.box(box, box.contains(lastMouseX, lastMouseY) ? Theme.chrome(0xFF2E323B) : Theme.chrome(0xFF1F2128));
         if (!Ui.icon(Ui.LIBRARY, "textures/icons/" + icon + ".png", box.x() + 4, box.y() + 1, 12, 12, 0xFFFFFFFF)) {
             fr.drawStringWithShadow(fallback, box.x() + 8, box.y() + 4, 0xFFFFFF);
         }
@@ -4046,7 +4047,7 @@ final class QuestBookWidget extends Widget {
         int y = r.y() + 2;
         popupRect = new Rect(x, y, w, h);
         Ui.shadow(popupRect);
-        Ui.box(popupRect, 0xFF2F343B);
+        Ui.box(popupRect, Theme.color(Tok.POPUP_FILL));
         int ry = y + 2;
         for (LinkEntry e : family) {
             Rect row = new Rect(x + 1, ry, w - 2, MENU_ROW);
@@ -4208,7 +4209,7 @@ final class QuestBookWidget extends Widget {
         int x = depPopup.equals("deps") ? r.x() + 14 : r.x() + r.width() - w - 14;
         int y = r.y() + 44;
         popupRect = new Rect(x, y, w, h);
-        Ui.box(popupRect, 0xF2202329);
+        Ui.box(popupRect, Theme.chrome(0xF2202329));
         int ly = y + 4;
         for (Quest d : list) {
             Rect row = new Rect(x + 1, ly - 1, w - 2, 13);
@@ -4235,14 +4236,14 @@ final class QuestBookWidget extends Widget {
     private int pageControls(FontRenderer fr, int x, int y, int pages) {
         String label = "Page " + (descPage + 1) + "/" + pages;
         int bw = 14;
-        rect(x, y, bw, 12, descPage > 0 ? 0xFF3A3A55 : 0xFF25252F);
+        rect(x, y, bw, 12, descPage > 0 ? Theme.chrome(0xFF3A3A55) : Theme.chrome(0xFF25252F));
         fr.drawString("<", x + 4, y + 2, 0xFFFFFF);
         if (descPage > 0) {
             addHit(new Rect(x, y, bw, 12), () -> descPage--, null);
         }
         fr.drawString(label, x + bw + 6, y + 2, 0xAAAAAA);
         int nx = x + bw + 12 + fr.getStringWidth(label);
-        rect(nx, y, bw, 12, descPage < pages - 1 ? 0xFF3A3A55 : 0xFF25252F);
+        rect(nx, y, bw, 12, descPage < pages - 1 ? Theme.chrome(0xFF3A3A55) : Theme.chrome(0xFF25252F));
         fr.drawString(">", nx + 4, y + 2, 0xFFFFFF);
         if (descPage < pages - 1) {
             addHit(new Rect(nx, y, bw, 12), () -> descPage++, null);
@@ -4324,7 +4325,7 @@ final class QuestBookWidget extends Widget {
         int w = art ? 16 : fr.getStringWidth(pinned ? "Unpin" : "Pin") + 8;
         Rect r = new Rect(art ? x : x - w + 16, y, w, 16);
         boolean hover = r.contains(lastMouseX, lastMouseY);
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), hover ? 0xFF4A4A68 : pinned ? 0xFF5A4A1A : 0xFF2A2A3A);
+        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), hover ? Theme.chrome(0xFF4A4A68) : pinned ? 0xFF5A4A1A : Theme.chrome(0xFF2A2A3A));
         if (art) {
             QuestArt.quad(QuestArt.guiTexture("pin"), r.x(), r.y(), 16, 16, pinned ? 0xFFFFFFFF : 0x99FFFFFF);
         } else {
@@ -4968,7 +4969,7 @@ final class QuestBookWidget extends Widget {
         }
         Rect box = menuRect(menu);
         Ui.shadow(box);
-        Ui.box(box, 0xFF2F343B);
+        Ui.box(box, Theme.color(Tok.POPUP_FILL));
         int y = box.y() + 2;
         for (MenuItem m : menu) {
             if (m.separator()) {
@@ -5124,7 +5125,7 @@ final class QuestBookWidget extends Widget {
         int w = fr.getStringWidth(label) + 8;
         Rect r = new Rect(x, y, w, 12);
         boolean hover = r.contains(lastMouseX, lastMouseY);
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), hover ? 0xFF6B6B8F : on ? 0xFF3C7A46 : 0xFF4A4A68);
+        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), hover ? 0xFF6B6B8F : on ? 0xFF3C7A46 : Theme.chrome(0xFF4A4A68));
         fr.drawStringWithShadow(label, x + 4, y + 2, 0xFFFFFF);
         addHit(r, action, null);
         return x + w + 3;
@@ -5138,7 +5139,7 @@ final class QuestBookWidget extends Widget {
             confirmDelete = false;
         }
         Rect r = propsRect();
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), 0xF2101018);
+        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Theme.chrome(0xF2101018));
         Gui.drawRect(r.x(), r.y(), r.x() + 1, r.y() + r.height(), 0xFFB07020);
         clip = r;
         int x = r.x() + 8;
@@ -5296,7 +5297,7 @@ final class QuestBookWidget extends Widget {
         int w = fr.getStringWidth(label) + 10;
         Rect r = new Rect(x, y, w, 12);
         boolean hover = r.contains(lastMouseX, lastMouseY);
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), hover ? 0xFF6B6B8F : 0xFF4A4A68);
+        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), hover ? 0xFF6B6B8F : Theme.chrome(0xFF4A4A68));
         fr.drawStringWithShadow(label, x + 5, y + 2, 0xFFFFFF);
         addHit(r, action, null);
         return y + 15;

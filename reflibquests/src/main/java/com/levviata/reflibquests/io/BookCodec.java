@@ -45,8 +45,13 @@ public final class BookCodec {
         for (RewardTable t : b.tables().values()) {
             tables.add(tableData(t));
         }
+        DataNode.Compound themes = DataNode.Compound.empty();
+        for (java.util.Map.Entry<String, String> t : b.themeFiles.entrySet()) {
+            themes = themes.with(t.getKey(), t.getValue());
+        }
         return DataNode.Compound.empty()
                 .with("v", VERSION)
+                .with("themes", themes)
                 .with("mode", b.progressionMode.name())
                 .with("locale", b.fallbackLocale)
                 .with("settings", b.settings)
@@ -263,6 +268,11 @@ public final class BookCodec {
         b.progressionMode = ProgressionMode.parse(c.getString("mode", "LINEAR"), ProgressionMode.LINEAR);
         b.fallbackLocale = c.getString("locale", "en_us");
         b.settings = c.getCompound("settings");
+        for (java.util.Map.Entry<String, DataNode> t : c.getCompound("themes").entries().entrySet()) {
+            if (t.getValue() instanceof DataNode.Str text) {
+                b.themeFiles.put(t.getKey(), text.value());
+            }
+        }
         for (DataNode n : c.getList("groups")) {
             if (n instanceof DataNode.Compound g) {
                 ChapterGroup group = new ChapterGroup(g.getString("id", ""));

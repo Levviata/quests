@@ -78,7 +78,7 @@ final class TextEditScreen extends ReflibScreen {
         int h = 36 + labels.length * 34 + 30;
         int x = (screenWidth - w) / 2;
         int y = (screenHeight - h) / 2;
-        Widgets.Panel root = new Widgets.Panel(new Rect(x, y, w, h), 0xEE15151D);
+        Widgets.Panel root = new Widgets.Panel(new Rect(x, y, w, h), Theme.chrome(0xEE15151D));
         int cy = y + 8;
         for (int i = 0; i < labels.length; i++) {
             root.add(new Widgets.Label(new Rect(x + 10, cy, w - 20, 10), labels[i], 0xCCCCCC));

@@ -29,6 +29,15 @@ final class PreferencesScreen extends SettingsScreen {
                 .tip("Off: wheel scrolls up and down, Shift pans, Ctrl zooms\nOn: wheel only zooms, like 1.19 and before").defaults("False");
         bool("Show Lock on Locked Quests", () -> ClientPrefs.showLockIcon, v -> ClientPrefs.showLockIcon = v)
                 .tip("Little lock on quests whose dependencies aren't done.").defaults("True");
+        section("Theme");
+        List<Themes.Entry> themes = Themes.choices(false);
+        List<String> labels = themes.stream().map(Themes.Entry::label).toList();
+        choice("Theme", labels, () -> Themes.labelOf(ClientPrefs.themeName),
+                v -> ClientPrefs.themeName = themes.stream().filter(t -> t.label().equals(v)).map(Themes.Entry::ref).findFirst().orElse(""))
+                .tip("Your own pick wins over the quest book's theme, and that one over the resource pack's.\nNone: follow the quest book.").defaults("None");
+        SettingsScreen.Entry manage = text("Edit Your Themes", () -> "Open", v -> { }).plainText()
+                .tip("Create, import and edit themes. They are saved in config/reflibquests/themes.");
+        manage.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(new ThemeManagerScreen(this, com.levviata.reflibquests.theme.ThemeFile.Scope.PLAYER));
         section("Notifications");
         choice("Completion Notification Style", List.of("Toast", "None"), () -> ClientPrefs.completionNotification, v -> ClientPrefs.completionNotification = v)
                 .tip("How you hear about a finished quest or chapter.").defaults("Toast");

@@ -32,6 +32,7 @@ import com.levviata.reflibquests.model.QuestBook;
 import com.levviata.reflibquests.model.TeamProgress;
 import com.levviata.reflibquests.net.QuestNet;
 import com.levviata.reflibquests.text.RichText;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class RewardsScreen extends GuiScreen {
@@ -109,11 +110,10 @@ final class RewardsScreen extends GuiScreen {
         drawDefaultBackground();
         FontRenderer fr = fontRenderer;
         Rect win = window();
-        QuestArt.tile(QuestArt.DIRT, win.x(), win.y(), win.width(), win.height(), 32, 0xFF3C414D);
-        Ui.outline(win, 0xFF0E0F12);
+        Ui.window(win, 20);
         fr.drawStringWithShadow("Select Rewards", win.x() + 6, win.y() + 6, 0xFFFFFF);
         Rect list = new Rect(win.x() + 4, win.y() + 20, win.width() - 8, win.height() - 20 - 30);
-        Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), 0xFF2A2E38);
+        Ui.content(list);
 
         int contentHeight = 0;
         Chapter lastChapter = null;
@@ -197,7 +197,7 @@ final class RewardsScreen extends GuiScreen {
     }
 
     private void button(FontRenderer fr, Rect b, String label, int mx, int my, boolean enabled) {
-        Ui.box(b, enabled && b.contains(mx, my) ? 0xFF3A4054 : 0xFF23262F);
+        Ui.box(b, enabled && b.contains(mx, my) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
         fr.drawStringWithShadow(label, b.x() + b.width() / 2 - fr.getStringWidth(label) / 2, b.y() + 5, enabled ? 0xFFFFFF : 0x777788);
     }
 

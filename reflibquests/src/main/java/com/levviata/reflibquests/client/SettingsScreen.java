@@ -25,6 +25,7 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 import com.levviata.reflib.gui.Rect;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 abstract class SettingsScreen extends GuiScreen {
@@ -351,10 +352,9 @@ abstract class SettingsScreen extends GuiScreen {
         hoverRows.clear();
         FontRenderer fr = fontRenderer;
         Rect win = window();
-        Gui.drawRect(win.x() - 1, win.y() - 1, win.x() + win.width() + 1, win.y() + win.height() + 1, 0xFF101010);
-        Gui.drawRect(win.x(), win.y(), win.x() + win.width(), win.y() + win.height(), 0xFF3B4151);
+        Ui.window(win, 24);
 
-        fr.drawString(title.startsWith("§l") ? title : "§n" + title, win.x() + 8, win.y() + 8, 0xFFD8DEE9);
+        fr.drawString(title.startsWith("§l") ? title : "§n" + title, win.x() + 8, win.y() + 8, Theme.color(Tok.TEXT));
         Rect collapse = new Rect(win.x() + win.width() - 34, win.y() + 4, 14, 14);
         Rect expand = new Rect(win.x() + win.width() - 18, win.y() + 4, 14, 14);
 
@@ -367,7 +367,7 @@ abstract class SettingsScreen extends GuiScreen {
         hit.add(new Object[] {collapse, (Runnable) () -> entries.stream().filter(e -> e.kind == Kind.SECTION).forEach(e -> e.open = false)});
         hit.add(new Object[] {expand, (Runnable) () -> entries.stream().filter(e -> e.kind == Kind.SECTION).forEach(e -> e.open = true)});
         Rect list = new Rect(win.x() + 4, win.y() + 24, win.width() - 8, win.height() - 24 - 30);
-        Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), 0xFF2E333F);
+        Ui.content(list);
         int contentHeight = 0;
         boolean open = true;
         List<Object[]> rows = new ArrayList<>();
@@ -397,8 +397,8 @@ abstract class SettingsScreen extends GuiScreen {
             }
             Rect line = new Rect(list.x(), y, rowWidth, e.kind == Kind.SECTION ? ROW + 1 : ROW);
             if (e.kind == Kind.SECTION) {
-                Gui.drawRect(line.x(), line.y(), line.x() + line.width(), line.y() + line.height(), 0xFF576074);
-                Gui.drawRect(line.x() + 1, line.y() + 1, line.x() + line.width() - 1, line.y() + line.height() - 1, 0xFF3B4151);
+                Gui.drawRect(line.x(), line.y(), line.x() + line.width(), line.y() + line.height(), Theme.chrome(0xFF576074));
+                Gui.drawRect(line.x() + 1, line.y() + 1, line.x() + line.width() - 1, line.y() + line.height() - 1, Theme.chrome(0xFF3B4151));
                 if (!Ui.questsGui(e.open ? "arrow_expanded" : "arrow_collapsed", line.x() + 3, line.y() + 2, 8, 8, 0xFF55FF55)) {
                     fr.drawString(e.open ? "v" : ">", line.x() + 4, line.y() + 2, 0x55FF55);
                 }
@@ -410,7 +410,7 @@ abstract class SettingsScreen extends GuiScreen {
                 Gui.drawRect(line.x(), line.y(), line.x() + line.width(), line.y() + line.height(), 0x22FFFFFF);
             }
             Rect infoBox = new Rect(line.x() + 2, line.y() + 1, 10, 10);
-            Ui.box(infoBox, infoBox.contains(mouseX, mouseY) ? 0xFF55607A : 0xFF3A4152);
+            Ui.box(infoBox, infoBox.contains(mouseX, mouseY) ? 0xFF55607A : Theme.chrome(0xFF3A4152));
             Ui.questsGui("info", infoBox.x() + 1, infoBox.y() + 1, 8, 8, 0xFFFFFFFF);
             hoverRows.add(new Object[] {infoBox, e});
             boolean live = e.enabled.get();
@@ -462,7 +462,7 @@ abstract class SettingsScreen extends GuiScreen {
             if (showDefault() && e != editing && !value.equals(e.initial)) {
 
                 Rect back = new Rect(line.x() + line.width() - 46, line.y() + 1, 42, ROW - 1);
-                Ui.box(back, back.contains(mouseX, mouseY) ? 0xFF55607A : 0xFF3A4152);
+                Ui.box(back, back.contains(mouseX, mouseY) ? 0xFF55607A : Theme.chrome(0xFF3A4152));
                 fr.drawString("Default", back.x() + 21 - fr.getStringWidth("Default") / 2, back.y() + 2, 0xFFFFFF);
                 final String restore = e.initial;
                 hit.add(new Object[] {back, (Runnable) () -> change(e, restore)});
@@ -497,9 +497,9 @@ abstract class SettingsScreen extends GuiScreen {
         Rect cancel = new Rect(win.x() + win.width() - 5 - 62, win.y() + win.height() - 24, 62, 20);
         for (Rect b : new Rect[] {accept, cancel}) {
             Gui.drawRect(b.x(), b.y(), b.x() + b.width(), b.y() + b.height(), 0xFF000000);
-            Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 1, b.y() + b.height() - 1, 0xFF2F3645);
-            Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 2, b.y() + b.height() - 2, 0xFF4F5666);
-            Gui.drawRect(b.x() + 2, b.y() + 2, b.x() + b.width() - 2, b.y() + b.height() - 2, 0xFF3B4252);
+            Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 1, b.y() + b.height() - 1, Theme.chrome(0xFF2F3645));
+            Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 2, b.y() + b.height() - 2, Theme.chrome(0xFF4F5666));
+            Gui.drawRect(b.x() + 2, b.y() + 2, b.x() + b.width() - 2, b.y() + b.height() - 2, Theme.chrome(0xFF3B4252));
             if (b.contains(mouseX, mouseY)) {
                 Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 1, b.y() + 2, 0xFFFFFFFF);
                 Gui.drawRect(b.x() + 1, b.y() + b.height() - 2, b.x() + b.width() - 1, b.y() + b.height() - 1, 0xFFFFFFFF);
@@ -508,13 +508,13 @@ abstract class SettingsScreen extends GuiScreen {
             }
         }
         Ui.icon(Ui.LIBRARY, "textures/icons/accept.png", accept.x() + 4, accept.y() + 2, 16, 16, 0xFFFFFFFF);
-        fr.drawStringWithShadow("Accept", accept.x() + 22, accept.y() + 8, 0xFFD8DEE9);
+        fr.drawStringWithShadow("Accept", accept.x() + 22, accept.y() + 8, Theme.color(Tok.TEXT));
         Ui.icon(Ui.LIBRARY, "textures/icons/cancel.png", cancel.x() + 4, cancel.y() + 2, 16, 16, 0xFFFFFFFF);
-        fr.drawStringWithShadow("Cancel", cancel.x() + 22, cancel.y() + 8, 0xFFD8DEE9);
+        fr.drawStringWithShadow("Cancel", cancel.x() + 22, cancel.y() + 8, Theme.color(Tok.TEXT));
         Rect undo = new Rect(win.x() + 8, win.y() + win.height() - 24, 54, 18);
         Rect redo = new Rect(win.x() + 66, win.y() + win.height() - 24, 54, 18);
-        Ui.box(undo, !undoStack.isEmpty() && undo.contains(mouseX, mouseY) ? 0xFF3A4054 : 0xFF23262F);
-        Ui.box(redo, !redoStack.isEmpty() && redo.contains(mouseX, mouseY) ? 0xFF3A4054 : 0xFF23262F);
+        Ui.box(undo, !undoStack.isEmpty() && undo.contains(mouseX, mouseY) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
+        Ui.box(redo, !redoStack.isEmpty() && redo.contains(mouseX, mouseY) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
         fr.drawStringWithShadow("Undo", undo.x() + 27 - fr.getStringWidth("Undo") / 2, undo.y() + 5, undoStack.isEmpty() ? 0x666677 : 0xFFFFFF);
         fr.drawStringWithShadow("Redo", redo.x() + 27 - fr.getStringWidth("Redo") / 2, redo.y() + 5, redoStack.isEmpty() ? 0x666677 : 0xFFFFFF);
         hit.add(new Object[] {undo, (Runnable) this::undo});
@@ -528,16 +528,16 @@ abstract class SettingsScreen extends GuiScreen {
             scrollTrack = t;
             scrollMax = maxScroll;
             scrollThumb = Math.max(7, Math.min(t.height() - 4, (t.height() - 4) * list.height() / Math.max(1, contentHeight)));
-            Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), 0xFF101010);
-            Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + t.width() - 1, t.y() + t.height() - 1, 0xFF2E3440);
-            Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + t.width() - 1, t.y() + 2, 0xFF1C1F27);
-            Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + 2, t.y() + t.height() - 1, 0xFF1C1F27);
+            Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), Theme.chrome(0xFF101010));
+            Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + t.width() - 1, t.y() + t.height() - 1, Theme.chrome(0xFF2E3440));
+            Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + t.width() - 1, t.y() + 2, Theme.chrome(0xFF1C1F27));
+            Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + 2, t.y() + t.height() - 1, Theme.chrome(0xFF1C1F27));
             int travel = t.height() - 4 - scrollThumb;
             int ty = t.y() + 2 + travel * scroll / maxScroll;
             int tx = t.x() + 2;
-            Gui.drawRect(tx, ty, tx + 7, ty + scrollThumb, 0xFF313745);
+            Gui.drawRect(tx, ty, tx + 7, ty + scrollThumb, Theme.chrome(0xFF313745));
             Gui.drawRect(tx, ty, tx + 7, ty + 1, 0xFF5E6B84);
-            Gui.drawRect(tx, ty + 1, tx + 6, ty + scrollThumb - 1, 0xFF434C5E);
+            Gui.drawRect(tx, ty + 1, tx + 6, ty + scrollThumb - 1, Theme.chrome(0xFF434C5E));
         }
 
         if (editing == null && list.contains(mouseX, mouseY)) {

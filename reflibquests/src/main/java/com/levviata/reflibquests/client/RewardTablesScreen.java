@@ -45,6 +45,7 @@ import com.levviata.reflibquests.model.Definitions.WeightedReward;
 import com.levviata.reflibquests.model.QuestBook;
 import com.levviata.reflibquests.model.WeightGroups;
 import com.levviata.reflibquests.text.RichText;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class RewardTablesScreen extends GuiScreen {
@@ -256,12 +257,12 @@ final class RewardTablesScreen extends GuiScreen {
                 return;
             }
             Gui.drawRect(bar.x(), bar.y(), bar.x() + bar.width(), bar.y() + bar.height(), 0xFF000000);
-            Gui.drawRect(bar.x() + 1, bar.y() + 1, bar.x() + bar.width() - 1, bar.y() + bar.height() - 1, 0xFF373737);
+            Gui.drawRect(bar.x() + 1, bar.y() + 1, bar.x() + bar.width() - 1, bar.y() + bar.height() - 1, Theme.chrome(0xFF373737));
             int ty = bar.y() + (bar.height() - thumb) * offset / Math.max(1, max());
             int x = bar.x() + 1;
             Gui.drawRect(x, ty, x + 8, ty + thumb, 0xFF000000);
             Gui.drawRect(x, ty, x + 7, ty + thumb - 1, 0xFFFFFFFF);
-            Gui.drawRect(x + 1, ty + 1, x + 8, ty + thumb, 0xFF555555);
+            Gui.drawRect(x + 1, ty + 1, x + 8, ty + thumb, Theme.chrome(0xFF555555));
             Gui.drawRect(x + 1, ty + 1, x + 7, ty + thumb - 1, 0xFFC6C6C6);
         }
 
@@ -366,8 +367,7 @@ final class RewardTablesScreen extends GuiScreen {
         FontRenderer fr = fontRenderer;
         QuestBook book = ClientQuests.book();
         Rect win = window();
-        QuestArt.tile(QuestArt.DIRT, win.x(), win.y(), win.width(), win.height(), 32, 0xFF3C414D);
-        Ui.outline(win, 0xFF0E0F12);
+        Ui.window(win, 28);
         fr.drawStringWithShadow("Edit Reward Tables", win.x() + 8, win.y() + 10, 0xFFFFFF);
         if (book == null) {
             return;
@@ -383,7 +383,7 @@ final class RewardTablesScreen extends GuiScreen {
         hits.add(new Object[] {add, (Runnable) this::addTable});
 
         Rect list = new Rect(win.x() + 6, win.y() + 28, win.width() - 12, win.height() - 28 - 30);
-        Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), 0xFF22252C);
+        Ui.content(list);
         List<RewardTable> tables = new ArrayList<>(book.tables().values());
         tables.sort((a, b) -> plain(a).compareTo(plain(b)));
         scroller.layout(list, tables.size() * ROW, ROW);
@@ -412,7 +412,7 @@ final class RewardTablesScreen extends GuiScreen {
             } else if (over) {
                 Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x40FFFFFF);
             }
-            Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, 0xFF3A3F4B);
+            Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, Theme.chrome(0xFF3A3F4B));
             RenderHelper.enableGUIStandardItemLighting();
             itemRender.renderItemAndEffectIntoGUI(iconOf(t), row.x() + 3, row.y() + 1);
             RenderHelper.disableStandardItemLighting();
@@ -985,8 +985,7 @@ final class RewardTablesScreen extends GuiScreen {
                 return;
             }
             Rect win = window();
-            QuestArt.tile(QuestArt.DIRT, win.x(), win.y(), win.width(), win.height(), 32, 0xFF3C414D);
-            Ui.outline(win, 0xFF0E0F12);
+            Ui.window(win, 32);
             RenderHelper.enableGUIStandardItemLighting();
             itemRender.renderItemAndEffectIntoGUI(iconOf(table), win.x() + 8, win.y() + 7);
             RenderHelper.disableStandardItemLighting();
@@ -1015,7 +1014,7 @@ final class RewardTablesScreen extends GuiScreen {
 
             Rect list = new Rect(win.x() + 6, win.y() + 32, win.width() - 12, win.height() - 32 - 30);
             listArea = list;
-            Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), 0xFF22252C);
+            Ui.content(list);
             drawRows(fr, table, list, mouseX, mouseY);
             scroller.draw();
             Rect back = new Rect(win.x() + win.width() - 6 - 90, win.y() + win.height() - 26, 90, 20);
@@ -1121,7 +1120,7 @@ final class RewardTablesScreen extends GuiScreen {
         private void drawHeader(FontRenderer fr, WeightGroup g, Rect row, Rect list, boolean target, int mouseX, int mouseY) {
             lines.add(new Line(clip(row, list), g.id(), ""));
             boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
-            Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), over || target ? 0xFF454C5C : 0xFF333946);
+            Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), over || target ? Theme.chrome(0xFF454C5C) : Theme.chrome(0xFF333946));
             if (target) {
                 Ui.outline(row, 0xFFFFFFFF);
             }
@@ -1193,7 +1192,7 @@ final class RewardTablesScreen extends GuiScreen {
             if (over || target) {
                 Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x28FFFFFF);
             }
-            Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, 0xFF3A3F4B);
+            Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, Theme.chrome(0xFF3A3F4B));
             if (target && groupId.isEmpty()) {
                 Ui.outline(row, 0xFFFFFFFF);
             }
@@ -1217,7 +1216,7 @@ final class RewardTablesScreen extends GuiScreen {
                 fieldRect = clip(chance, list);
             } else {
                 boolean hover = chance.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
-                Ui.box(chance, hover ? 0xFF3A4054 : 0xFF181A20);
+                Ui.box(chance, hover ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.FIELD_FILL));
                 String text = Math.round(10 * WeightGroups.chance(table, w.weight())) / 10.0 + "%";
                 fr.drawString(text, chance.x() + chance.width() / 2 - fr.getStringWidth(text) / 2, chance.y() + 4, 0xFFFFFF);
             }
@@ -1239,7 +1238,7 @@ final class RewardTablesScreen extends GuiScreen {
                 GlStateManager.pushMatrix();
                 GlStateManager.translate(0, 0, 300);
                 GlStateManager.disableDepth();
-                Gui.drawRect(mouseX + 6, mouseY - 4, mouseX + 30 + Ui.width(fr, name), mouseY + 16, 0xE02F343B);
+                Gui.drawRect(mouseX + 6, mouseY - 4, mouseX + 30 + Ui.width(fr, name), mouseY + 16, Theme.chrome(0xE02F343B));
                 ItemStack icon = RewardsScreen.rewardIcon(w.reward());
                 if (icon != null) {
                     RenderHelper.enableGUIStandardItemLighting();
@@ -1272,7 +1271,7 @@ final class RewardTablesScreen extends GuiScreen {
             GlStateManager.pushMatrix();
             GlStateManager.translate(0, 0, 200);
             Ui.shadow(menu);
-            Ui.box(menu, 0xFF2F343B);
+            Ui.box(menu, Theme.color(Tok.POPUP_FILL));
             for (int i = 0; i < TYPES.length; i++) {
                 Rect r = new Rect(menu.x() + 1, menu.y() + 2 + i * 13, menu.width() - 2, 13);
                 String icon = TYPES[i][1];
@@ -1378,7 +1377,7 @@ final class RewardTablesScreen extends GuiScreen {
 
         private void iconButton(FontRenderer fr, Rect r, int mx, int my, Rect clipTo) {
             boolean over = r.contains(mx, my) && clipTo.contains(mx, my);
-            Ui.box(r, over ? 0xFF3A4054 : 0xFF23262F);
+            Ui.box(r, over ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
         }
 
         @Override

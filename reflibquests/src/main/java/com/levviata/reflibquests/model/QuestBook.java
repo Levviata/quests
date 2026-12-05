@@ -23,6 +23,8 @@ import com.levviata.reflibquests.model.Definitions.Task;
 public final class QuestBook {
 
     public DataNode.Compound settings = DataNode.Compound.empty();
+    /** The quest book themes found in the book's themes folder, by name: not saved with the quests, filled in by the server and sent to clients. */
+    public java.util.Map<String, String> themeFiles = new java.util.TreeMap<>();
     public ProgressionMode progressionMode = ProgressionMode.LINEAR;
     public String fallbackLocale = "en_us";
 

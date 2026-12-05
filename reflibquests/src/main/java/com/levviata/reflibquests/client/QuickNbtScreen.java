@@ -73,9 +73,9 @@ final class QuickNbtScreen extends GuiScreen {
             parent.drawScreen(-1000, -1000, partialTicks);
         }
         Rect b = box();
-        Gui.drawRect(b.x() - 1, b.y() - 1, b.x() + b.width() + 1, b.y() + b.height() + 1, 0xFF101010);
-        Gui.drawRect(b.x(), b.y(), b.x() + b.width(), b.y() + b.height(), 0xFF3B4252);
-        Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 20, b.y() + b.height() - 1, 0xFF353C4B);
+        Gui.drawRect(b.x() - 1, b.y() - 1, b.x() + b.width() + 1, b.y() + b.height() + 1, Theme.chrome(0xFF101010));
+        Gui.drawRect(b.x(), b.y(), b.x() + b.width(), b.y() + b.height(), Theme.chrome(0xFF3B4252));
+        Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 20, b.y() + b.height() - 1, Theme.chrome(0xFF353C4B));
         Rect line = new Rect(b.x() + 4, b.y() + 5, b.width() - 28, 12);
         RewardTablesScreen.drawFieldText(fontRenderer, line, edit);
         if (!error.isEmpty()) {

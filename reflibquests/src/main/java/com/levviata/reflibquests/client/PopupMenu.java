@@ -19,6 +19,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.input.Keyboard;
 
 import com.levviata.reflib.gui.Rect;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class PopupMenu extends GuiScreen {
@@ -60,7 +61,7 @@ final class PopupMenu extends GuiScreen {
         }
         Rect b = box();
         Ui.shadow(b);
-        Ui.box(b, 0xFF2F343B);
+        Ui.box(b, Theme.color(Tok.POPUP_FILL));
         int y = b.y() + 2;
         for (Item item : items) {
             Rect row = new Rect(b.x() + 1, y, b.width() - 2, ROW);
