@@ -88,6 +88,11 @@ final class QuestBookWidget extends Widget {
     private static final java.util.Set<String> SHORTCUT_PICK = new java.util.LinkedHashSet<>();
 
     private static boolean crosshairs;
+    /** The grid overlay the T key toggles on the map. */
+    private static boolean showGrid;
+
+    /** The dependency picked in the "View Dependencies" list: it becomes the selection once the quest panel is closed. */
+    private static String pendingDependencyPick = "";
 
     private static final List<String> VIEWED = new ArrayList<>();
     private static String viewedTop = "";
@@ -1007,6 +1012,22 @@ final class QuestBookWidget extends Widget {
         // Opening a quest ends a selection made outside edit mode, and so does switching to edit mode.
         if (viewSelection && (isEditing() || detailOpen())) {
             clearViewSelection();
+        }
+        // The dependency picked in the list stays selected on the map once the panel it opened is closed.
+        if (!pendingDependencyPick.isEmpty() && !detailOpen()) {
+            Quest pick = book.quest(pendingDependencyPick);
+            Chapter pickChapter = pick == null ? null : book.chapterOf(pick.id);
+            pendingDependencyPick = "";
+            if (pick != null && pickChapter != null) {
+                chapterId = pickChapter.id;
+                selectionChapter = pickChapter.id;
+                SELECTION.clear();
+                IMAGE_SELECTION.clear();
+                SHORTCUT_PICK.clear();
+                SHORTCUT_PICK.add(pick.id);
+                SELECTION.add(pick.id);
+                viewSelection = !isEditing();
+            }
         }
         if (chapter == null) {
             fr.drawStringWithShadow("This book has no chapters.", map.x() + 140, map.y() + 10, 0xAAAAAA);
@@ -1954,27 +1975,55 @@ final class QuestBookWidget extends Widget {
             }
             drawBezierHandles(fr, book, v);
         }
-        if (crosshairs && isEditing() && mouseOnMap) {
-            int cxl = (int) Math.round(v.screenX(followGrid(v.worldX(lastMouseX) / GRID) * GRID));
-            int cyl = (int) Math.round(v.screenY(followGrid(v.worldY(lastMouseY) / GRID) * GRID));
-            rect(cxl, map.y(), 1, map.height(), 0x88FFFFFF);
-            rect(map.x(), cyl, map.width(), 1, 0x88FFFFFF);
+        if (showGrid) {
+            double step = gridStep();
+            double spacing = step * GRID * v.zoom();
+            if (spacing >= 3) {
+                double fromX = Math.floor(v.worldX(map.x()) / GRID / step) * step;
+                double toX = v.worldX(map.x() + map.width()) / GRID;
+                double fromY = Math.floor(v.worldY(map.y()) / GRID / step) * step;
+                double toY = v.worldY(map.y() + map.height()) / GRID;
+                for (double ux = fromX; ux <= toX; ux += step) {
+                    int gx = (int) Math.round(v.screenX(ux * GRID));
+                    if (gx >= map.x() && gx < map.x() + map.width()) {
+                        rect(gx, map.y(), 1, map.height(), 0x30FFFFFF);
+                    }
+                }
+                for (double uy = fromY; uy <= toY; uy += step) {
+                    int gy = (int) Math.round(v.screenY(uy * GRID));
+                    if (gy >= map.y() && gy < map.y() + map.height()) {
+                        rect(map.x(), gy, map.width(), 1, 0x30FFFFFF);
+                    }
+                }
+            }
         }
-        if (isEditing() && !moving() && !boxing && !boxPending && mouseOnMap && hoverQuest.isEmpty() && hoverImage.isEmpty() && menu.isEmpty()) {
-
+        boolean showCrosshairs = crosshairs && isEditing() && mouseOnMap;
+        boolean showRim = isEditing() && !moving() && !boxing && !boxPending && mouseOnMap && hoverQuest.isEmpty() && hoverImage.isEmpty() && menu.isEmpty();
+        if (showCrosshairs || showRim) {
+            // The preview rim is a new quest's box on the spot it would be placed. The crosshair lines are derived from
+            // that same box, so they always run through its exact middle: one pixel wide for an odd box size, two for
+            // an even one (an even box has no single middle pixel).
             Quest sample = new Quest("_");
             String rimShape = QuestArt.shapeName(book, chapter, sample);
-            double rsize = NODE * sample.size * zoom;
-            int rs = Math.max(4, (int) Math.round(rsize));
-            int rx = (int) snapUnits(v.screenX(Math.round(v.worldX(lastMouseX) / GRID) * GRID) - rsize / 2);
-            int ry = (int) snapUnits(v.screenY(Math.round(v.worldY(lastMouseY) / GRID) * GRID) - rsize / 2);
-            if (QuestArt.hasShape(rimShape)) {
-                QuestArt.quad(QuestArt.shapeTexture(rimShape, "outline"), rx, ry, rs, rs, 0x58FFFFFF);
-            } else {
-                rect(rx, ry, rs, 1, 0x58FFFFFF);
-                rect(rx, ry + rs - 1, rs, 1, 0x58FFFFFF);
-                rect(rx, ry, 1, rs, 0x58FFFFFF);
-                rect(rx + rs - 1, ry, 1, rs, 0x58FFFFFF);
+            int rs = Math.max(4, (int) Math.round(NODE * sample.size * zoom));
+            int placeX = (int) Math.round(v.screenX(followGrid(v.worldX(lastMouseX) / GRID) * GRID));
+            int placeY = (int) Math.round(v.screenY(followGrid(v.worldY(lastMouseY) / GRID) * GRID));
+            int rx = placeX - rs / 2;
+            int ry = placeY - rs / 2;
+            if (showCrosshairs) {
+                int lineW = rs % 2 == 0 ? 2 : 1;
+                rect(rx + rs / 2 - (lineW - 1), map.y(), lineW, map.height(), 0x88FFFFFF);
+                rect(map.x(), ry + rs / 2 - (lineW - 1), map.width(), lineW, 0x88FFFFFF);
+            }
+            if (showRim) {
+                if (QuestArt.hasShape(rimShape)) {
+                    QuestArt.quad(QuestArt.shapeTexture(rimShape, "outline"), rx, ry, rs, rs, 0x58FFFFFF);
+                } else {
+                    rect(rx, ry, rs, 1, 0x58FFFFFF);
+                    rect(rx, ry + rs - 1, rs, 1, 0x58FFFFFF);
+                    rect(rx, ry, 1, rs, 0x58FFFFFF);
+                    rect(rx + rs - 1, ry, 1, rs, 0x58FFFFFF);
+                }
             }
         }
     }
@@ -4168,9 +4217,13 @@ final class QuestBookWidget extends Widget {
             }
             drawRichTitle(fr, QuestText.rawTitle(d), x + 5, ly + 1, w - 10, row.contains(lastMouseX, lastMouseY));
             final String id = d.id;
+            final boolean fromDependencies = depPopup.equals("deps");
             hits.add(new Hit(row, () -> {
                 depPopup = "";
                 focusQuest(id);
+                if (fromDependencies) {
+                    pendingDependencyPick = id;
+                }
             }, null));
             ly += 14;
         }
@@ -4840,7 +4893,8 @@ final class QuestBookWidget extends Widget {
             typeItem("Observation", "item:painting", () -> add.accept(args("type", "observation", "params", args("observation_type", "block", "to_observe", "minecraft:stone", "timer", 0)))),
             typeItem("Visit Biome", "item:sapling", () -> add.accept(args("type", "biome", "params", args("biome", "minecraft:plains")))),
             typeItem("Find Structure", "item:paper", () -> add.accept(args("type", "structure", "params", args("structure", "minecraft:village")))),
-            typeItem("Stage", "lib:controller", () -> add.accept(args("type", "gamestage"))),
+            typeItem("Stage", "lib:controller", () -> askText("Stage", "",
+                    s -> add.accept(args("type", "gamestage", "params", args("stage", s))))),
             typeItem("Fluid", "task:tank", () -> mc().displayGuiScreen(SelectorScreen.fluids(mc().currentScreen, true,
                     (name, amount, nbt) -> add.accept(args("type", "fluid", "params", args("fluid", fluidSpec(name, amount, nbt))))))),
             typeItem("Interaction", "item:diamond_pickaxe", () -> add.accept(args("type", "interaction"))),
@@ -5891,6 +5945,11 @@ final class QuestBookWidget extends Widget {
         QuestBook book = ClientQuests.book();
         if (book == null) {
             return false;
+        }
+        if (keyCode == Keyboard.KEY_T && !detailOpen() && !searching && !GuiScreen.isCtrlKeyDown()
+                && !Keyboard.isKeyDown(Keyboard.KEY_LMENU) && !Keyboard.isKeyDown(Keyboard.KEY_RMENU)) {
+            showGrid = !showGrid;
+            return true;
         }
         if (!detailOpen() && !searching && (keyCode == Keyboard.KEY_MINUS || keyCode == Keyboard.KEY_SUBTRACT || keyCode == Keyboard.KEY_EQUALS
                 || keyCode == Keyboard.KEY_ADD || keyCode == Keyboard.KEY_0 || keyCode == Keyboard.KEY_NUMPAD0)) {

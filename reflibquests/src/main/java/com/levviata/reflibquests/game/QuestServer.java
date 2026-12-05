@@ -878,6 +878,7 @@ public final class QuestServer {
             long now = System.currentTimeMillis();
             for (TeamProgress team : new ArrayList<>(teams.values())) {
                 apply(team, engine.tickRepeats(team, now));
+                apply(team, engine.settleAll(team, now));
             }
         }
     }

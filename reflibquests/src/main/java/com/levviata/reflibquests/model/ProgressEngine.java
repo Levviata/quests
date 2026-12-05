@@ -59,6 +59,16 @@ public final class ProgressEngine {
         return setTaskProgress(p, taskId, p.taskProgress(taskId) + delta, now);
     }
 
+    /**
+     * Completes every quest that is already satisfied without any task progress, which is what a quest with no tasks
+     * is: it completes as soon as its dependencies are met. Called periodically and after edits.
+     */
+    public List<ProgressEvent> settleAll(TeamProgress p, long now) {
+        List<ProgressEvent> events = new ArrayList<>();
+        settle(p, now, events);
+        return events;
+    }
+
     private void settle(TeamProgress p, long now, List<ProgressEvent> events) {
         boolean changed = true;
         while (changed) {

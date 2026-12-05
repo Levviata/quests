@@ -20,8 +20,8 @@ import com.levviata.reflibquests.io.Structures;
 
 /**
  * Decides whether a position counts as "at" a structure for a Find Structure task. A structure counts when the
- * position is inside the smallest circle (measured on the ground plane, so height does not matter) that contains
- * every piece of it. The pieces come from the structure data the game saves with the world, so it covers vanilla
+ * position is inside the smallest circle (measured on the ground plane) that contains every piece of it and between
+ * the lowest and the highest block of those pieces. The pieces come from the structure data the game saves with the world, so it covers vanilla
  * structures and those of HBM's Nuclear Tech Mod: Community Edition (ids starting with {@code hbm:}).
  */
 final class StructureProbe {
@@ -69,8 +69,10 @@ final class StructureProbe {
             if (!ntmName.isEmpty() && !ntmName.equals(ntmNameAt(world, start.getInteger("ChunkX"), start.getInteger("ChunkZ")))) {
                 continue;
             }
-            int[] box = boxOf(start.getTagList("Children", 10), piece);
-            if (box != null && insideCircle(box, pos.getX(), pos.getZ())) {
+            NBTTagList children = start.getTagList("Children", 10);
+            int[] box = boxOf(children, piece);
+            int[] heights = heightsOf(children, piece);
+            if (box != null && insideCircle(box, pos.getX(), pos.getZ()) && insideHeights(heights, pos.getY())) {
                 return true;
             }
         }
@@ -96,6 +98,30 @@ final class StructureProbe {
             }
         }
         return out;
+    }
+
+    /** The lowest and highest block {minY, maxY} of the saved pieces, only those with the id {@code piece} when it is set. */
+    static int[] heightsOf(NBTTagList children, String piece) {
+        int[] out = null;
+        for (int i = 0; i < children.tagCount(); i++) {
+            NBTTagCompound child = children.getCompoundTagAt(i);
+            int[] bb = child.getIntArray("BB");
+            if (bb.length != 6 || !piece.isEmpty() && !child.getString("id").equals(piece)) {
+                continue;
+            }
+            if (out == null) {
+                out = new int[] {bb[1], bb[4]};
+            } else {
+                out[0] = Math.min(out[0], bb[1]);
+                out[1] = Math.max(out[1], bb[4]);
+            }
+        }
+        return out;
+    }
+
+    /** True when the block height is between the lowest and the highest block of the structure, both included. */
+    static boolean insideHeights(int[] heights, int blockY) {
+        return heights != null && blockY >= heights[0] && blockY <= heights[1];
     }
 
     /** True when the block column is inside the smallest circle that contains the box {minX, minZ, maxX, maxZ}. */

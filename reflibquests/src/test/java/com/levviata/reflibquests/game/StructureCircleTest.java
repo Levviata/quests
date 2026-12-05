@@ -35,4 +35,14 @@ class StructureCircleTest {
         assertTrue(StructureProbe.insideCircle(hut, 13, 13));
         assertFalse(StructureProbe.insideCircle(hut, 40, 13));
     }
+
+    @Test
+    void heightIsLimitedByTheLowestAndHighestBlock() {
+        int[] heights = {40, 70};
+        assertTrue(StructureProbe.insideHeights(heights, 40));
+        assertTrue(StructureProbe.insideHeights(heights, 70));
+        assertFalse(StructureProbe.insideHeights(heights, 39));
+        assertFalse(StructureProbe.insideHeights(heights, 71));
+        assertFalse(StructureProbe.insideHeights(null, 50));
+    }
 }

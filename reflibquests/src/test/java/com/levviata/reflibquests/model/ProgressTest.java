@@ -59,6 +59,27 @@ class ProgressTest {
     }
 
     @Test
+    void aQuestWithoutTasksCompletesOnItsOwn() {
+        Quest empty = quest("E");
+        ready();
+        assertFalse(team.isCompleted("E"));
+        engine.settleAll(team, 1000);
+        assertTrue(team.isCompleted("E"));
+    }
+
+    @Test
+    void aQuestWithoutTasksWaitsForItsDependencies() {
+        Quest first = quest("A", check("ta"));
+        Quest empty = quest("E");
+        empty.dependencies.add("A");
+        ready();
+        engine.settleAll(team, 1000);
+        assertFalse(team.isCompleted("E"), "its dependency is not done");
+        engine.completeTask(team, "ta", 2000);
+        assertTrue(team.isCompleted("E"));
+    }
+
+    @Test
     void maxProgressByType() {
         assertEquals(5, item("t", 5).maxProgress());
         assertEquals(1, check("c").maxProgress());

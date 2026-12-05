@@ -34,6 +34,9 @@ public final class QuestRules {
     }
 
     public static boolean allRequiredTasksDone(TeamProgress p, Quest q) {
+        if (q.tasks.isEmpty()) {
+            return true;
+        }
         if (q.orTasks) {
             return tasksDone(p, q) > 0;
         }

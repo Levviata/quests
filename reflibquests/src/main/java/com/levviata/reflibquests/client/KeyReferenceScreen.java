@@ -73,6 +73,7 @@ final class KeyReferenceScreen extends GuiScreen {
             {"Delete", "Delete Quest(s)"},
             {"SHIFT + Delete", "Delete Quest(s) Without Asking"},
             {"CTRL + R", "Toggle Crosshairs"},
+            {"T", "Toggle Grid"},
             {"CTRL + C", "Copy"},
             {"CTRL + V", "Paste"},
             {"+ SHIFT", "Paste Quest, Skip Dependencies"},

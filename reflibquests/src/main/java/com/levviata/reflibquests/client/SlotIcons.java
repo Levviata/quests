@@ -32,6 +32,7 @@ final class SlotIcons {
             Map.entry("kill", "item:minecraft:iron_sword"),
             Map.entry("dimension", "lib:globe"),
             Map.entry("biome", "lib:map"),
+            Map.entry("xp", "item:minecraft:experience_bottle"),
             Map.entry("structure", "lib:marker"),
             Map.entry("location", "item:minecraft:compass"),
             Map.entry("advancement", "lib:star"),
@@ -43,6 +44,8 @@ final class SlotIcons {
 
     private static final Map<String, String> REWARD_BADGES = Map.ofEntries(
             Map.entry("command", "item:minecraft:command_block"),
+            Map.entry("xp", "item:minecraft:experience_bottle"),
+            Map.entry("xp_levels", "item:minecraft:experience_bottle"),
             Map.entry("toast", "lib:chat"),
             Map.entry("advancement", "lib:star"),
             Map.entry("gamestage", "lib:controller"),
@@ -68,7 +71,8 @@ final class SlotIcons {
     /**
      * The badge spec for a task slot, or null for none. Custom and game stage tasks already draw their own sprite as
      * the body, so they only get the badge once the player has picked another icon; a location task only gets the
-     * compass badge when its icon is not already a compass.
+     * compass badge when its icon is not already a compass; an XP task only gets the bottle badge when its icon is not
+     * already an XP bottle.
      */
     @Nullable
     static String taskBadge(Task t) {
@@ -80,6 +84,8 @@ final class SlotIcons {
                 return own == null ? null : badge;
             case "location":
                 return own == null || own.getItem() == Items.COMPASS ? null : badge;
+            case "xp":
+                return own == null || own.getItem() == Items.EXPERIENCE_BOTTLE ? null : badge;
             default:
                 return badge;
         }
@@ -94,6 +100,11 @@ final class SlotIcons {
     static String rewardBadge(Reward rw) {
         String badge = REWARD_BADGES.get(rw.type());
         switch (rw.type()) {
+            case "xp":
+            case "xp_levels": {
+                ItemStack own = own(rw.params());
+                return own == null || own.getItem() == Items.EXPERIENCE_BOTTLE ? null : badge;
+            }
             case "command":
             case "gamestage":
             case "custom": {
