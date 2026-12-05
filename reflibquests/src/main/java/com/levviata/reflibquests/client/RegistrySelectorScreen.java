@@ -63,15 +63,12 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
     }
 
     /**
-     * Match selector of the Interaction task. The List Mode starts on the stored interaction type; the tag types have
-     * no meaning in 1.12.2, so they open on their block or entity list with nothing selected.
+     * Match selector of the Interaction task. The List Mode starts on the stored interaction type.
      */
     static RegistrySelectorScreen match(GuiScreen parent, String interactionType, String match, Choice picked) {
         String type = interactionType == null ? "block" : interactionType;
         RegistrySelectorScreen screen = new RegistrySelectorScreen(parent, type.startsWith("entity") ? ENTITY : BLOCK, false, picked);
-        if (!type.endsWith("_tag")) {
-            screen.preselect(screen.mode, match);
-        }
+        screen.preselect(screen.mode, match);
         return screen;
     }
 

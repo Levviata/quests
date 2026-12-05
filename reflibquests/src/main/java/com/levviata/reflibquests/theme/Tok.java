@@ -24,12 +24,18 @@ public enum Tok {
     SIDEBAR_TINT("reflib_sidebar_tint", Kind.COLOR, "Panels", "Chapter panel texture tint", "#FF7A7A7A"),
     MAP_TEXTURE("reflib_map_texture", Kind.TEXTURE, "Panels", "Map background texture", "minecraft:textures/blocks/stone.png"),
     MAP_TINT("reflib_map_tint", Kind.COLOR, "Panels", "Map background tint", "#FF57616E"),
+    SEPARATOR_TEXTURE("reflib_separator_texture", Kind.TEXTURE, "Panels", "Category separator texture", "minecraft:textures/blocks/cobblestone.png"),
+    SEPARATOR_TINT("reflib_separator_tint", Kind.COLOR, "Panels", "Category separator texture tint", "#FFA0A4AE"),
+    BORDER_TEXTURE("reflib_border_texture", Kind.TEXTURE, "Panels", "Window border texture (nine-slice, 3 pixel edge)", "minecraft:textures/gui/widgets.png"),
+    BORDER_TINT("reflib_border_tint", Kind.COLOR, "Panels", "Window border texture tint", "#8CFFFFFF"),
     MAP_FILL("reflib_map_fill", Kind.COLOR, "Panels", "Map background fill (used without a texture)", "#FF1F2228"),
 
     WINDOW_FILL("reflib_window_fill", Kind.COLOR, "Flat panels", "Window fill (used without a texture)", "#F51F2228"),
     WINDOW_BORDER("reflib_window_border", Kind.COLOR, "Flat panels", "Window border", "#FF0E0F12"),
     HEADER_FILL("reflib_header_fill", Kind.COLOR, "Flat panels", "Title bar fill (used without a texture)", "#FF2B2F3A"),
     PANEL_FILL("reflib_panel_fill", Kind.COLOR, "Flat panels", "Content area fill (used without a texture)", "#FF22252C"),
+    SEPARATOR_FILL("reflib_separator_fill", Kind.COLOR, "Flat panels", "Category separator fill (used without a texture)", "#FF3B4151"),
+    SEPARATOR_BORDER("reflib_separator_border", Kind.COLOR, "Flat panels", "Category separator border (used without a texture)", "#FF576074"),
     SCREEN_DIM("reflib_screen_dim", Kind.COLOR, "Flat panels", "Dim behind the quest window", "#A0202426"),
 
     BOX_BORDER("reflib_box_border", Kind.COLOR, "Controls", "Box border", "#FF1B1D1E"),

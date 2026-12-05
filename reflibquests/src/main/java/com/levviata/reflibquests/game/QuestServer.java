@@ -724,10 +724,6 @@ public final class QuestServer {
                     inertTasks.add(q.id + "/" + t.id() + ": biome '" + t.params().getString("biome", "?") + "' does not exist in 1.12.2");
                 } else if (t.type().equals("structure") && !StructureProbe.known(t.params().getString("structure", ""))) {
                     inertTasks.add(q.id + "/" + t.id() + ": structure '" + t.params().getString("structure", "?") + "' is not known in 1.12.2");
-                } else if (t.type().equals("interaction") && t.params().getString("interaction_type", "block").endsWith("_tag")) {
-                    inertTasks.add(q.id + "/" + t.id() + ": 1.12.2 has no "
-                            + (t.params().getString("interaction_type", "block").startsWith("entity") ? "entity" : "block")
-                            + " tags, so '" + t.params().getString("to_interact", "?") + "' can never match");
                 } else if (t.type().equals("interaction") && registryMissing(t.params().getString("interaction_type", "block").startsWith("entity"),
                         t.params().getString("to_interact", ""), true)) {
                     inertTasks.add(q.id + "/" + t.id() + ": '" + t.params().getString("to_interact", "?") + "' does not exist in 1.12.2");

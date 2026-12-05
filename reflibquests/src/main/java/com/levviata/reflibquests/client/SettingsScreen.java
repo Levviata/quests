@@ -31,6 +31,12 @@ import com.levviata.reflibquests.theme.Tok;
 abstract class SettingsScreen extends GuiScreen {
 
     private static final int ROW = 11;
+    /** Height of the title bar. */
+    private static final int TITLE = 24;
+    /** The gap on every side of the list: the same under the title bar as left and right of it. */
+    private static final int SIDE = 4;
+    /** Height of the strip under the list that holds the buttons. */
+    private static final int FOOT = 30;
     private static final int GREEN = 0xFF4EA84E;
     private static final int RED = 0xFFD03A3A;
     private static final int BLUE = 0xFF2F8BFF;
@@ -257,7 +263,7 @@ abstract class SettingsScreen extends GuiScreen {
         int w = 0;
         for (Entry e : entries) {
             if (e.kind == Kind.SECTION) {
-                w = Math.max(w, fontRenderer.getStringWidth(e.label));
+                w = Math.max(w, Ui.headingWidth(fontRenderer, e.label));
             }
         }
         return w;
@@ -303,21 +309,36 @@ abstract class SettingsScreen extends GuiScreen {
     }
 
     private Rect window() {
-
-        int w = Math.max(Math.max(valueOffset() + 86, valueOffset() + valueWidest() + 14), Math.max(sectionWidest() + 30, 262));
-        w = Math.min(w, vw() - 20);
         int rowCount = 0;
+        int fullRows = 0;
+        int fullHeight = 0;
         boolean openNow = true;
         for (Entry e : entries) {
             if (e.kind == Kind.SECTION) {
                 openNow = e.open;
                 rowCount += 2;
-            } else if (openNow) {
-                rowCount++;
+                fullRows += 2;
+                fullHeight += ROW + 2;
+            } else {
+                fullRows++;
+                fullHeight += ROW;
+                if (openNow) {
+                    rowCount++;
+                }
             }
         }
-        int h = 51 + ROW * (rowCount + 2);
-        h = Math.min(h, Math.min(vh() - 20, (int) (vh() * 0.866)));
+        int cap = Math.min(vh() - 20, (int) (vh() * 0.866));
+        int chrome = TITLE + SIDE + FOOT;
+        int h = Math.min(chrome - 3 + ROW * (rowCount + 2), cap);
+        // Whether the list can scroll with every section open, so the room kept for the bar does not change as sections collapse.
+        int fullH = Math.min(chrome - 3 + ROW * (fullRows + 2), cap);
+        int bar = fullHeight > fullH - chrome ? 12 : 0;
+        int pad = 2 * SIDE;
+        int valueNeed = valueOffset() + valueWidest() + (showDefault() ? 52 : 6) + pad + bar;
+        int sectionNeed = sectionWidest() + 15 + 6 + pad + bar;
+        int titleNeed = fontRenderer.getStringWidth(title) + 8 + 8 + 36;
+        int w = Math.max(Math.max(valueOffset() + 86, 262), Math.max(valueNeed, Math.max(sectionNeed, titleNeed)));
+        w = Math.min(w, vw() - 20);
         return new Rect((vw() - w) / 2, (vh() - h) / 2, w, h);
     }
 
@@ -355,18 +376,21 @@ abstract class SettingsScreen extends GuiScreen {
         Ui.window(win, 24);
 
         fr.drawString(title.startsWith("§l") ? title : "§n" + title, win.x() + 8, win.y() + 8, Theme.color(Tok.TEXT));
-        Rect collapse = new Rect(win.x() + win.width() - 34, win.y() + 4, 14, 14);
-        Rect expand = new Rect(win.x() + win.width() - 18, win.y() + 4, 14, 14);
+        // Collapsing and expanding mean nothing with fewer than two categories, so the arrows only show for two or more.
+        if (sectionCount() >= 2) {
+            Rect collapse = new Rect(win.x() + win.width() - 34, win.y() + 4, 14, 14);
+            Rect expand = new Rect(win.x() + win.width() - 18, win.y() + 4, 14, 14);
 
-        if (!Ui.icon(Ui.LIBRARY, "textures/icons/collapse.png", collapse.x(), collapse.y(), 14, 14, 0xFFFFFFFF)) {
-            fr.drawStringWithShadow("-", collapse.x() + 4, collapse.y() + 2, 0x66CCFF);
+            if (!Ui.icon(Ui.LIBRARY, "textures/icons/collapse.png", collapse.x(), collapse.y(), 14, 14, 0xFFFFFFFF)) {
+                fr.drawStringWithShadow("-", collapse.x() + 4, collapse.y() + 2, 0x66CCFF);
+            }
+            if (!Ui.icon(Ui.LIBRARY, "textures/icons/expand.png", expand.x(), expand.y(), 14, 14, 0xFFFFFFFF)) {
+                fr.drawStringWithShadow("+", expand.x() + 4, expand.y() + 2, 0x66CCFF);
+            }
+            hit.add(new Object[] {collapse, (Runnable) () -> entries.stream().filter(e -> e.kind == Kind.SECTION).forEach(e -> e.open = false)});
+            hit.add(new Object[] {expand, (Runnable) () -> entries.stream().filter(e -> e.kind == Kind.SECTION).forEach(e -> e.open = true)});
         }
-        if (!Ui.icon(Ui.LIBRARY, "textures/icons/expand.png", expand.x(), expand.y(), 14, 14, 0xFFFFFFFF)) {
-            fr.drawStringWithShadow("+", expand.x() + 4, expand.y() + 2, 0x66CCFF);
-        }
-        hit.add(new Object[] {collapse, (Runnable) () -> entries.stream().filter(e -> e.kind == Kind.SECTION).forEach(e -> e.open = false)});
-        hit.add(new Object[] {expand, (Runnable) () -> entries.stream().filter(e -> e.kind == Kind.SECTION).forEach(e -> e.open = true)});
-        Rect list = new Rect(win.x() + 4, win.y() + 24, win.width() - 8, win.height() - 24 - 30);
+        Rect list = new Rect(win.x() + SIDE, win.y() + TITLE + SIDE, win.width() - 2 * SIDE, win.height() - TITLE - SIDE - FOOT);
         Ui.content(list);
         int contentHeight = 0;
         boolean open = true;
@@ -397,8 +421,7 @@ abstract class SettingsScreen extends GuiScreen {
             }
             Rect line = new Rect(list.x(), y, rowWidth, e.kind == Kind.SECTION ? ROW + 1 : ROW);
             if (e.kind == Kind.SECTION) {
-                Gui.drawRect(line.x(), line.y(), line.x() + line.width(), line.y() + line.height(), Theme.chrome(0xFF576074));
-                Gui.drawRect(line.x() + 1, line.y() + 1, line.x() + line.width() - 1, line.y() + line.height() - 1, Theme.chrome(0xFF3B4151));
+                Ui.separator(line);
                 if (!Ui.questsGui(e.open ? "arrow_expanded" : "arrow_collapsed", line.x() + 3, line.y() + 2, 8, 8, 0xFF55FF55)) {
                     fr.drawString(e.open ? "v" : ">", line.x() + 4, line.y() + 2, 0x55FF55);
                 }
@@ -508,9 +531,9 @@ abstract class SettingsScreen extends GuiScreen {
             }
         }
         Ui.icon(Ui.LIBRARY, "textures/icons/accept.png", accept.x() + 4, accept.y() + 2, 16, 16, 0xFFFFFFFF);
-        fr.drawStringWithShadow("Accept", accept.x() + 22, accept.y() + 8, Theme.color(Tok.TEXT));
+        fr.drawStringWithShadow("Accept", accept.x() + 22, accept.y() + (accept.height() - 8) / 2, Theme.color(Tok.TEXT));
         Ui.icon(Ui.LIBRARY, "textures/icons/cancel.png", cancel.x() + 4, cancel.y() + 2, 16, 16, 0xFFFFFFFF);
-        fr.drawStringWithShadow("Cancel", cancel.x() + 22, cancel.y() + 8, Theme.color(Tok.TEXT));
+        fr.drawStringWithShadow("Cancel", cancel.x() + 22, cancel.y() + (cancel.height() - 8) / 2, Theme.color(Tok.TEXT));
         Rect undo = new Rect(win.x() + 8, win.y() + win.height() - 24, 54, 18);
         Rect redo = new Rect(win.x() + 66, win.y() + win.height() - 24, 54, 18);
         Ui.box(undo, !undoStack.isEmpty() && undo.contains(mouseX, mouseY) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));

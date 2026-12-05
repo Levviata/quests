@@ -69,6 +69,23 @@ public final class Definitions {
             }
         }
 
+        /**
+         * A task as 1.12.2 can hold it. Entity type tags and the block and entity tag kinds of Interaction exist only in newer
+         * versions, so a book that carries them loses them here: a tag kind falls back to plain block or entity with no match.
+         */
+        public static Task of(String id, String type, DataNode.Compound params) {
+            DataNode.Compound p = params;
+            if (type.equals("kill")) {
+                p = p.without("entityTypeTag");
+            } else if (type.equals("interaction")) {
+                String kind = p.getString("interaction_type", "block");
+                if (kind.endsWith("_tag")) {
+                    p = p.with("interaction_type", kind.startsWith("entity") ? "entity_type" : "block").without("to_interact");
+                }
+            }
+            return new Task(id, type, p);
+        }
+
         public static long itemCount(DataNode.Compound params) {
             if (params.has("count")) {
                 return Math.max(1, params.getLong("count", 1));

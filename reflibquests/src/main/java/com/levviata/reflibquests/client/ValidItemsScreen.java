@@ -69,7 +69,7 @@ final class ValidItemsScreen extends GuiScreen {
     }
 
     private Rect grid(Rect win) {
-        return new Rect(win.x() + PAD, win.y() + TITLE, win.width() - 2 * PAD, win.height() - TITLE - PAD - BUTTON_H - 4);
+        return new Rect(win.x() + PAD, win.y() + TITLE + PAD, win.width() - 2 * PAD, win.height() - TITLE - 2 * PAD - BUTTON_H - 4);
     }
 
     private Rect back(Rect win) {

@@ -353,7 +353,7 @@ public final class BookCodec {
         q.icon = c.getCompound("icon");
         for (DataNode n : c.getList("tasks")) {
             if (n instanceof DataNode.Compound t) {
-                q.tasks.add(new Task(t.getString("id", ""), t.getString("type", ""), t.getCompound("p")));
+                q.tasks.add(Task.of(t.getString("id", ""), t.getString("type", ""), t.getCompound("p")));
             }
         }
         for (DataNode n : c.getList("rewards")) {

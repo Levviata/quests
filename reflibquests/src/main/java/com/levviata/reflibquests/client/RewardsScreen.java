@@ -112,7 +112,7 @@ final class RewardsScreen extends GuiScreen {
         Rect win = window();
         Ui.window(win, 20);
         fr.drawStringWithShadow("Select Rewards", win.x() + 6, win.y() + 6, 0xFFFFFF);
-        Rect list = new Rect(win.x() + 4, win.y() + 20, win.width() - 8, win.height() - 20 - 30);
+        Rect list = new Rect(win.x() + 4, win.y() + 20 + 4, win.width() - 8, win.height() - 20 - 4 - 30);
         Ui.content(list);
 
         int contentHeight = 0;

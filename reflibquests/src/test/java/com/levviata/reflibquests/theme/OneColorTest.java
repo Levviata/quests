@@ -41,6 +41,9 @@ class OneColorTest {
         Map<String, String> m = OneColor.derive(0xFF336699);
         assertEquals("none", m.get(Tok.WINDOW_TEXTURE.key));
         assertEquals("none", m.get(Tok.CONTENT_TEXTURE.key));
+        assertEquals("none", m.get(Tok.SEPARATOR_TEXTURE.key));
+        assertEquals("none", m.get(Tok.BORDER_TEXTURE.key));
+        assertEquals(Tok.SEPARATOR_FILL.fallback.toUpperCase(), m.get(Tok.SEPARATOR_FILL.key).toUpperCase(), "the default base keeps the current separator color");
         assertEquals("flat", m.get(Tok.BUTTON_STYLE.key));
         assertEquals("#FF336699", m.get(Tok.BASE_COLOR.key));
         assertNotEquals(Tok.WINDOW_FILL.fallback, m.get(Tok.WINDOW_FILL.key));

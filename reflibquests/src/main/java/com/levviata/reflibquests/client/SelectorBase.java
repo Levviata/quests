@@ -39,18 +39,24 @@ import com.levviata.reflibquests.theme.Tok;
 abstract class SelectorBase<C> extends GuiScreen {
 
     static final int W = 185;
-    static final int H = 202;
+    /** The space between the parts of the window: under the title bar, between the rows, above the buttons and below them. */
+    static final int GAP = 5;
+    static final int TITLE = 18;
+    static final int H = 207;
     static final int BASE_COLS = 9;
     static final int CELL = 18;
-    static final Rect PREVIEW = new Rect(7, 18, 32, 32);
-    static final Rect MODE = new Rect(7, 56, 20, 20);
-    static final Rect SEARCH = new Rect(29, 58, 100, 16);
-    static final Rect SORT = new Rect(133, 56, 20, 20);
-    static final Rect SORT_MOD = new Rect(155, 56, 20, 20);
-    static final Rect GRID0 = new Rect(3, 81, 166, 91);
-    static final Rect TRACK0 = new Rect(170, 81, 11, 91);
-    static final Rect ACCEPT0 = new Rect(50, 177, 62, 20);
-    static final Rect CANCEL0 = new Rect(117, 177, 62, 20);
+    static final Rect PREVIEW = new Rect(7, TITLE + GAP, 32, 32);
+    static final Rect MODE = new Rect(7, 61, 20, 20);
+    static final Rect SEARCH = new Rect(29, 63, 100, 16);
+    static final Rect SORT = new Rect(133, 61, 20, 20);
+    static final Rect SORT_MOD = new Rect(155, 61, 20, 20);
+    /** The one 1 pixel frame around the grid and its scroll bar. */
+    static final Rect FRAME0 = new Rect(3, MODE.y() + MODE.height() + GAP, 178, 91);
+    /** What the frame holds: the cells on the left, the scroll bar on the right. */
+    static final Rect GRID0 = new Rect(FRAME0.x() + 1, FRAME0.y() + 1, 165, FRAME0.height() - 2);
+    static final Rect TRACK0 = new Rect(GRID0.x() + GRID0.width(), FRAME0.y() + 1, 11, FRAME0.height() - 2);
+    static final Rect ACCEPT0 = new Rect(50, FRAME0.y() + FRAME0.height() + GAP, 62, 20);
+    static final Rect CANCEL0 = new Rect(117, FRAME0.y() + FRAME0.height() + GAP, 62, 20);
 
     static int text() {
         return Theme.color(Tok.TEXT);
@@ -199,7 +205,7 @@ abstract class SelectorBase<C> extends GuiScreen {
 
     /** How far the List Mode button, search bar and grid move up when there is no preview space. */
     private int lift() {
-        return previewSpace() ? 0 : MODE.y() - PREVIEW.y();
+        return previewSpace() && showPreview() ? 0 : MODE.y() - PREVIEW.y();
     }
 
     private Rect modeR() {
@@ -216,6 +222,10 @@ abstract class SelectorBase<C> extends GuiScreen {
 
     private Rect sortModR() {
         return new Rect(SORT_MOD.x(), SORT_MOD.y() - lift(), SORT_MOD.width(), SORT_MOD.height());
+    }
+
+    protected final Rect frameR() {
+        return new Rect(FRAME0.x(), FRAME0.y() - lift(), FRAME0.width() + extra(), FRAME0.height() + lift());
     }
 
     protected final Rect gridR() {
@@ -243,7 +253,7 @@ abstract class SelectorBase<C> extends GuiScreen {
     }
 
     private int viewHeight() {
-        return gridR().height() - 3;
+        return gridR().height() - 1;
     }
 
     private int maxScroll(List<C> list) {
@@ -418,8 +428,7 @@ abstract class SelectorBase<C> extends GuiScreen {
 
     private void drawScrollBar(Rect win, List<C> list) {
         Rect t = at(win, trackR());
-        Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), Theme.chrome(0xFF101010));
-        box(t.x() + 1, t.y() + 1, t.width() - 2, t.height() - 2, panel(), dark(), light());
+        Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), panel());
         int max = maxScroll(list);
         int th = thumbHeight(list);
         int travel = t.height() - 4 - th;
@@ -473,7 +482,7 @@ abstract class SelectorBase<C> extends GuiScreen {
         scroll = Math.max(0, Math.min(maxScroll(list), scroll));
 
         final int ww = W + extra();
-        Ui.window(new Rect(wx, wy, ww, H), 18);
+        Ui.window(new Rect(wx, wy, ww, H), TITLE);
 
         String title = titleText();
         fontRenderer.drawString(fontRenderer.trimStringToWidth(title, ww - 14), wx + 7, wy + 6, text());
@@ -493,14 +502,9 @@ abstract class SelectorBase<C> extends GuiScreen {
         field(at(win, searchR()), search, searchFocused, "Search...");
         drawSortButtons(win, mouseX, mouseY);
 
-        int top = wy + 79 - lift();
-        Gui.drawRect(wx + 2, top, wx + 183 + extra(), top + 1, Theme.chrome(0xFF282D38));
-        Ui.content(new Rect(wx + 2, top + 1, 181 + extra(), wy + 175 - top - 1));
-        Gui.drawRect(wx + 2, wy + 175, wx + 183 + extra(), wy + 176, Theme.chrome(0xFF535864));
-        Rect g = at(win, gridR());
-        Gui.drawRect(g.x(), g.y(), g.x() + g.width(), g.y() + g.height(), Theme.chrome(0xFF101010));
-        Ui.content(new Rect(g.x() + 1, g.y() + 1, g.width() - 2, g.height() - 2));
-        Rect view = new Rect(g.x() + 1, g.y() + 1, g.width() - 2, g.height() - 2);
+        Rect frame = at(win, frameR());
+        Ui.content(new Rect(frame.x() + 1, frame.y() + 1, frame.width() - 2, frame.height() - 2));
+        Rect view = at(win, gridR());
         RewardTablesScreen.scissor(mc, view);
         int first = Math.max(0, (scroll - 2) / CELL);
         int last = Math.min((list.size() + cols() - 1) / cols() - 1, (scroll + view.height()) / CELL + 1);
@@ -512,7 +516,7 @@ abstract class SelectorBase<C> extends GuiScreen {
                 }
                 C cell = list.get(index);
                 int cx = wx + 5 + c * CELL;
-                int cy = g.y() + 2 + r * CELL - scroll;
+                int cy = view.y() + 1 + r * CELL - scroll;
                 box(cx, cy, CELL, CELL, panel(), dark(), light());
                 drawCell(cell, cx, cy);
                 if (view.contains(mouseX, mouseY) && mouseX >= cx && mouseX < cx + CELL && mouseY >= cy && mouseY < cy + CELL) {
@@ -523,6 +527,7 @@ abstract class SelectorBase<C> extends GuiScreen {
         }
         RewardTablesScreen.unscissor();
         drawScrollBar(win, list);
+        Ui.bevel(frame, light(), dark());
 
         for (Rect r : new Rect[] {acceptR(), cancelR()}) {
             Rect b = at(win, r);
@@ -530,9 +535,9 @@ abstract class SelectorBase<C> extends GuiScreen {
             button(b, b.contains(mouseX, mouseY));
             String icon = accept ? "textures/icons/accept.png" : "textures/icons/cancel.png";
             if (!Ui.icon(Ui.LIBRARY, icon, b.x() + 4, b.y() + 2, 16, 16, 0xFFFFFFFF)) {
-                fontRenderer.drawStringWithShadow(accept ? "✔" : "✘", b.x() + 8, b.y() + 8, accept ? 0xFF98C600 : 0xFFFF3F27);
+                fontRenderer.drawStringWithShadow(accept ? "✔" : "✘", b.x() + 8, b.y() + (b.height() - 8) / 2, accept ? 0xFF98C600 : 0xFFFF3F27);
             }
-            fontRenderer.drawStringWithShadow(accept ? "Accept" : "Cancel", b.x() + 22, b.y() + 8, b.contains(mouseX, mouseY) ? 0xFFEBCB8B : text());
+            fontRenderer.drawStringWithShadow(accept ? "Accept" : "Cancel", b.x() + 22, b.y() + (b.height() - 8) / 2, b.contains(mouseX, mouseY) ? 0xFFEBCB8B : text());
         }
 
         if (at(win, acceptR()).contains(mouseX, mouseY)) {

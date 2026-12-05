@@ -628,7 +628,7 @@ class BookEditorTest {
         String kill = ed.addTask(q.id, "kill", DataNode.Compound.empty().with("entity", "minecraft:zombie"));
         assertEquals(OK, ed.setTaskProp(kill, "custom_name", "Bob"));
         assertEquals("Bob", book.task(kill).params().getString("custom_name", ""));
-        assertEquals(OK, ed.setTaskProp(kill, "entityTypeTag", "minecraft:boats"));
+        assertEquals(INVALID, ed.setTaskProp(kill, "entityTypeTag", "minecraft:boats"), "1.12.2 has no entity type tags");
         assertEquals(OK, ed.setTaskProp(kill, "custom_name", ""));
         assertEquals(false, book.task(kill).params().has("custom_name"));
         assertEquals(INVALID, ed.setTaskProp(task, "custom_name", "x"), "only kill tasks have them");

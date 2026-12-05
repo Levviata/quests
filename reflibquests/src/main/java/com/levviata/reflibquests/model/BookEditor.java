@@ -41,7 +41,7 @@ public final class BookEditor {
      */
     private static final String DIMENSION_VALUE = "[a-z0-9_.-]+:[a-z0-9_./-]+|-?[0-9]+|[A-Za-z0-9_.-]+";
 
-    public static final List<String> INTERACTION_TYPES = List.of("block", "block_tag", "block_state", "entity_type", "entity_type_tag");
+    public static final List<String> INTERACTION_TYPES = List.of("block", "block_state", "entity_type");
 
     public static final Set<String> REWARD_TYPES = Set.of("item", "xp", "xp_levels", "command", "toast", "advancement", "custom", "gamestage");
 
@@ -1896,7 +1896,7 @@ public final class BookEditor {
                     }
                     p = value.equals("true") ? p.with(key, true) : p.without(key);
                 }
-                case "custom_name", "entityTypeTag", "nbt_filter" -> {
+                case "custom_name", "nbt_filter" -> {
                     if (!t.type().equals("kill") || value.length() > 300) {
                         return Result.INVALID;
                     }

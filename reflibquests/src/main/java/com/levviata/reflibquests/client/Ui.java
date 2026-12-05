@@ -590,7 +590,9 @@ final class Ui {
             Gui.drawRect(win.x(), win.y(), win.x() + win.width(), win.y() + win.height(), Theme.color(Tok.WINDOW_FILL));
         }
         titleBar(win, titleBar);
-        outline(win, Theme.color(Tok.WINDOW_BORDER));
+        if (!frame(win)) {
+            outline(win, Theme.color(Tok.WINDOW_BORDER));
+        }
     }
 
     /** The chapter panel: its own texture, with the same title bar as the windows. */
@@ -632,6 +634,101 @@ final class Ui {
 
     static void shadow(Rect r) {
         Gui.drawRect(r.x() + 3, r.y() + 3, r.x() + r.width() + 3, r.y() + r.height() + 3, 0x2A000000);
+    }
+
+    /** Thickness of the window frame: the edge of the hotbar's selection frame. */
+    static final int FRAME = 3;
+
+    /**
+     * The frame around a window, drawn just outside it: the border texture (by default the hotbar's selection frame, 24 by 24
+     * with a 3 pixel edge) cut into a nine-slice. Returns false when the theme has no border texture, so the caller draws its
+     * flat outline instead.
+     */
+    static boolean frame(Rect r) {
+        ResourceLocation tex = Theme.texture(Tok.BORDER_TEXTURE);
+        if (tex == null) {
+            return false;
+        }
+        boolean widgets = "textures/gui/widgets.png".equals(tex.getPath()) && "minecraft".equals(tex.getNamespace());
+        double u0 = 0;
+        double v0 = widgets ? 22 / 256.0 : 0;
+        double u1 = widgets ? 24 / 256.0 : 1;
+        double v1 = widgets ? 46 / 256.0 : 1;
+        double eu = (u1 - u0) * FRAME / 24.0;
+        double ev = (v1 - v0) * FRAME / 24.0;
+        int argb = Theme.color(Tok.BORDER_TINT);
+        net.minecraft.client.Minecraft.getMinecraft().getTextureManager().bindTexture(tex);
+        net.minecraft.client.renderer.GlStateManager.enableTexture2D();
+        net.minecraft.client.renderer.GlStateManager.enableBlend();
+        net.minecraft.client.renderer.GlStateManager.tryBlendFuncSeparate(
+                net.minecraft.client.renderer.GlStateManager.SourceFactor.SRC_ALPHA,
+                net.minecraft.client.renderer.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                net.minecraft.client.renderer.GlStateManager.SourceFactor.ONE, net.minecraft.client.renderer.GlStateManager.DestFactor.ZERO);
+        net.minecraft.client.renderer.GlStateManager.color((argb >> 16 & 255) / 255f, (argb >> 8 & 255) / 255f, (argb & 255) / 255f,
+                (argb >>> 24 & 255) / 255f);
+        double x = r.x();
+        double y = r.y();
+        double w = r.width();
+        double h = r.height();
+        int f = FRAME;
+        slice(x - f, y - f, f, f, u0, v0, u0 + eu, v0 + ev);
+        slice(x + w, y - f, f, f, u1 - eu, v0, u1, v0 + ev);
+        slice(x - f, y + h, f, f, u0, v1 - ev, u0 + eu, v1);
+        slice(x + w, y + h, f, f, u1 - eu, v1 - ev, u1, v1);
+        slice(x, y - f, w, f, u0 + eu, v0, u1 - eu, v0 + ev);
+        slice(x, y + h, w, f, u0 + eu, v1 - ev, u1 - eu, v1);
+        slice(x - f, y, f, h, u0, v0 + ev, u0 + eu, v1 - ev);
+        slice(x + w, y, f, h, u1 - eu, v0 + ev, u1, v1 - ev);
+        net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
+        return true;
+    }
+
+    private static void slice(double x, double y, double w, double h, double u0, double v0, double u1, double v1) {
+        net.minecraft.client.renderer.Tessellator tess = net.minecraft.client.renderer.Tessellator.getInstance();
+        net.minecraft.client.renderer.BufferBuilder bb = tess.getBuffer();
+        bb.begin(org.lwjgl.opengl.GL11.GL_QUADS, net.minecraft.client.renderer.vertex.DefaultVertexFormats.POSITION_TEX);
+        bb.pos(x, y + h, 0).tex(u0, v1).endVertex();
+        bb.pos(x + w, y + h, 0).tex(u1, v1).endVertex();
+        bb.pos(x + w, y, 0).tex(u1, v0).endVertex();
+        bb.pos(x, y, 0).tex(u0, v0).endVertex();
+        tess.draw();
+    }
+
+    /** A theme color that, when the theme sets none, is the Minecraft theme's value moved by the theme's base color. */
+    private static int chromed(Tok t) {
+        return Theme.has(t.key) ? Theme.color(t) : Theme.chrome(Theme.parseColor(t.fallback, 0xFF000000));
+    }
+
+    /** The row of a category heading: the separator texture tiled behind it, or the flat fill with its border. */
+    static void separator(Rect r) {
+        ResourceLocation tex = Theme.texture(Tok.SEPARATOR_TEXTURE);
+        if (tex != null) {
+            QuestArt.tile(tex, r.x(), r.y(), r.width(), r.height(), 16, Theme.color(Tok.SEPARATOR_TINT));
+            return;
+        }
+        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), chromed(Tok.SEPARATOR_BORDER));
+        Gui.drawRect(r.x() + 1, r.y() + 1, r.x() + r.width() - 1, r.y() + r.height() - 1, chromed(Tok.SEPARATOR_FILL));
+    }
+
+    /** A 1 pixel frame inside {@code r}: {@code light} on the top and left, {@code dark} on the bottom and right. */
+    static void bevel(Rect r, int light, int dark) {
+        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + 1, light);
+        Gui.drawRect(r.x(), r.y(), r.x() + 1, r.y() + r.height(), light);
+        Gui.drawRect(r.x(), r.y() + r.height() - 1, r.x() + r.width(), r.y() + r.height(), dark);
+        Gui.drawRect(r.x() + r.width() - 1, r.y(), r.x() + r.width(), r.y() + r.height(), dark);
+    }
+
+    /** The width of a heading as {@link #drawHeading} draws it, each arrow being the pixel arrow rather than a font character. */
+    static int headingWidth(net.minecraft.client.gui.FontRenderer fr, String label) {
+        int w = 0;
+        int start = 0;
+        int at = label.indexOf(HEADING_ARROW);
+        while (at >= 0) {
+            w += fr.getStringWidth(label.substring(start, at)) + HEADING_ARROW_ADVANCE;
+            start = at + 1;
+            at = label.indexOf(HEADING_ARROW, start);
+        }
+        return w + fr.getStringWidth(label.substring(start));
     }
 
     static void outline(Rect r, int argb) {

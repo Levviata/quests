@@ -382,7 +382,7 @@ final class RewardTablesScreen extends GuiScreen {
         fr.drawStringWithShadow("Add", add.x() + 22, add.y() + 6, 0xFFFFFF);
         hits.add(new Object[] {add, (Runnable) this::addTable});
 
-        Rect list = new Rect(win.x() + 6, win.y() + 28, win.width() - 12, win.height() - 28 - 30);
+        Rect list = new Rect(win.x() + 6, win.y() + 28 + 6, win.width() - 12, win.height() - 28 - 6 - 30);
         Ui.content(list);
         List<RewardTable> tables = new ArrayList<>(book.tables().values());
         tables.sort((a, b) -> plain(a).compareTo(plain(b)));
@@ -1012,7 +1012,7 @@ final class RewardTablesScreen extends GuiScreen {
                 fr.drawStringWithShadow("S", cog.x() + 7, cog.y() + 6, 0xFFFFFF);
             }
 
-            Rect list = new Rect(win.x() + 6, win.y() + 32, win.width() - 12, win.height() - 32 - 30);
+            Rect list = new Rect(win.x() + 6, win.y() + 32 + 6, win.width() - 12, win.height() - 32 - 6 - 30);
             listArea = list;
             Ui.content(list);
             drawRows(fr, table, list, mouseX, mouseY);

@@ -41,11 +41,11 @@ import com.levviata.reflibquests.model.CellSort;
 @SideOnly(Side.CLIENT)
 final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
 
-    private static final Rect COUNT = new Rect(48, 27, 46, 16);
-    private static final Rect PLUS = new Rect(94, 23, 12, 12);
-    private static final Rect MINUS = new Rect(94, 35, 12, 12);
-    private static final Rect NBT0 = new Rect(110, 25, 20, 20);
-    private static final Rect NBT_NO_COUNT = new Rect(44, 25, 20, 20);
+    private static final Rect COUNT = new Rect(48, 27 + GAP, 46, 16);
+    private static final Rect PLUS = new Rect(94, 23 + GAP, 12, 12);
+    private static final Rect MINUS = new Rect(94, 35 + GAP, 12, 12);
+    private static final Rect NBT0 = new Rect(110, 25 + GAP, 20, 20);
+    private static final Rect NBT_NO_COUNT = new Rect(44, 25 + GAP, 20, 20);
 
     private Rect nbtR() {
         return askCount ? NBT0 : NBT_NO_COUNT;
@@ -366,7 +366,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     protected void drawExtras(Rect win, int mouseX, int mouseY) {
         hoverNbt = false;
         if (!images && !selectedItem.isEmpty() && askCount) {
-            fontRenderer.drawString("×", win.x() + 41, win.y() + 31, text());
+            fontRenderer.drawString("×", win.x() + 41, win.y() + 31 + GAP, text());
             field(at(win, COUNT), countText, !searchFocused, null);
             for (Rect r : new Rect[] {PLUS, MINUS}) {
                 Rect b = at(win, r);

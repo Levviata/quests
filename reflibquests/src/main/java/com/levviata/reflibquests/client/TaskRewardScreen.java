@@ -203,7 +203,6 @@ final class TaskRewardScreen extends SettingsScreen {
         if (task != null && task.type().equals("kill")) {
 
             extra.put("custom_name", p.getString("custom_name", ""));
-            extra.put("entityTypeTag", p.getString("entityTypeTag", ""));
             extra.put("nbt_filter", p.getString("nbt_filter", ""));
             initialExtra.putAll(extra);
             text("Entity Name", () -> extra.get("custom_name"), v -> extra.put("custom_name", v)).tip("Only mobs with this name count. Empty counts any.");
@@ -250,8 +249,6 @@ final class TaskRewardScreen extends SettingsScreen {
             }
         }
         if (task != null && task.type().equals("kill")) {
-            text("Entity Type Tag", () -> extra.get("entityTypeTag"), v -> extra.put("entityTypeTag", v))
-                    .tip("Entity type tag like minecraft:boats. 1.12.2 has no entity tags, so a tag alone matches nothing.");
             text("NBT Filter", () -> extra.get("nbt_filter"), v -> extra.put("nbt_filter", v)).tip("Only mobs with this data count (like {Age:5}).");
         }
         if (task != null && task.type().equals("item") && p.get("item") instanceof DataNode.Compound itemSpec) {
@@ -556,10 +553,6 @@ final class TaskRewardScreen extends SettingsScreen {
         switch (type) {
             case "entity_type":
                 return "Entity";
-            case "entity_type_tag":
-                return "Entity tag";
-            case "block_tag":
-                return "Block tag";
             case "block_state":
                 return "Block state";
             default:
