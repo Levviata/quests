@@ -158,6 +158,8 @@ abstract class SettingsScreen extends GuiScreen {
     private final String title;
     protected final List<Entry> entries = new ArrayList<>();
     private int scroll;
+    /** The row Tab moved the editing focus to, scrolled into view on the next draw. */
+    private Entry reveal;
     private int listMax;
     private Rect listView;
     private final DragScroll listDrag = new DragScroll();
@@ -406,12 +408,21 @@ abstract class SettingsScreen extends GuiScreen {
             }
         }
         int maxScroll = Math.max(0, contentHeight - list.height());
+        if (reveal != null) {
+            for (Object[] row : rows) {
+                if (row[0] == reveal) {
+                    int top = (Integer) row[1];
+                    scroll = Math.max(Math.min(scroll, top), top + ROW - list.height());
+                }
+            }
+            reveal = null;
+        }
         scroll = Math.max(0, Math.min(maxScroll, scroll));
         listMax = maxScroll;
         listView = list;
         scissor(list);
         int valueX = list.x() + valueOffset();
-        int rowWidth = list.width() - (maxScroll > 0 ? 12 : 0);
+        int rowWidth = list.width() - (maxScroll > 0 ? com.levviata.reflib.gui.Metrics.SCROLL_W + 1 : 0);
         List<Object[]> sideButtons = new ArrayList<>();
         for (Object[] row : rows) {
             Entry e = (Entry) row[0];
@@ -430,10 +441,10 @@ abstract class SettingsScreen extends GuiScreen {
                 continue;
             }
             if (line.contains(mouseX, mouseY)) {
-                Gui.drawRect(line.x(), line.y(), line.x() + line.width(), line.y() + line.height(), 0x22FFFFFF);
+                com.levviata.reflib.gui.Draw.hoverOverlay(line);
             }
             Rect infoBox = new Rect(line.x() + 2, line.y() + 1, 10, 10);
-            Ui.box(infoBox, infoBox.contains(mouseX, mouseY) ? 0xFF55607A : Theme.chrome(0xFF3A4152));
+            Ui.box(infoBox, infoBox.contains(mouseX, mouseY) ? Ui.palette().buttonHover() : Ui.palette().buttonFill());
             Ui.questsGui("info", infoBox.x() + 1, infoBox.y() + 1, 8, 8, 0xFFFFFFFF);
             hoverRows.add(new Object[] {infoBox, e});
             boolean live = e.enabled.get();
@@ -485,8 +496,7 @@ abstract class SettingsScreen extends GuiScreen {
             if (showDefault() && e != editing && !value.equals(e.initial)) {
 
                 Rect back = new Rect(line.x() + line.width() - 46, line.y() + 1, 42, ROW - 1);
-                Ui.box(back, back.contains(mouseX, mouseY) ? 0xFF55607A : Theme.chrome(0xFF3A4152));
-                fr.drawString("Default", back.x() + 21 - fr.getStringWidth("Default") / 2, back.y() + 2, 0xFFFFFF);
+                Ui.smallButton(back, "Default", back.contains(mouseX, mouseY), true);
                 final String restore = e.initial;
                 hit.add(new Object[] {back, (Runnable) () -> change(e, restore)});
             }
@@ -531,7 +541,7 @@ abstract class SettingsScreen extends GuiScreen {
         scrollTrack = null;
         if (maxScroll > 0) {
 
-            Rect t = new Rect(list.x() + list.width() - 11, list.y(), 11, list.height());
+            Rect t = new Rect(list.x() + list.width() - com.levviata.reflib.gui.Metrics.SCROLL_W, list.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, list.height());
             scrollTrack = t;
             scrollMax = maxScroll;
             scrollThumb = Ui.scrollTrack(t, scroll, list.height(), contentHeight, draggingBar);
@@ -690,6 +700,30 @@ abstract class SettingsScreen extends GuiScreen {
         undoStack.push(c);
     }
 
+    /**
+     * Moves the text editing to the next (or, with {@code back}, previous) editable row that is showing, wrapping around, and
+     * scrolls it into view. With no row being edited, it starts on the first (or last) one.
+     */
+    private void tab(boolean back) {
+        List<Entry> fields = new ArrayList<>();
+        boolean open = true;
+        for (Entry e : entries) {
+            if (e.kind == Kind.SECTION) {
+                open = e.open;
+            } else if (open && (e.kind == Kind.NUMBER || e.kind == Kind.TEXT) && e.pick == null && e.enabled.get()) {
+                fields.add(e);
+            }
+        }
+        if (fields.isEmpty()) {
+            return;
+        }
+        int at = fields.indexOf(editing);
+        int next = at < 0 ? (back ? fields.size() - 1 : 0) : Math.floorMod(at + (back ? -1 : 1), fields.size());
+        Entry target = fields.get(next);
+        activate(target);
+        reveal = target;
+    }
+
     private void commitEdit() {
         if (editing == null) {
             return;
@@ -812,6 +846,8 @@ abstract class SettingsScreen extends GuiScreen {
         if (editing != null) {
             if (keyCode == Keyboard.KEY_ESCAPE) {
                 editing = null;
+            } else if (keyCode == Keyboard.KEY_TAB) {
+                tab(GuiScreen.isShiftKeyDown());
             } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
                 commitEdit();
             } else {
@@ -819,7 +855,9 @@ abstract class SettingsScreen extends GuiScreen {
             }
             return;
         }
-        if (keyCode == Keyboard.KEY_Z && GuiScreen.isCtrlKeyDown()) {
+        if (keyCode == Keyboard.KEY_TAB) {
+            tab(GuiScreen.isShiftKeyDown());
+        } else if (keyCode == Keyboard.KEY_Z && GuiScreen.isCtrlKeyDown()) {
             undo();
         } else if (keyCode == Keyboard.KEY_Y && GuiScreen.isCtrlKeyDown()) {
             redo();

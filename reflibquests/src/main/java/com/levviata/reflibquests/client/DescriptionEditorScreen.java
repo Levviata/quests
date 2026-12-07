@@ -56,6 +56,7 @@ final class DescriptionEditorScreen extends GuiScreen {
     private List<TextEditor.Row> rows = List.of();
     private Rect area = new Rect(0, 0, 0, 0);
     private boolean dragging;
+    private boolean barDragging;
 
     DescriptionEditorScreen(GuiScreen parent, Quest quest) {
         this.parent = parent;
@@ -261,7 +262,7 @@ final class DescriptionEditorScreen extends GuiScreen {
 
         area = new Rect(win.x() + 4, bar.y() + bar.height() + 4, win.width() - 8, win.height() - (bar.y() - win.y()) - bar.height() - 8);
         Gui.drawRect(area.x(), area.y(), area.x() + area.width(), area.y() + area.height(), Theme.chrome(0xFF3B4150));
-        rows = editor.layout(fr, area.width() - 8);
+        rows = editor.layout(fr, area.width() - 8 - com.levviata.reflib.gui.Metrics.SCROLL_W);
         int visible = Math.max(1, (area.height() - 4) / ROW);
         scrollRows = Math.max(0, Math.min(Math.max(0, rows.size() - visible), scrollRows));
         String text = editor.text();
@@ -286,7 +287,7 @@ final class DescriptionEditorScreen extends GuiScreen {
             }
         }
         ScissorBox.off();
-        com.levviata.reflib.gui.Draw.scrollbar(new Rect(area.x() + area.width() - 4, area.y(), 4, area.height()), scrollRows, visible,
+        com.levviata.reflib.gui.Draw.scrollbar(barRect(), scrollRows, visible,
                 rows.size(), Ui.palette(), false);
         drawOverlay(fr, mouseX, mouseY);
 
@@ -415,8 +416,26 @@ final class DescriptionEditorScreen extends GuiScreen {
         }
     }
 
+    private Rect barRect() {
+        return new Rect(area.x() + area.width() - com.levviata.reflib.gui.Metrics.SCROLL_W, area.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, area.height());
+    }
+
+    /** Scrolls so the thumb is centred on {@code mouseY}, as dragging the bar does. */
+    private void dragBarTo(int mouseY) {
+        int visible = Math.max(1, (area.height() - 4) / ROW);
+        int max = Math.max(0, rows.size() - visible);
+        int thumb = com.levviata.reflib.gui.Metrics.thumbHeight(visible, rows.size(), area.height());
+        scrollRows = com.levviata.reflib.gui.Metrics.offsetForThumb(mouseY - area.y() - thumb / 2, max, area.height(), thumb);
+    }
+
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
+        if (button == 0 && overlay == Overlay.NONE && rows.size() > Math.max(1, (area.height() - 4) / ROW)
+                && barRect().contains(mouseX, mouseY)) {
+            barDragging = true;
+            dragBarTo(mouseY);
+            return;
+        }
         for (int i = hits.size() - 1; i >= 0; i--) {
             Rect r = (Rect) hits.get(i)[0];
             if (r.contains(mouseX, mouseY) && button == 0) {
@@ -442,7 +461,9 @@ final class DescriptionEditorScreen extends GuiScreen {
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int button, long time) {
-        if (dragging && overlay == Overlay.NONE && !rows.isEmpty()) {
+        if (barDragging) {
+            dragBarTo(mouseY);
+        } else if (dragging && overlay == Overlay.NONE && !rows.isEmpty()) {
             placeCaret(mouseX, mouseY, true);
         }
     }
@@ -450,6 +471,7 @@ final class DescriptionEditorScreen extends GuiScreen {
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int state) {
         dragging = false;
+        barDragging = false;
     }
 
     @Override

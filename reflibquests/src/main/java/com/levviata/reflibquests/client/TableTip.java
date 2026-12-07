@@ -169,7 +169,7 @@ final class TableTip {
      */
     static final class Focus {
 
-        private static final int BAR = 8;
+        private static final int BAR = com.levviata.reflib.gui.Metrics.SCROLL_W;
 
         private Content focused;
         private int anchorX;
@@ -236,11 +236,9 @@ final class TableTip {
             Rect text = Ui.drawTooltipBox(fr, lines, sprites, width + (scrolls ? BAR + 2 : 0), anchorX, anchorY, screenW, screenH);
             // The bar runs beside the scrolled lines, which start under the heading; a table that fits has none.
             int height = focused.rows() * 11;
-            int ty = 0;
             if (scrolls) {
                 bar = new Rect(text.x() + width + 2, text.y() + 12, BAR, height);
-                thumb = Math.max(8, height * focused.rows() / focused.body().size());
-                ty = bar.y() + (bar.height() - thumb) * offset / Math.max(1, max());
+                thumb = com.levviata.reflib.gui.Metrics.thumbHeight(focused.rows(), focused.body().size(), height);
             } else {
                 bar = null;
             }
@@ -265,11 +263,10 @@ final class TableTip {
             net.minecraft.client.renderer.GlStateManager.translate(0, 0, 310);
             net.minecraft.client.renderer.GlStateManager.disableDepth();
             if (hoverReward != null) {
-                Gui.drawRect(text.x() - 1, hoverY - 1, text.x() + width + 1, hoverY + 10, 0x40FFFFFF);
+                com.levviata.reflib.gui.Draw.hoverOverlay(new Rect(text.x() - 1, hoverY - 1, width + 2, 11));
             }
             if (bar != null) {
-                Gui.drawRect(bar.x(), bar.y(), bar.x() + BAR, bar.y() + bar.height(), Theme.chrome(0xFF373737));
-                Gui.drawRect(bar.x() + 1, ty, bar.x() + BAR - 1, ty + thumb, 0xFFC6C6C6);
+                com.levviata.reflib.gui.Draw.scrollbar(bar, offset, focused.rows(), focused.body().size(), Ui.palette(), barDrag);
             }
             net.minecraft.client.renderer.GlStateManager.enableDepth();
             net.minecraft.client.renderer.GlStateManager.popMatrix();

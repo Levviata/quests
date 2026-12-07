@@ -212,10 +212,6 @@ public final class ClientBootstrap {
             if (!p.isCompleted(q.id)) {
                 DONE_SEEN.remove(q.id);
             }
-            if (p.isCompleted(q.id) && !DONE_SEEN.contains(q.id)) {
-                com.levviata.reflibquests.ReflibQuestsMod.LOGGER.info("toast check {}: quiet={} questOff={} chapterOff={} bookOff={} style={}", q.id, quiet, q.disableToast,
-                        toastChapter != null && toastChapter.disableToast, book.settings.getBool("disable_toast", false), ClientPrefs.completionNotification);
-            }
             if (p.isCompleted(q.id) && DONE_SEEN.add(q.id) && !quiet && !q.disableToast && (toastChapter == null || !toastChapter.disableToast) && !book.settings.getBool("disable_toast", false)) {
                 QuestToast questToast = new QuestToast("Quest completed!", QuestText.title(q), QuestText.iconOf(q));
                 questToast.fluid = QuestText.iconFluid(q);

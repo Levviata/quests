@@ -98,9 +98,13 @@ public final class Draw {
         Gui.drawRect(r.x() + r.width() - t, r.y(), r.x() + r.width(), r.y() + r.height(), argb);
     }
 
+    private static final net.minecraft.util.ResourceLocation SCROLLER =
+            new net.minecraft.util.ResourceLocation("textures/gui/container/creative_inventory/tabs.png");
+
     /**
      * A vertical scrollbar in {@code track}, for a view of {@code view} pixels onto {@code content} pixels scrolled
-     * {@code offset}. Draws nothing when everything fits. Returns the thumb so a screen can hit-test it for dragging.
+     * {@code offset}. It is the vanilla creative-inventory scroller: a recessed track with the 12x15 grey thumb, centred in
+     * the track. Draws nothing when everything fits. Returns the thumb so a screen can hit-test it for dragging.
      */
     public static Rect scrollbar(Rect track, int offset, int view, int content, Palette p, boolean hover) {
         if (content <= view) {
@@ -109,10 +113,15 @@ public final class Draw {
         int thumb = Metrics.thumbHeight(view, content, track.height());
         int top = track.y() + Metrics.thumbOffset(offset, content - view, track.height(), thumb);
         Rect t = new Rect(track.x(), top, track.width(), thumb);
-        fill(track, p.trackFill());
-        Rect inner = new Rect(t.x() + 1, t.y() + 1, Math.max(0, t.width() - 2), Math.max(0, t.height() - 2));
-        fill(t, p.border());
-        fill(inner, hover ? p.thumbHover() : p.thumbFill());
+        // Recessed slot, as the creative inventory's: dark top-left edge, light bottom-right edge.
+        Gui.drawRect(track.x(), track.y(), track.x() + track.width(), track.y() + track.height(), 0xFFFFFFFF);
+        Gui.drawRect(track.x(), track.y(), track.x() + track.width() - 1, track.y() + track.height() - 1, 0xFF373737);
+        Gui.drawRect(track.x() + 1, track.y() + 1, track.x() + track.width() - 1, track.y() + track.height() - 1, 0xFF8B8B8B);
+        Minecraft.getMinecraft().getTextureManager().bindTexture(SCROLLER);
+        float shade = hover ? 1.12f : 1f;
+        net.minecraft.client.renderer.GlStateManager.color(shade, shade, shade, 1f);
+        Gui.drawModalRectWithCustomSizedTexture(track.x() + (track.width() - 12) / 2, top, 232, 0, 12, thumb, 256, 256);
+        net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
         return t;
     }
 

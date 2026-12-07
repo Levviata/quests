@@ -32,6 +32,8 @@ final class PopupMenu extends GuiScreen {
     private final int anchorX;
     private final int anchorY;
     private final List<Item> items;
+    /** The row the keyboard has highlighted, or -1 while only the mouse is in use. */
+    private int cursor = -1;
 
     PopupMenu(GuiScreen parent, int x, int y, List<Item> items) {
         this.parent = parent;
@@ -65,7 +67,7 @@ final class PopupMenu extends GuiScreen {
         int y = b.y() + 2;
         for (Item item : items) {
             Rect row = new Rect(b.x() + 1, y, b.width() - 2, ROW);
-            boolean hover = row.contains(mouseX, mouseY);
+            boolean hover = row.contains(mouseX, mouseY) || items.indexOf(item) == cursor;
             if (hover) {
                 com.levviata.reflib.gui.Draw.hoverOverlay(row);
             }
@@ -111,6 +113,12 @@ final class PopupMenu extends GuiScreen {
     protected void keyTyped(char typed, int keyCode) throws IOException {
         if (keyCode == Keyboard.KEY_ESCAPE) {
             mc.displayGuiScreen(parent);
+        } else if (keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN) {
+            int step = keyCode == Keyboard.KEY_UP ? -1 : 1;
+            cursor = cursor < 0 ? (step > 0 ? 0 : items.size() - 1) : Math.floorMod(cursor + step, items.size());
+        } else if ((keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) && cursor >= 0) {
+            mc.displayGuiScreen(parent);
+            items.get(cursor).action().run();
         }
     }
 }

@@ -213,8 +213,6 @@ final class QuestBookWidget extends Widget {
 
     private static boolean editing;
     private static String linkFrom = "";
-    private static boolean confirmDelete;
-    private static boolean confirmDeleteChapter;
     private static int detailScroll;
     private static int descPage;
     private static int detailContentHeight;
@@ -730,6 +728,9 @@ final class QuestBookWidget extends Widget {
     private static List<MenuItem> menu = List.of();
     private static int menuX;
     private static int menuY;
+    /** The menu row the keyboard has highlighted; only valid while {@link #menuCursorFor} is the open menu. */
+    private static int menuCursor = -1;
+    private static List<MenuItem> menuCursorFor = List.of();
     private static boolean propsOpen;
     private static int propsScroll;
     private static int propsContentHeight;
@@ -1303,7 +1304,7 @@ final class QuestBookWidget extends Widget {
         Rect field = new Rect(win.x() + 6, win.y() + 20, win.width() - 26, 14);
         boolean caret = (System.currentTimeMillis() / 500) % 2 == 0;
         RewardTablesScreen.drawFieldText(fr, field, QUERY);
-        Rect list = new Rect(win.x() + 6, win.y() + 38, win.width() - 22, win.height() - 44);
+        Rect list = new Rect(win.x() + 6, win.y() + 38, win.width() - 26 - com.levviata.reflib.gui.Metrics.SCROLL_W, win.height() - 44);
         Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), Theme.color(Tok.FIELD_FILL));
         int visible = list.height() / SEARCH_ROW;
         int maxScroll = Math.max(0, searchRows.size() - visible);
@@ -1331,8 +1332,7 @@ final class QuestBookWidget extends Widget {
             com.levviata.reflib.gui.Draw.emptyState(list, "Nothing found.", Ui.palette());
         }
 
-        Rect bar = new Rect(list.x() + list.width() + 3, list.y(), 8, list.height());
-        Gui.drawRect(bar.x(), bar.y(), bar.x() + bar.width(), bar.y() + bar.height(), Theme.color(Tok.FIELD_FILL));
+        Rect bar = new Rect(list.x() + list.width() + 3, list.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, list.height());
         com.levviata.reflib.gui.Draw.scrollbar(bar, searchScroll, visible, searchRows.size(), Ui.palette(), false);
     }
 
@@ -1443,8 +1443,6 @@ final class QuestBookWidget extends Widget {
             iconButton(x, by - 22, editing ? "editor" : "editor_white", "E", "Editing Mode for '" + (mc().player == null ? "" : mc().player.getName()) + "' " + (editing ? "Enabled" : "Disabled"), () -> {
                 editing = !editing;
                 linkFrom = "";
-                confirmDelete = false;
-                confirmDeleteChapter = false;
             }, mouseX, mouseY);
             if (editing) {
                 boolean canUndo = ClientQuests.undoCount() > 0 || TableEdits.hasPending();
@@ -1471,8 +1469,8 @@ final class QuestBookWidget extends Widget {
                 hits.add(new Hit(cog, () -> openMenu(lastMouseX, lastMouseY,
                         new MenuItem("Edit File", "", "settings",  false,
                                 () -> mc().displayGuiScreen(new BookSettingsScreen(mc().currentScreen, ClientQuests.book()))),
-                        new MenuItem("Reset Progress", "", "lib:undo", false, () -> confirmBook("Wipe your team's progress?", "reset_progress")),
-                        new MenuItem("Complete Instantly", "", "lib:check", false, () -> confirmBook("Finish this task right now?", "complete_quest")),
+                        new MenuItem("Reset Progress", "", "lib:undo", false, () -> confirmBook("Wipe your team's progress?", "reset_progress", true)),
+                        new MenuItem("Complete Instantly", "", "lib:check", false, () -> confirmBook("Finish this task right now?", "complete_quest", false)),
                         new MenuItem("Edit Reward Tables", "", "collect_rewards", false,
                                 () -> mc().displayGuiScreen(new RewardTablesScreen(mc().currentScreen))),
                         new MenuItem("Save Now (to Server)", "", "", false, () -> send("save_now", DataNode.Compound.empty())),
@@ -1481,14 +1479,13 @@ final class QuestBookWidget extends Widget {
         }
     }
 
-    private void confirmBook(String question, String op) {
-        final GuiScreen back = mc().currentScreen;
-        mc().displayGuiScreen(new net.minecraft.client.gui.GuiYesNo((result, id) -> {
-            mc().displayGuiScreen(back);
-            if (result) {
-                send(op, args("all", true));
-            }
-        }, question, "", 0));
+    private void confirmBook(String question, String op, boolean destructive) {
+        confirmModal(question, destructive, () -> send(op, args("all", true)));
+    }
+
+    /** Asks {@code question} in the mod's one confirm dialog and runs {@code yes} only on Yes. */
+    private void confirmModal(String question, boolean destructive, Runnable yes) {
+        mc().displayGuiScreen(Confirm.screen(mc().currentScreen, question, yes, destructive));
     }
 
     private void drawChapterList(FontRenderer fr, QuestBook book, TeamProgress p, List<Chapter> chapters, int mouseX, int mouseY) {
@@ -1633,7 +1630,7 @@ final class QuestBookWidget extends Widget {
                 }
             }, null, groupMenu));
             if (isEditing()) {
-                Rect plus = new Rect(row.x() + row.width() - 12 - (listBar != null ? 7 : 0), row.y() + 3, 10, 10);
+                Rect plus = new Rect(row.x() + row.width() - 12 - (listBar != null ? com.levviata.reflib.gui.Metrics.SCROLL_W + 3 : 0), row.y() + 3, 10, 10);
                 if (!Ui.icon(Ui.LIBRARY, "textures/icons/add.png", plus.x() - 1, plus.y() - 1, 12, 12, 0xFFFFFFFF)) {
                     fr.drawStringWithShadow("+", plus.x() + 2, plus.y() + 1, 0x7BD21E);
                 }
@@ -1655,14 +1652,10 @@ final class QuestBookWidget extends Widget {
         listBar = null;
         if (listContentHeight > viewH) {
 
-            int bx = r.x() + r.width() - 6;
-            Gui.drawRect(bx, body.y(), bx + 4, body.y() + viewH, 0xFF000000);
-            int th = Math.max(14, viewH * viewH / listContentHeight);
-            int ty = body.y() + (viewH - th) * listScroll / Math.max(1, listContentHeight - viewH);
-            Gui.drawRect(bx, ty, bx + 4, ty + th, 0xFF808080);
-            Gui.drawRect(bx, ty, bx + 3, ty + th - 1, 0xFFC0C0C0);
-            listBar = new Rect(bx - 2, body.y(), 8, viewH);
-            listBarThumb = th;
+            int bx = r.x() + r.width() - com.levviata.reflib.gui.Metrics.SCROLL_W - 2;
+            listBar = new Rect(bx, body.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, viewH);
+            listBarThumb = com.levviata.reflib.gui.Draw.scrollbar(listBar, listScroll, viewH, listContentHeight, Ui.palette(),
+                    draggingListBar).height();
         }
         unscissor();
     }
@@ -1771,7 +1764,7 @@ final class QuestBookWidget extends Widget {
             refreshAlerts(book, engine, p, me);
         }
         boolean alert = CHAPTER_ALERT.getOrDefault(c.id, false);
-        int barRoom = listBar != null ? 7 : 0;
+        int barRoom = listBar != null ? com.levviata.reflib.gui.Metrics.SCROLL_W + 3 : 0;
         int textRight = row.x() + row.width() - (alert ? 13 : 3) - barRoom;
         int nameColour = 0xFFFFFF;
         if (p != null) {
@@ -4716,10 +4709,7 @@ final class QuestBookWidget extends Widget {
             if (c.quests.isEmpty()) {
                 doDelete.run();
             } else {
-                openMenu(lastMouseX, lastMouseY,
-                        menuHeader(RichText.stripCodes(c.title.isEmpty() ? c.id : c.title)),
-                        new MenuItem("Really delete this chapter?", "", "lib:remove", true, doDelete),
-                        new MenuItem("Keep it", "", "", false, () -> { }));
+                confirmModal("Delete chapter \"" + RichText.stripCodes(c.title.isEmpty() ? c.id : c.title) + "\"?", true, doDelete);
             }
         }));
         items.add(new MenuItem("Reset Progress", "", "lib:undo", false, () -> send("reset_progress", args("chapter", id))));
@@ -4786,15 +4776,12 @@ final class QuestBookWidget extends Widget {
         }
         items.add(new MenuItem("Quick Edit Properties...", "", "settings", false, () -> quickProperties(target, lastMouseX, lastMouseY)));
         items.add(new MenuItem("Add Dependency", "", "lib:add", false, () -> linkFrom = target.id));
-        items.add(new MenuItem("Delete", "", "lib:remove", false, () -> openMenu(x, y,
-                new MenuItem("\"" + QuestText.titlePlain(target) + "\"", "", "", false, null),
-                new MenuItem("Really delete this quest?", "", "lib:remove", true, () -> {
-                    send("delete_quest", args("id", target.id));
-                    if (target.id.equals(selectedQuest)) {
-                        selectedQuest = "";
-                    }
-                }),
-                new MenuItem("Keep it", "", "", false, () -> { }))));
+        items.add(new MenuItem("Delete", "", "lib:remove", false, () -> confirmModal("Delete quest \"" + QuestText.titlePlain(target) + "\"?", true, () -> {
+            send("delete_quest", args("id", target.id));
+            if (target.id.equals(selectedQuest)) {
+                selectedQuest = "";
+            }
+        })));
         items.add(new MenuItem("Reset Progress", "", "lib:undo", false, () -> send("reset_progress", args("id", target.id))));
         if (!done) {
             items.add(new MenuItem("Complete Instantly", "", "lib:check", false, () -> send("complete_quest", args("id", target.id))));
@@ -4970,7 +4957,11 @@ final class QuestBookWidget extends Widget {
             }
             Rect row = new Rect(box.x() + 1, y, box.width() - 2, MENU_ROW);
             boolean off = m.icon().endsWith("@off");
-            boolean hover = m.action() != null && !off && row.contains(mouseX, mouseY);
+            boolean keyed = menuCursorFor == menu && menu.indexOf(m) == menuCursor;
+            boolean hover = m.action() != null && !off && (row.contains(mouseX, mouseY) || keyed);
+            if (hover) {
+                com.levviata.reflib.gui.Draw.hoverOverlay(row);
+            }
             int tx = box.x() + 6;
             if (m.action() == null) {
                 tx += 16;
@@ -5009,7 +5000,7 @@ final class QuestBookWidget extends Widget {
                 }
                 tx += 16;
             }
-            fr.drawStringWithShadow(m.label(), tx, y + 4, off ? 0x8A8D96 : hover ? 0xFFFF55 : 0xFFFFFF);
+            fr.drawStringWithShadow(m.label(), tx, y + 4, off ? 0x8A8D96 : hover ? Ui.HOVER_TEXT : 0xFFFFFF);
             if (!m.shortcut().isEmpty()) {
                 fr.drawString(m.shortcut(), box.x() + box.width() - fr.getStringWidth(m.shortcut()) - 5, y + 4, 0x6F7384);
             }
@@ -5128,7 +5119,6 @@ final class QuestBookWidget extends Widget {
         if (!selectedQuest.equals(lastPropsQuest)) {
             lastPropsQuest = selectedQuest;
             propsScroll = 0;
-            confirmDelete = false;
         }
         Rect r = propsRect();
         Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Theme.chrome(0xF2101018));
@@ -5218,15 +5208,10 @@ final class QuestBookWidget extends Widget {
         inlineButton(fr, ax, y, "+ XP level", false, () -> send("add_reward", args("id", quest.id, "type", "xp_levels", "params", args("xp_levels", 1))));
         y += 22;
 
-        y = button(fr, x, y, confirmDelete ? "Really delete this quest?" : "Delete quest", () -> {
-            if (confirmDelete) {
-                send("delete_quest", args("id", quest.id));
-                confirmDelete = false;
-                selectedQuest = "";
-            } else {
-                confirmDelete = true;
-            }
-        });
+        y = button(fr, x, y, "Delete quest", () -> confirmModal("Delete quest \"" + QuestText.titlePlain(quest) + "\"?", true, () -> {
+            send("delete_quest", args("id", quest.id));
+            selectedQuest = "";
+        }));
         fr.drawString("Hold an item, then use '+ Held item'", x, y + 2, 0x777788);
         y += 14;
         propsContentHeight = y - top;
@@ -6155,9 +6140,7 @@ final class QuestBookWidget extends Widget {
                 String what = (doomed.isEmpty() ? "" : doomed.size() + " quest" + (doomed.size() == 1 ? "" : "s"))
                         + (doomed.isEmpty() || deletable.isEmpty() ? "" : " and ")
                         + (deletable.isEmpty() ? "" : deletable.size() + " image" + (deletable.size() == 1 ? "" : "s"));
-                openMenu(lastMouseX, lastMouseY,
-                        new MenuItem("Delete " + what + "?", "", "lib:remove", true, doDelete),
-                        new MenuItem("Keep them", "", "", false, () -> { }));
+                confirmModal("Delete " + what + "?", true, doDelete);
             }
             return true;
         }
@@ -6181,6 +6164,29 @@ final class QuestBookWidget extends Widget {
         }
         if (keyCode == Keyboard.KEY_ESCAPE && !menu.isEmpty()) {
             menu = List.of();
+            return true;
+        }
+        if (!menu.isEmpty() && (keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN)) {
+            // Up and Down walk the rows that can be used, wrapping around.
+            int step = keyCode == Keyboard.KEY_UP ? -1 : 1;
+            int at = menuCursorFor == menu ? menuCursor : -1;
+            for (int n = 0; n < menu.size(); n++) {
+                at = at < 0 ? (step > 0 ? 0 : menu.size() - 1) : Math.floorMod(at + step, menu.size());
+                MenuItem m = menu.get(at);
+                if (m.action() != null && !m.icon().endsWith("@off")) {
+                    menuCursor = at;
+                    menuCursorFor = menu;
+                    break;
+                }
+            }
+            return true;
+        }
+        if (!menu.isEmpty() && (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER)
+                && menuCursorFor == menu && menuCursor >= 0 && menuCursor < menu.size()) {
+            MenuItem chosen = menu.get(menuCursor);
+            menu = List.of();
+            playClick();
+            chosen.action().run();
             return true;
         }
         if (!imgMode.isEmpty()) {
@@ -6209,10 +6215,8 @@ final class QuestBookWidget extends Widget {
             pendingImage = "";
             return true;
         }
-        if (keyCode == Keyboard.KEY_ESCAPE && (!linkFrom.isEmpty() || confirmDelete || confirmDeleteChapter)) {
+        if (keyCode == Keyboard.KEY_ESCAPE && !linkFrom.isEmpty()) {
             linkFrom = "";
-            confirmDelete = false;
-            confirmDeleteChapter = false;
             return true;
         }
         if (moving() && keyCode == Keyboard.KEY_ESCAPE) {

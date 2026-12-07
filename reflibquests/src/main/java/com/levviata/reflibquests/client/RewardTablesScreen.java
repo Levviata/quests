@@ -241,8 +241,8 @@ final class RewardTablesScreen extends GuiScreen {
             step = rowStep;
             int max = Math.max(0, content - view.height());
             offset = Math.max(0, Math.min(max, offset));
-            bar = max > 0 ? new Rect(view.x() + view.width() - 10, view.y(), 10, view.height()) : null;
-            thumb = max > 0 ? Math.max(15, view.height() * view.height() / content) : 0;
+            bar = max > 0 ? new Rect(view.x() + view.width() - com.levviata.reflib.gui.Metrics.SCROLL_W, view.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, view.height()) : null;
+            thumb = max > 0 ? com.levviata.reflib.gui.Metrics.thumbHeight(view.height(), content, view.height()) : 0;
         }
 
         int max() {
@@ -388,7 +388,7 @@ final class RewardTablesScreen extends GuiScreen {
 
         RewardTable hoverTable = null;
         scissor(mc, list);
-        int rowWidth = list.width() - (scroller.max() > 0 ? 12 : 2);
+        int rowWidth = list.width() - (scroller.max() > 0 ? com.levviata.reflib.gui.Metrics.SCROLL_W + 1 : 2);
         for (int i = 0; i < tables.size(); i++) {
             RewardTable t = tables.get(i);
             int y = list.y() + i * ROW - scroller.offset;
@@ -400,7 +400,7 @@ final class RewardTablesScreen extends GuiScreen {
             if (fresh.contains(t.id)) {
                 Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0xFF2E7D32);
             } else if (over) {
-                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x40FFFFFF);
+                com.levviata.reflib.gui.Draw.hoverOverlay(row);
             }
             Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, Theme.chrome(0xFF3A3F4B));
             RenderHelper.enableGUIStandardItemLighting();
@@ -1025,7 +1025,7 @@ final class RewardTablesScreen extends GuiScreen {
                 scroller.offset = Math.max(0, Math.min(scroller.max(), scrollTarget - (list.height() - HEADER) / 2));
                 scrollToGroup = "";
             }
-            int rowWidth = list.width() - (scroller.max() > 0 ? 12 : 2);
+            int rowWidth = list.width() - (scroller.max() > 0 ? com.levviata.reflib.gui.Metrics.SCROLL_W + 1 : 2);
             String dropGroup = dragging ? dropGroup(table, mouseX, mouseY) : "";
             scissor(mc, list);
             int y = list.y() - scroller.offset;
@@ -1154,7 +1154,7 @@ final class RewardTablesScreen extends GuiScreen {
             lines.add(new Line(clip(row, list), groupId, rid));
             boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
             if (over || target) {
-                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x28FFFFFF);
+                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), com.levviata.reflib.gui.Palette.HOVER_OVERLAY);
             }
             Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, Theme.chrome(0xFF3A3F4B));
             if (target && groupId.isEmpty()) {
@@ -1335,13 +1335,11 @@ final class RewardTablesScreen extends GuiScreen {
         }
 
         private void small(FontRenderer fr, Rect r, String label, int mx, int my, Rect clipTo) {
-            iconButton(fr, r, mx, my, clipTo);
-            fr.drawString(label, r.x() + r.width() / 2 - fr.getStringWidth(label) / 2, r.y() + 3, 0xFFFFFF);
+            Ui.smallButton(r, label, r.contains(mx, my) && clipTo.contains(mx, my), true);
         }
 
         private void iconButton(FontRenderer fr, Rect r, int mx, int my, Rect clipTo) {
-            boolean over = r.contains(mx, my) && clipTo.contains(mx, my);
-            Ui.box(r, over ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
+            small(fr, r, "", mx, my, clipTo);
         }
 
         @Override

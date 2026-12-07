@@ -18,9 +18,9 @@ import com.levviata.reflib.gui.Metrics;
 import com.levviata.reflib.gui.Rect;
 
 /**
- * A yes or no question that returns to the screen that asked it, in the themed window every other screen uses. Escape or a
- * click outside the window answers no. A destructive question (anything that deletes) draws Yes in the red destructive look and
- * does not accept Enter, so it cannot be confirmed by a stray key press.
+ * The one yes or no dialog of the mod, in the themed window every other screen uses: a "You sure?" heading, the specific
+ * question under it, Yes and No. Escape or a click outside the window answers no. A destructive question (the default: delete,
+ * discard, reset) draws Yes in the red destructive look and does not accept Enter, so a stray key press cannot confirm it.
  */
 @SideOnly(Side.CLIENT)
 final class Confirm {
@@ -28,7 +28,7 @@ final class Confirm {
     private Confirm() {}
 
     static GuiScreen screen(GuiScreen back, String question, Runnable yes) {
-        return screen(back, question, yes, question.startsWith("Delete"));
+        return screen(back, question, yes, true);
     }
 
     static GuiScreen screen(GuiScreen back, String question, Runnable yes, boolean destructive) {
@@ -38,6 +38,7 @@ final class Confirm {
     private static final class Dialog extends GuiScreen {
 
         private static final int BUTTON_W = 62;
+        private static final String HEADING = "You sure?";
 
         private final GuiScreen back;
         private final String question;
@@ -62,7 +63,7 @@ final class Confirm {
 
         private Rect window() {
             int w = Math.min(width - 2 * Metrics.SCREEN_MARGIN, 220);
-            int h = Metrics.PAD * 2 + lines(w).size() * 10 + Metrics.GAP + Metrics.BUTTON_H;
+            int h = Metrics.PAD * 2 + 12 + lines(w).size() * 10 + Metrics.GAP + Metrics.BUTTON_H;
             return new Rect((width - w) / 2, (height - h) / 2, w, h);
         }
 
@@ -85,6 +86,8 @@ final class Confirm {
             Rect win = window();
             Ui.window(win, 0);
             int y = win.y() + Metrics.PAD;
+            fontRenderer.drawStringWithShadow(HEADING, win.x() + (win.width() - fontRenderer.getStringWidth(HEADING)) / 2f, y, 0xFFFFFF55);
+            y += 12;
             for (String line : lines(win.width())) {
                 fontRenderer.drawStringWithShadow(line, win.x() + (win.width() - fontRenderer.getStringWidth(line)) / 2f, y, 0xFFFFFFFF);
                 y += 10;

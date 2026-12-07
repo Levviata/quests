@@ -122,7 +122,7 @@ final class KeyReferenceScreen extends GuiScreen {
     }
 
     private Rect track(Rect list) {
-        return new Rect(list.x() + list.width() - 11, list.y(), 11, list.height());
+        return new Rect(list.x() + list.width() - com.levviata.reflib.gui.Metrics.SCROLL_W, list.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, list.height());
     }
 
     @Override
@@ -153,7 +153,7 @@ final class KeyReferenceScreen extends GuiScreen {
 
         Rect list = list(win);
         String[][] rows = lines();
-        int textRight = list.x() + list.width() - 14;
+        int textRight = list.x() + list.width() - com.levviata.reflib.gui.Metrics.SCROLL_W - 3;
         int keyEnd = list.x() + (int) ((textRight - list.x()) * 0.40) + 6;
         int actionCol = keyEnd + 8;
 

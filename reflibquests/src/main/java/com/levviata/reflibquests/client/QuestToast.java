@@ -60,21 +60,13 @@ final class QuestToast implements IToast {
     @Override
     public Visibility draw(GuiToast gui, long delta) {
         if (blocked) {
-            net.minecraft.client.gui.Gui.drawRect(0, 0, 160, 32, 0xF0151515);
-            net.minecraft.client.gui.Gui.drawRect(0, 0, 160, 1, 0xFF3A3A3A);
-            net.minecraft.client.gui.Gui.drawRect(0, 31, 160, 32, 0xFF3A3A3A);
-            net.minecraft.client.gui.Gui.drawRect(0, 0, 1, 32, 0xFF3A3A3A);
-            net.minecraft.client.gui.Gui.drawRect(159, 0, 160, 32, 0xFF3A3A3A);
+            drawFrame(gui, 32);
             drawNoSign(17, 16, 8);
             Ui.drawText(gui.getMinecraft().fontRenderer, subtitle, 32, 12, 0xFFFFFF55, 124);
             return delta >= SHOW_MS ? Visibility.HIDE : Visibility.SHOW;
         }
         if (info) {
-            net.minecraft.client.gui.Gui.drawRect(0, 0, 160, 32, 0xF0151515);
-            net.minecraft.client.gui.Gui.drawRect(0, 0, 160, 1, 0xFF3A3A3A);
-            net.minecraft.client.gui.Gui.drawRect(0, 31, 160, 32, 0xFF3A3A3A);
-            net.minecraft.client.gui.Gui.drawRect(0, 0, 1, 32, 0xFF3A3A3A);
-            net.minecraft.client.gui.Gui.drawRect(159, 0, 160, 32, 0xFF3A3A3A);
+            drawFrame(gui, 32);
             GlStateManager.color(1f, 1f, 1f, 1f);
             Ui.questsGui("info", 9, 8, 16, 16, 0xFF4DA6FF);
             Ui.drawText(gui.getMinecraft().fontRenderer, title, 30, 7, 0xFFFFFF55, 124);
@@ -96,9 +88,7 @@ final class QuestToast implements IToast {
             }
         }
         int h = Math.max(32, lines.size() * 10 + 12);
-        net.minecraft.client.gui.Gui.drawRect(0, 0, 160, h, 0xFF0E0E0E);
-        net.minecraft.client.gui.Gui.drawRect(1, 1, 159, h - 1, 0xFF4A4A4A);
-        net.minecraft.client.gui.Gui.drawRect(3, 3, 157, h - 3, 0xFF1C1C1C);
+        drawFrame(gui, h);
         float fade = 1f;
         if (sequential) {
             fade = delta < TITLE_MS - FADE_MS ? 1f
@@ -126,6 +116,23 @@ final class QuestToast implements IToast {
             return Visibility.HIDE;
         }
         return Visibility.SHOW;
+    }
+
+    /**
+     * Minecraft's own toast background, {@code h} tall: the top and bottom of the vanilla card with its middle row repeated, so
+     * every toast (quest, notice, blocked) shares the one look and a toast with more lines just grows.
+     */
+    private static void drawFrame(GuiToast gui, int h) {
+        gui.getMinecraft().getTextureManager().bindTexture(TEXTURE_TOASTS);
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        int top = Math.min(h, 28);
+        gui.drawTexturedModalRect(0, 0, 0, 0, 160, top);
+        for (int y = top; y < h - 4; y++) {
+            gui.drawTexturedModalRect(0, y, 0, 28, 160, 1);
+        }
+        if (h > top) {
+            gui.drawTexturedModalRect(0, h - 4, 0, 28, 160, 4);
+        }
     }
 
     private static void drawNoSign(double cx, double cy, double r) {

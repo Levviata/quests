@@ -412,6 +412,16 @@ final class Ui {
     }
 
     /**
+     * The small flat button for controls shorter than a full button (row actions such as Default, +, -). Always flat, so it
+     * stays crisp at any height, and always the theme's button fill and hover.
+     */
+    static void smallButton(Rect r, String label, boolean hover, boolean enabled) {
+        com.levviata.reflib.gui.Palette p = palette();
+        com.levviata.reflib.gui.Draw.button(r, p, com.levviata.reflib.gui.Draw.Look.NORMAL, hover && enabled, false, enabled);
+        com.levviata.reflib.gui.Draw.buttonLabel(r, label, p, enabled);
+    }
+
+    /**
      * The one text field every screen draws: the shared field box (its edge turns to the focus colour while focused), the text
      * scrolled to keep the caret in view, a selection highlight, a blinking caret while focused, and a dim placeholder while
      * empty and unfocused. A screen with a single field passes {@code focused} true.
@@ -467,7 +477,7 @@ final class Ui {
      */
     static int scrollTrack(Rect t, int offset, int view, int content, boolean dragging) {
         com.levviata.reflib.gui.Draw.fill(t, Theme.chrome(0xFF2E3440));
-        Rect inner = new Rect(t.x() + 2, t.y() + 2, Math.max(0, t.width() - 4), Math.max(0, t.height() - 4));
+        Rect inner = new Rect(t.x(), t.y() + 2, t.width(), Math.max(0, t.height() - 4));
         com.levviata.reflib.gui.Draw.scrollbar(inner, offset, view, content, palette(), dragging);
         return com.levviata.reflib.gui.Metrics.thumbHeight(view, content, inner.height());
     }

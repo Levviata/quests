@@ -35,10 +35,10 @@ public final class Metrics {
     /** Height of a window title bar. */
     public static final int TITLE_H = 18;
 
-    /** Width of a scrollbar track. */
-    public static final int SCROLL_W = 10;
+    /** Width of a scrollbar track: the vanilla creative-inventory scroller (12 wide) with a pixel either side. */
+    public static final int SCROLL_W = 14;
 
-    /** Shortest a scrollbar thumb is drawn, so it stays easy to grab in a long list. */
+    /** Height of the scrollbar thumb: the vanilla scroller sprite is always this tall, however long the list. */
     public static final int SCROLL_MIN_THUMB = 15;
 
     /** How far one wheel notch scrolls a list, in pixels. */
@@ -51,15 +51,12 @@ public final class Metrics {
     public static final int DRAG_THRESHOLD = 4;
 
     /**
-     * Scrollbar thumb height for a view showing {@code view} of {@code content} pixels in a track {@code track} tall. A view
-     * that shows everything gets the whole track.
+     * Scrollbar thumb height. The vanilla scroller sprite has one size, so it is {@link #SCROLL_MIN_THUMB} however much of
+     * {@code content} the {@code view} shows, and never more than the {@code track}. The view and content only matter to
+     * callers that must tell "everything fits" apart, which {@link #thumbOffset} handles with its {@code max}.
      */
     public static int thumbHeight(int view, int content, int track) {
-        if (content <= view || content <= 0) {
-            return track;
-        }
-        int h = (int) ((long) track * view / content);
-        return Math.max(Math.min(SCROLL_MIN_THUMB, track), Math.min(track, h));
+        return Math.min(SCROLL_MIN_THUMB, Math.max(0, track));
     }
 
     /** Distance from the top of the track to the top of the thumb for a list scrolled {@code offset} of {@code max} pixels. */

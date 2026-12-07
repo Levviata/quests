@@ -38,7 +38,7 @@ import com.levviata.reflibquests.theme.Tok;
 @SideOnly(Side.CLIENT)
 abstract class SelectorBase<C> extends GuiScreen {
 
-    static final int W = 185;
+    static final int W = 188;
     /** The space between the parts of the window: under the title bar, between the rows, above the buttons and below them. */
     static final int GAP = 5;
     static final int TITLE = 18;
@@ -51,10 +51,10 @@ abstract class SelectorBase<C> extends GuiScreen {
     static final Rect SORT = new Rect(133, 61, 20, 20);
     static final Rect SORT_MOD = new Rect(155, 61, 20, 20);
     /** The one 1 pixel frame around the grid and its scroll bar. */
-    static final Rect FRAME0 = new Rect(3, MODE.y() + MODE.height() + GAP, 178, 91);
+    static final Rect FRAME0 = new Rect(3, MODE.y() + MODE.height() + GAP, 181, 91);
     /** What the frame holds: the cells on the left, the scroll bar on the right. */
     static final Rect GRID0 = new Rect(FRAME0.x() + 1, FRAME0.y() + 1, 165, FRAME0.height() - 2);
-    static final Rect TRACK0 = new Rect(GRID0.x() + GRID0.width(), FRAME0.y() + 1, 11, FRAME0.height() - 2);
+    static final Rect TRACK0 = new Rect(GRID0.x() + GRID0.width(), FRAME0.y() + 1, com.levviata.reflib.gui.Metrics.SCROLL_W, FRAME0.height() - 2);
     static final Rect ACCEPT0 = new Rect(50, FRAME0.y() + FRAME0.height() + GAP, 62, 20);
     static final Rect CANCEL0 = new Rect(117, FRAME0.y() + FRAME0.height() + GAP, 62, 20);
 
@@ -81,6 +81,8 @@ abstract class SelectorBase<C> extends GuiScreen {
     protected final GuiScreen parent;
     protected final TextEditor search = new TextEditor("", 60);
     protected boolean searchFocused = true;
+    /** The cell the keyboard has highlighted, or -1 while only the mouse is in use. */
+    private int cursor = -1;
     /** Index of the current List Mode, 0 .. modeCount() - 1. */
     protected int mode;
     protected int scroll;
@@ -475,6 +477,9 @@ abstract class SelectorBase<C> extends GuiScreen {
                 int cy = view.y() + 1 + r * CELL - scroll;
                 box(cx, cy, CELL, CELL, panel(), dark(), light());
                 drawCell(cell, cx, cy);
+                if (index == cursor) {
+                    com.levviata.reflib.gui.Draw.selectionRim(new Rect(cx, cy, CELL, CELL), Ui.palette().focus(), 2);
+                }
                 if (view.contains(mouseX, mouseY) && mouseX >= cx && mouseX < cx + CELL && mouseY >= cy && mouseY < cy + CELL) {
                     Gui.drawRect(cx + 1, cy + 1, cx + CELL - 1, cy + CELL - 1, 0x40FFFFFF);
                     hovered = cell;
@@ -586,12 +591,41 @@ abstract class SelectorBase<C> extends GuiScreen {
             mc.displayGuiScreen(parent);
         } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
             accept();
+        } else if (arrowKey(keyCode)) {
+            return;
+        } else if (keyCode == Keyboard.KEY_SPACE && cursor >= 0 && cursor < cells().size()) {
+            select(cells().get(cursor));
         } else if (searchFocused || searchOnly()) {
             searchFocused = true;
+            // Typing goes back to editing the search, so the highlight is dropped.
+            cursor = -1;
             RewardTablesScreen.typeInto(search, typed, keyCode, false);
         } else {
             typeExtras(typed, keyCode);
         }
+    }
+
+    /**
+     * Arrow keys move the highlighted cell: Up and Down always, Left and Right only when the search box is not taking them
+     * for its caret. Returns whether the key was used.
+     */
+    private boolean arrowKey(int keyCode) {
+        boolean vertical = keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN;
+        boolean horizontal = keyCode == Keyboard.KEY_LEFT || keyCode == Keyboard.KEY_RIGHT;
+        if (!vertical && !(horizontal && !(searchFocused || searchOnly()))) {
+            return false;
+        }
+        List<C> list = cells();
+        if (list.isEmpty()) {
+            return true;
+        }
+        int step = keyCode == Keyboard.KEY_UP ? -cols() : keyCode == Keyboard.KEY_DOWN ? cols()
+                : keyCode == Keyboard.KEY_LEFT ? -1 : 1;
+        cursor = cursor < 0 ? 0 : Math.max(0, Math.min(list.size() - 1, cursor + step));
+        int top = cursor / cols() * CELL;
+        scroll = Math.max(Math.min(scroll, top), top + CELL + 2 - viewHeight());
+        scroll = Math.max(0, Math.min(maxScroll(list), scroll));
+        return true;
     }
 
     @Override

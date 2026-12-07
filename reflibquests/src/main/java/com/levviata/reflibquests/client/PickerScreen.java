@@ -67,6 +67,9 @@ abstract class PickerScreen<T> extends GuiScreen {
         return needle.isEmpty() || text.toLowerCase(Locale.ROOT).contains(needle);
     }
 
+    /** The row the keyboard has highlighted, or -1 while only the mouse is in use. */
+    private int cursor = -1;
+
     @Override
     public boolean doesGuiPauseGame() {
         return false;
@@ -126,6 +129,10 @@ abstract class PickerScreen<T> extends GuiScreen {
             if (row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY)) {
                 Draw.hoverOverlay(row);
             }
+            if (i == cursor) {
+                Draw.hoverOverlay(row);
+                Draw.selectionRim(row, Ui.palette().focus(), 1);
+            }
             drawRow(row, entry);
             hits.add(new Object[] {RewardTablesScreen.clip(row, list), (Runnable) () -> {
                 mc.displayGuiScreen(parent);
@@ -176,7 +183,26 @@ abstract class PickerScreen<T> extends GuiScreen {
     protected void keyTyped(char typed, int keyCode) throws IOException {
         if (keyCode == Keyboard.KEY_ESCAPE) {
             mc.displayGuiScreen(parent);
+        } else if (keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN) {
+            List<T> shown = entries(search.text().toLowerCase(Locale.ROOT).strip());
+            if (!shown.isEmpty()) {
+                int step = keyCode == Keyboard.KEY_UP ? -1 : 1;
+                cursor = cursor < 0 ? (step > 0 ? 0 : shown.size() - 1) : Math.max(0, Math.min(shown.size() - 1, cursor + step));
+                int rowH = rowHeight();
+                int view = window().height() - HEADER - 8;
+                int top = cursor * rowH;
+                scroller.offset = Math.max(Math.min(scroller.offset, top), top + rowH - view);
+            }
+        } else if ((keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) && cursor >= 0) {
+            List<T> shown = entries(search.text().toLowerCase(Locale.ROOT).strip());
+            if (cursor < shown.size()) {
+                T entry = shown.get(cursor);
+                mc.displayGuiScreen(parent);
+                picked(entry);
+            }
         } else {
+            // Typing edits the search again, so the highlight is dropped with the old results.
+            cursor = -1;
             RewardTablesScreen.typeInto(search, typed, keyCode, false);
         }
     }

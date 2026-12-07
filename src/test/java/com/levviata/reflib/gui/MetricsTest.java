@@ -12,14 +12,8 @@ import org.junit.jupiter.api.Test;
 class MetricsTest {
 
     @Test
-    void thumbFillsTheTrackWhenEverythingFits() {
-        assertEquals(100, Metrics.thumbHeight(100, 100, 100));
-        assertEquals(100, Metrics.thumbHeight(100, 40, 100));
-    }
-
-    @Test
-    void thumbIsProportionalButNeverBelowTheMinimum() {
-        assertEquals(50, Metrics.thumbHeight(100, 200, 100));
+    void thumbIsTheVanillaSpriteHeight() {
+        assertEquals(Metrics.SCROLL_MIN_THUMB, Metrics.thumbHeight(100, 200, 100));
         assertEquals(Metrics.SCROLL_MIN_THUMB, Metrics.thumbHeight(100, 100000, 100));
     }
 

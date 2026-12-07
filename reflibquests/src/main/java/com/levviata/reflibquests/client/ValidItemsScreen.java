@@ -41,6 +41,9 @@ final class ValidItemsScreen extends GuiScreen {
     private int maxScrollNow;
     private final DragScroll gridDrag = new DragScroll();
     private int pendingIndex = -1;
+    /** The item the keyboard has highlighted, or -1 while only the mouse is in use. */
+    private int cursor = -1;
+    private boolean barDragging;
 
     ValidItemsScreen(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit) {
         this(parent, title, stacks, taskId, canSubmit, null);
@@ -61,7 +64,7 @@ final class ValidItemsScreen extends GuiScreen {
     }
 
     private Rect window() {
-        int w = COLUMNS * CELL + 2 * PAD + 2;
+        int w = COLUMNS * CELL + 2 * PAD + 2 + com.levviata.reflib.gui.Metrics.SCROLL_W;
         int h = Math.min(height - 20, 213);
         return new Rect((width - w) / 2, (height - h) / 2, w, h);
     }
@@ -81,7 +84,7 @@ final class ValidItemsScreen extends GuiScreen {
     }
 
     private int cellX(Rect grid, int col) {
-        return grid.x() + (grid.width() - COLUMNS * CELL) / 2 + col * CELL;
+        return grid.x() + (grid.width() - com.levviata.reflib.gui.Metrics.SCROLL_W - COLUMNS * CELL) / 2 + col * CELL;
     }
 
     @Override
@@ -116,6 +119,9 @@ final class ValidItemsScreen extends GuiScreen {
                 continue;
             }
             boolean over = mouseX >= x && mouseX < x + CELL && mouseY >= y && mouseY < y + CELL && grid.contains(mouseX, mouseY);
+            if (i == cursor) {
+                com.levviata.reflib.gui.Draw.selectionRim(new Rect(x + 1, y + 1, CELL - 2, CELL - 2), Ui.palette().focus(), 2);
+            }
             if (over) {
                 com.levviata.reflib.gui.Draw.hoverOverlay(new Rect(x + 1, y + 1, CELL - 2, CELL - 2));
                 hovered = stacks.get(i);
@@ -130,7 +136,7 @@ final class ValidItemsScreen extends GuiScreen {
         }
         RenderHelper.disableStandardItemLighting();
         ScaledScissor.off();
-        com.levviata.reflib.gui.Draw.scrollbar(new Rect(grid.x() + grid.width() - 4, grid.y(), 4, grid.height()), scroll, grid.height(),
+        com.levviata.reflib.gui.Draw.scrollbar(barRect(grid), scroll, grid.height(),
                 rows * CELL, Ui.palette(), false);
         if (stacks.isEmpty()) {
             com.levviata.reflib.gui.Draw.emptyState(grid, "Nothing to show.", Ui.palette());
@@ -157,7 +163,10 @@ final class ValidItemsScreen extends GuiScreen {
         }
         Rect win = window();
         Rect grid = grid(win);
-        if (back(win).contains(mouseX, mouseY)) {
+        if (maxScrollNow > 0 && barRect(grid).contains(mouseX, mouseY)) {
+            barDragging = true;
+            dragBarTo(mouseY);
+        } else if (back(win).contains(mouseX, mouseY)) {
             mc.displayGuiScreen(parent);
         } else if (picker == null && submit(win).contains(mouseX, mouseY) && canSubmit) {
             QuestNet.submit(taskId);
@@ -174,7 +183,20 @@ final class ValidItemsScreen extends GuiScreen {
             } else if (valid) {
                 activate(index);
             }
+        } else if (!win.contains(mouseX, mouseY)) {
+            mc.displayGuiScreen(parent);
         }
+    }
+
+    private static Rect barRect(Rect grid) {
+        return new Rect(grid.x() + grid.width() - com.levviata.reflib.gui.Metrics.SCROLL_W, grid.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, grid.height());
+    }
+
+    /** Scrolls so the thumb is centred on {@code mouseY}, as dragging the bar does. */
+    private void dragBarTo(int mouseY) {
+        Rect bar = barRect(grid(window()));
+        int thumb = com.levviata.reflib.gui.Metrics.thumbHeight(bar.height(), 1, bar.height());
+        scroll = com.levviata.reflib.gui.Metrics.offsetForThumb(mouseY - bar.y() - thumb / 2, maxScrollNow, bar.height(), thumb);
     }
 
     private void activate(int index) {
@@ -188,6 +210,10 @@ final class ValidItemsScreen extends GuiScreen {
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
+        if (barDragging) {
+            dragBarTo(mouseY);
+            return;
+        }
         int moved = gridDrag.drag(mouseY, 1);
         if (moved != 0) {
             scroll = Math.max(0, Math.min(maxScrollNow, scroll + moved));
@@ -196,6 +222,7 @@ final class ValidItemsScreen extends GuiScreen {
 
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int state) {
+        barDragging = false;
         if (gridDrag.pressed()) {
             boolean dragged = gridDrag.release();
             int index = pendingIndex;
@@ -210,6 +237,22 @@ final class ValidItemsScreen extends GuiScreen {
     protected void keyTyped(char typed, int keyCode) throws IOException {
         if (keyCode == Keyboard.KEY_ESCAPE) {
             mc.displayGuiScreen(parent);
+        } else if (stacks.isEmpty()) {
+            return;
+        } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER || keyCode == Keyboard.KEY_SPACE) {
+            if (cursor >= 0 && cursor < stacks.size()) {
+                activate(cursor);
+            }
+        } else {
+            int step = keyCode == Keyboard.KEY_UP ? -COLUMNS : keyCode == Keyboard.KEY_DOWN ? COLUMNS
+                    : keyCode == Keyboard.KEY_LEFT ? -1 : keyCode == Keyboard.KEY_RIGHT ? 1 : 0;
+            if (step != 0) {
+                cursor = cursor < 0 ? 0 : Math.max(0, Math.min(stacks.size() - 1, cursor + step));
+                int top = cursor / COLUMNS * CELL;
+                int view = grid(window()).height();
+                scroll = Math.max(Math.min(scroll, top), top + CELL - view);
+                scroll = Math.max(0, Math.min(maxScrollNow, scroll));
+            }
         }
     }
 
@@ -218,7 +261,7 @@ final class ValidItemsScreen extends GuiScreen {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
         if (wheel != 0) {
-            scroll -= Integer.signum(wheel) * 14;
+            scroll -= Integer.signum(wheel) * com.levviata.reflib.gui.Metrics.WHEEL_STEP;
         }
     }
 
