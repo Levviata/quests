@@ -5,16 +5,11 @@
 
 package com.levviata.reflibquests.client;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.function.Consumer;
 
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
-import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.renderer.RenderHelper;
-import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.relauncher.Side;
@@ -22,9 +17,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import org.lwjgl.input.Mouse;
 
-import com.levviata.reflib.gui.Rect;
 import com.levviata.reflib.api.data.DataNode;
-import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class IconPicker {
@@ -107,98 +100,13 @@ final class IconPicker {
         ScaledResolution res = new ScaledResolution(mc);
         int x = Mouse.getX() / res.getScaleFactor();
         int y = (mc.displayHeight - Mouse.getY()) / res.getScaleFactor();
-        mc.displayGuiScreen(new Menu(mc.currentScreen, x, y, done));
-    }
-
-    private static final class Menu extends GuiScreen {
-        private static final int ROW = 13;
-        private final GuiScreen parent;
-        private final int anchorX;
-        private final int anchorY;
-        private final Consumer<String> done;
-
-        Menu(GuiScreen parent, int x, int y, Consumer<String> done) {
-            this.parent = parent;
-            this.anchorX = x;
-            this.anchorY = y;
-            this.done = done;
-        }
-
-        private static final List<String> LABELS = List.of("Item Icon", "Image Icon");
-
-        private Rect box() {
-            int w = 8;
-            for (String l : LABELS) {
-                w = Math.max(w, fontRendererStatic().getStringWidth(l));
-            }
-            w += 16 + 12;
-            int h = LABELS.size() * ROW + 4;
-            return new Rect(Math.min(anchorX + 4, width - w - 2), Math.min(anchorY, height - h - 2), w, h);
-        }
-
-        private static net.minecraft.client.gui.FontRenderer fontRendererStatic() {
-            return net.minecraft.client.Minecraft.getMinecraft().fontRenderer;
-        }
-
-        @Override
-        public boolean doesGuiPauseGame() {
-            return false;
-        }
-
-        @Override
-        public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-            if (parent != null) {
-                parent.drawScreen(-1000, -1000, partialTicks);
-            }
-            Rect b = box();
-            Ui.shadow(b);
-            Ui.box(b, Theme.color(Tok.POPUP_FILL));
-            int y = b.y() + 2;
-            for (int i = 0; i < LABELS.size(); i++) {
-                Rect row = new Rect(b.x() + 1, y, b.width() - 2, ROW);
-                boolean hover = row.contains(mouseX, mouseY);
-                int tx = b.x() + 6;
-                if (i == 0) {
-                    GlStateManager.pushMatrix();
-                    GlStateManager.translate(tx, y + 1, 0);
-                    GlStateManager.scale(0.75f, 0.75f, 1f);
-                    RenderHelper.enableGUIStandardItemLighting();
-                    itemRender.renderItemAndEffectIntoGUI(new ItemStack(Items.DIAMOND), 0, 0);
-                    RenderHelper.disableStandardItemLighting();
-                    GlStateManager.popMatrix();
-                    GlStateManager.disableLighting();
-                } else {
-                    Ui.icon(Ui.LIBRARY, "textures/icons/art.png", tx, y + 2, 12, 12, 0xFFFFFFFF);
-                }
-                fontRenderer.drawStringWithShadow(LABELS.get(i), tx + 16, y + 4, hover ? 0xFFFF55 : 0xFFFFFF);
-                y += ROW;
-            }
-        }
-
-        @Override
-        protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
-            Rect b = box();
-            if (button == 0 && b.contains(mouseX, mouseY)) {
-                int i = (mouseY - b.y() - 2) / ROW;
-                if (i == 0) {
-                    mc.displayGuiScreen(SelectorScreen.items(parent, stack -> done.accept(stack.isEmpty() ? CLEAR
-                            : "item:" + stack.getItem().getRegistryName() + (stack.getMetadata() > 0 || stack.hasTagCompound() ? "|" + stack.getMetadata() : "")
-                            + (stack.hasTagCompound() && !stack.getTagCompound().isEmpty() ? "|" + stack.getTagCompound() : ""))).allowEmpty());
-                    return;
-                }
-                if (i == 1) {
-                    mc.displayGuiScreen(SelectorScreen.images(parent, id -> done.accept(id.isEmpty() ? CLEAR : "image:" + id)).allowEmpty());
-                    return;
-                }
-            }
-            mc.displayGuiScreen(parent);
-        }
-
-        @Override
-        protected void keyTyped(char typed, int keyCode) throws IOException {
-            if (keyCode == org.lwjgl.input.Keyboard.KEY_ESCAPE) {
-                mc.displayGuiScreen(parent);
-            }
-        }
+        GuiScreen parent = mc.currentScreen;
+        mc.displayGuiScreen(new PopupMenu(parent, x, y, List.of(
+                new PopupMenu.Item("Item Icon", "item:minecraft:diamond", () -> mc.displayGuiScreen(SelectorScreen.items(parent,
+                        stack -> done.accept(stack.isEmpty() ? CLEAR
+                                : "item:" + stack.getItem().getRegistryName() + (stack.getMetadata() > 0 || stack.hasTagCompound() ? "|" + stack.getMetadata() : "")
+                                + (stack.hasTagCompound() && !stack.getTagCompound().isEmpty() ? "|" + stack.getTagCompound() : ""))).allowEmpty())),
+                new PopupMenu.Item("Image Icon", "lib:art",
+                        () -> mc.displayGuiScreen(SelectorScreen.images(parent, id -> done.accept(id.isEmpty() ? CLEAR : "image:" + id)).allowEmpty())))));
     }
 }

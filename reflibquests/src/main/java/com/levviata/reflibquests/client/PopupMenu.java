@@ -65,6 +65,10 @@ final class PopupMenu extends GuiScreen {
         int y = b.y() + 2;
         for (Item item : items) {
             Rect row = new Rect(b.x() + 1, y, b.width() - 2, ROW);
+            boolean hover = row.contains(mouseX, mouseY);
+            if (hover) {
+                com.levviata.reflib.gui.Draw.hoverOverlay(row);
+            }
             int tx = b.x() + 6;
             String icon = item.icon();
             if (icon.startsWith("item:")) {
@@ -84,7 +88,7 @@ final class PopupMenu extends GuiScreen {
             } else if (icon.startsWith("quests:")) {
                 Ui.questsGui(icon.substring(7), tx, y + 1, 12, 12, 0xFFFFFFFF);
             }
-            fontRenderer.drawStringWithShadow(item.label(), tx + 16, y + 3, row.contains(mouseX, mouseY) ? 0xFFFF55 : 0xFFFFFF);
+            fontRenderer.drawStringWithShadow(item.label(), tx + 16, y + 3, hover ? Ui.HOVER_TEXT : 0xFFFFFFFF);
             y += ROW;
         }
     }

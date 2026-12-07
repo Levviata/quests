@@ -21,7 +21,6 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
 
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflib.gui.Rect;
@@ -287,11 +286,8 @@ final class DescriptionEditorScreen extends GuiScreen {
             }
         }
         ScissorBox.off();
-        if (rows.size() > visible) {
-            int knob = Math.max(10, area.height() * visible / rows.size());
-            int ky = area.y() + (area.height() - knob) * scrollRows / Math.max(1, rows.size() - visible);
-            Gui.drawRect(area.x() + area.width() - 3, ky, area.x() + area.width() - 1, ky + knob, 0xFF8A8F9C);
-        }
+        com.levviata.reflib.gui.Draw.scrollbar(new Rect(area.x() + area.width() - 4, area.y(), 4, area.height()), scrollRows, visible,
+                rows.size(), Ui.palette(), false);
         drawOverlay(fr, mouseX, mouseY);
 
         if (overlay == Overlay.NONE) {
@@ -364,7 +360,8 @@ final class DescriptionEditorScreen extends GuiScreen {
     private void drawOverlay(FontRenderer fr, int mouseX, int mouseY) {
         if (overlay == Overlay.PALETTE) {
             Rect box = new Rect(paletteButton.x(), paletteButton.y() + 20, 4 * 14 + 6, 4 * 14 + 6);
-            Ui.box(box, Theme.color(Tok.BUTTON_FILL));
+            Ui.shadow(box);
+            Ui.box(box, Theme.color(Tok.POPUP_FILL));
             for (int i = 0; i < 16; i++) {
                 Rect sw = new Rect(box.x() + 3 + (i % 4) * 14, box.y() + 3 + (i / 4) * 14, 12, 12);
                 Gui.drawRect(sw.x(), sw.y(), sw.x() + 12, sw.y() + 12, 0xFF000000 | PALETTE[i]);
@@ -380,14 +377,13 @@ final class DescriptionEditorScreen extends GuiScreen {
         } else if (overlay == Overlay.CONFIRM) {
             Gui.drawRect(0, 0, width, height, 0x88000000);
             Rect box = new Rect(width / 2 - 90, height / 2 - 28, 180, 56);
-            Ui.box(box, Theme.chrome(0xFF2B2F3A));
+            Ui.shadow(box);
+            Ui.box(box, Theme.color(Tok.POPUP_FILL));
             fr.drawStringWithShadow("Discard Unsaved Changes?", box.x() + 90 - fr.getStringWidth("Discard Unsaved Changes?") / 2, box.y() + 10, 0xFFFFFF);
-            Rect yes = new Rect(box.x() + 12, box.y() + 30, 70, 18);
-            Rect no = new Rect(box.x() + 98, box.y() + 30, 70, 18);
-            Ui.box(yes, yes.contains(mouseX, mouseY) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
-            Ui.box(no, no.contains(mouseX, mouseY) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
-            fr.drawStringWithShadow("Discard", yes.x() + 35 - fr.getStringWidth("Discard") / 2, yes.y() + 5, 0xFF8080);
-            fr.drawStringWithShadow("Keep editing", no.x() + 35 - fr.getStringWidth("Keep editing") / 2, no.y() + 5, 0xFFFFFF);
+            Rect yes = new Rect(box.x() + 12, box.y() + 30, 70, 20);
+            Rect no = new Rect(box.x() + 98, box.y() + 30, 70, 20);
+            Ui.button(yes, "Discard", yes.contains(mouseX, mouseY), true, true);
+            Ui.button(no, "Keep editing", no.contains(mouseX, mouseY));
             hits.clear();
             hits.add(new Object[] {yes, (Runnable) () -> mc.displayGuiScreen(parent)});
             hits.add(new Object[] {no, (Runnable) () -> overlay = Overlay.NONE});
@@ -397,7 +393,6 @@ final class DescriptionEditorScreen extends GuiScreen {
             Ui.box(box, Theme.chrome(0xFF2B2F3A));
             fr.drawStringWithShadow("Select Quest Object", box.x() + 8, box.y() + 7, 0xFFFFFF);
             Rect field = new Rect(box.x() + 6, box.y() + 20, box.width() - 12, 14);
-            Gui.drawRect(field.x(), field.y(), field.x() + field.width(), field.y() + field.height(), 0xFF4C7BC4);
             boolean caret = (System.currentTimeMillis() / 500) % 2 == 0;
             RewardTablesScreen.drawFieldText(fr, field, questQuery);
             Rect list = new Rect(box.x() + 6, box.y() + 38, box.width() - 12, box.height() - 44);
@@ -561,14 +556,11 @@ final class DescriptionEditorScreen extends GuiScreen {
 
     private static final class ScissorBox {
         static void on(Rect r) {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
-            int f = new ScaledResolution(mc).getScaleFactor();
-            GL11.glEnable(GL11.GL_SCISSOR_TEST);
-            GL11.glScissor(r.x() * f, mc.displayHeight - (r.y() + r.height()) * f, Math.max(0, r.width() * f), Math.max(0, r.height() * f));
+            com.levviata.reflib.gui.Draw.scissor(r);
         }
 
         static void off() {
-            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+            com.levviata.reflib.gui.Draw.unscissor();
         }
     }
 }

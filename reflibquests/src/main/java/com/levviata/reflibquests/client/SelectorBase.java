@@ -349,50 +349,13 @@ abstract class SelectorBase<C> extends GuiScreen {
         Gui.drawRect(x + w - 1, y, x + w, y + h, bottomRight);
     }
 
+    /** The selector buttons are the shared themed buttons, so they follow the theme like every other screen's buttons. */
     static void button(Rect r, boolean hover) {
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), 0xFF000000);
-        box(r.x() + 1, r.y() + 1, r.width() - 2, r.height() - 2, bg(), Theme.chrome(0xFF4F5666), Theme.chrome(0xFF2F3645));
-        if (hover) {
-            int x = r.x() + 1;
-            int y = r.y() + 1;
-            int w = r.width() - 2;
-            int h = r.height() - 2;
-            Gui.drawRect(x, y, x + w, y + 1, 0xFFFFFFFF);
-            Gui.drawRect(x, y + h - 1, x + w, y + h, 0xFFFFFFFF);
-            Gui.drawRect(x, y, x + 1, y + h, 0xFFFFFFFF);
-            Gui.drawRect(x + w - 1, y, x + w, y + h, 0xFFFFFFFF);
-        }
+        Ui.vanillaButton(r, hover);
     }
 
     protected final void field(Rect r, TextEditor edit, boolean focused, String placeholder) {
-        box(r.x(), r.y(), r.width(), r.height(), 0xFF5E81AC, 0xFF506E93, 0xFF739ED2);
-        String text = edit.text();
-        int x = r.x() + 4;
-        int y = r.y() + 4;
-        int room = r.width() - 8;
-        if (text.isEmpty() && !focused && placeholder != null) {
-            fontRenderer.drawString("§o" + placeholder, x, y, 0xFF97ADC9);
-            return;
-        }
-        int caret = Math.min(edit.caret(), text.length());
-        int first = 0;
-        while (first < caret && fontRenderer.getStringWidth(text.substring(first, caret)) > room - 6) {
-            first++;
-        }
-        String visible = fontRenderer.trimStringToWidth(text.substring(first), room);
-        if (edit.hasSelection() && focused) {
-            int s0 = Math.max(first, edit.selStart());
-            int s1 = Math.min(first + visible.length(), edit.selEnd());
-            if (s1 > s0) {
-                Gui.drawRect(x + fontRenderer.getStringWidth(text.substring(first, s0)), r.y() + 2,
-                        x + fontRenderer.getStringWidth(text.substring(first, s1)), r.y() + r.height() - 2, 0xAA3A6FD0);
-            }
-        }
-        fontRenderer.drawString(visible, x, y, text());
-        if (focused && (System.currentTimeMillis() / 500) % 2 == 0) {
-            int cx = x + fontRenderer.getStringWidth(text.substring(first, Math.max(first, caret)));
-            fontRenderer.drawString("_", cx, y, text());
-        }
+        Ui.field(r, edit, focused, placeholder);
     }
 
     /** Colours {@code namespace:path} the way every selector header and tooltip shows an id. */
@@ -420,23 +383,16 @@ abstract class SelectorBase<C> extends GuiScreen {
         GlStateManager.disableLighting();
     }
 
+    private int contentHeight(List<C> list) {
+        return (list.size() + cols() - 1) / cols() * CELL + 2;
+    }
+
     private int thumbHeight(List<C> list) {
-        int content = (list.size() + cols() - 1) / cols() * CELL + 2;
-        int room = trackR().height() - 4;
-        return Math.max(7, Math.min(room, room * viewHeight() / Math.max(1, content)));
+        return com.levviata.reflib.gui.Metrics.thumbHeight(viewHeight(), contentHeight(list), trackR().height() - 4);
     }
 
     private void drawScrollBar(Rect win, List<C> list) {
-        Rect t = at(win, trackR());
-        Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), panel());
-        int max = maxScroll(list);
-        int th = thumbHeight(list);
-        int travel = t.height() - 4 - th;
-        int ty = t.y() + 2 + (max == 0 ? 0 : travel * scroll / max);
-        int tx = t.x() + 2;
-        Gui.drawRect(tx, ty, tx + 7, ty + th, Theme.chrome(0xFF313745));
-        Gui.drawRect(tx, ty, tx + 7, ty + 1, 0xFF5E6B84);
-        Gui.drawRect(tx, ty + 1, tx + 6, ty + th - 1, Theme.chrome(0xFF434C5E));
+        Ui.scrollTrack(at(win, trackR()), scroll, viewHeight(), contentHeight(list), dragging);
     }
 
     private void dragTo(int mouseY) {
@@ -526,22 +482,20 @@ abstract class SelectorBase<C> extends GuiScreen {
             }
         }
         RewardTablesScreen.unscissor();
+        if (list.isEmpty()) {
+            com.levviata.reflib.gui.Draw.emptyState(view, search.text().isBlank() ? "Nothing to show." : "Nothing found.", Ui.palette());
+        }
         drawScrollBar(win, list);
         Ui.bevel(frame, light(), dark());
 
         for (Rect r : new Rect[] {acceptR(), cancelR()}) {
             Rect b = at(win, r);
             boolean accept = r.x() == acceptR().x();
-            button(b, b.contains(mouseX, mouseY));
-            String icon = accept ? "textures/icons/accept.png" : "textures/icons/cancel.png";
-            if (!Ui.icon(Ui.LIBRARY, icon, b.x() + 4, b.y() + 2, 16, 16, 0xFFFFFFFF)) {
-                fontRenderer.drawStringWithShadow(accept ? "✔" : "✘", b.x() + 8, b.y() + (b.height() - 8) / 2, accept ? 0xFF98C600 : 0xFFFF3F27);
-            }
-            fontRenderer.drawStringWithShadow(accept ? "Accept" : "Cancel", b.x() + 22, b.y() + (b.height() - 8) / 2, b.contains(mouseX, mouseY) ? 0xFFEBCB8B : text());
+            Ui.dialogButton(b, accept, b.contains(mouseX, mouseY));
         }
 
         if (at(win, acceptR()).contains(mouseX, mouseY)) {
-            drawHoveringText("§7[⇧ + Enter]", mouseX, mouseY);
+            drawHoveringText("§7[Enter]", mouseX, mouseY);
         } else if (at(win, cancelR()).contains(mouseX, mouseY)) {
             drawHoveringText("§7[ESC]", mouseX, mouseY);
         } else if (drawExtraTooltip(mouseX, mouseY)) {

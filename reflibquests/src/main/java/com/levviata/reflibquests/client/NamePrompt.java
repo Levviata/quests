@@ -8,7 +8,6 @@ package com.levviata.reflibquests.client;
 import java.io.IOException;
 import java.util.function.Consumer;
 
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
@@ -83,8 +82,8 @@ final class NamePrompt extends GuiScreen {
         }
         drawDefaultBackground();
         Rect b = box();
-        Gui.drawRect(b.x() - 1, b.y() - 1, b.x() + b.width() + 1, b.y() + b.height() + 1, Theme.color(Tok.WINDOW_BORDER));
-        Gui.drawRect(b.x(), b.y(), b.x() + b.width(), b.y() + b.height(), Theme.chrome(0xFF262B35));
+        Ui.shadow(b);
+        Ui.box(b, Theme.color(Tok.POPUP_FILL));
         if (title.isEmpty()) {
             RewardTablesScreen.drawFieldText(fontRenderer, new Rect(b.x() + 3, b.y() + 3, b.width() - 6, 12), edit);
         } else {
@@ -93,14 +92,8 @@ final class NamePrompt extends GuiScreen {
         }
         Rect ok = acceptRect(b);
         Rect no = cancelRect(b);
-        if (ok.contains(mouseX, mouseY)) {
-            Gui.drawRect(ok.x(), ok.y(), ok.x() + ok.width(), ok.y() + ok.height(), 0x30FFFFFF);
-        }
-        if (no.contains(mouseX, mouseY)) {
-            Gui.drawRect(no.x(), no.y(), no.x() + no.width(), no.y() + no.height(), 0x30FFFFFF);
-        }
-        Ui.icon(Ui.LIBRARY, "textures/icons/accept.png", ok.x(), ok.y(), 16, 16, 0xFFFFFFFF);
-        Ui.icon(Ui.LIBRARY, "textures/icons/cancel.png", no.x(), no.y(), 16, 16, 0xFFFFFFFF);
+        Ui.promptIcon(ok, true, ok.contains(mouseX, mouseY));
+        Ui.promptIcon(no, false, no.contains(mouseX, mouseY));
     }
 
     private void accept() {

@@ -13,7 +13,6 @@ import java.util.UUID;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.relauncher.Side;
@@ -21,7 +20,6 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
 
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.model.Definitions.Chapter;
@@ -32,7 +30,6 @@ import com.levviata.reflibquests.model.QuestBook;
 import com.levviata.reflibquests.model.TeamProgress;
 import com.levviata.reflibquests.net.QuestNet;
 import com.levviata.reflibquests.text.RichText;
-import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class RewardsScreen extends GuiScreen {
@@ -197,8 +194,7 @@ final class RewardsScreen extends GuiScreen {
     }
 
     private void button(FontRenderer fr, Rect b, String label, int mx, int my, boolean enabled) {
-        Ui.box(b, enabled && b.contains(mx, my) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
-        fr.drawStringWithShadow(label, b.x() + b.width() / 2 - fr.getStringWidth(label) / 2, b.y() + 5, enabled ? 0xFFFFFF : 0x777788);
+        Ui.button(b, label, b.contains(mx, my), enabled, false);
     }
 
     static ItemStack rewardIcon(Reward rw) {
@@ -236,13 +232,11 @@ final class RewardsScreen extends GuiScreen {
     }
 
     private void scissor(Rect r) {
-        int f = new ScaledResolution(mc).getScaleFactor();
-        GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor(r.x() * f, mc.displayHeight - (r.y() + r.height()) * f, Math.max(0, r.width() * f), Math.max(0, r.height() * f));
+        com.levviata.reflib.gui.Draw.scissor(r);
     }
 
     private void unscissor() {
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        com.levviata.reflib.gui.Draw.unscissor();
     }
 
     @Override

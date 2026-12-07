@@ -875,14 +875,11 @@ final class QuestBookWidget extends Widget {
     }
 
     private static void scissor(Rect r) {
-        ScaledResolution res = new ScaledResolution(mc());
-        int f = res.getScaleFactor();
-        GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor(r.x() * f, mc().displayHeight - (r.y() + r.height()) * f, Math.max(0, r.width() * f), Math.max(0, r.height() * f));
+        com.levviata.reflib.gui.Draw.scissor(r);
     }
 
     private static void unscissor() {
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        com.levviata.reflib.gui.Draw.unscissor();
     }
 
     private static void rect(int x, int y, int w, int h, int argb) {
@@ -1304,7 +1301,6 @@ final class QuestBookWidget extends Widget {
         }
         hits.add(new Hit(close, () -> searching = false, "Close"));
         Rect field = new Rect(win.x() + 6, win.y() + 20, win.width() - 26, 14);
-        Gui.drawRect(field.x(), field.y(), field.x() + field.width(), field.y() + field.height(), 0xFF4C7BC4);
         boolean caret = (System.currentTimeMillis() / 500) % 2 == 0;
         RewardTablesScreen.drawFieldText(fr, field, QUERY);
         Rect list = new Rect(win.x() + 6, win.y() + 38, win.width() - 22, win.height() - 44);
@@ -1332,16 +1328,12 @@ final class QuestBookWidget extends Widget {
             hits.add(new Hit(rr, () -> pickRow(row), null));
         }
         if (searchRows.isEmpty() && QUERY.text().length() > 0) {
-            fr.drawStringWithShadow("Nothing found", list.x() + 5, list.y() + 5, 0x888888);
+            com.levviata.reflib.gui.Draw.emptyState(list, "Nothing found.", Ui.palette());
         }
 
         Rect bar = new Rect(list.x() + list.width() + 3, list.y(), 8, list.height());
         Gui.drawRect(bar.x(), bar.y(), bar.x() + bar.width(), bar.y() + bar.height(), Theme.color(Tok.FIELD_FILL));
-        if (maxScroll > 0) {
-            int knob = Math.max(10, bar.height() * visible / searchRows.size());
-            int ky = bar.y() + (bar.height() - knob) * searchScroll / maxScroll;
-            Gui.drawRect(bar.x() + 1, ky, bar.x() + bar.width() - 1, ky + knob, 0xFF4C7BC4);
-        }
+        com.levviata.reflib.gui.Draw.scrollbar(bar, searchScroll, visible, searchRows.size(), Ui.palette(), false);
     }
 
     private static boolean anyClaimable(QuestBook book, ProgressEngine engine, TeamProgress p, UUID me) {
@@ -1459,8 +1451,8 @@ final class QuestBookWidget extends Widget {
                 boolean canRedo = ClientQuests.redoCount() > 0 && !TableEdits.hasPending();
                 Rect redo = new Rect(x, by - 88, 20, 20);
                 Rect undo = new Rect(x, by - 66, 20, 20);
-                Ui.vanillaButton(redo, canRedo && redo.contains(mouseX, mouseY));
-                Ui.vanillaButton(undo, canUndo && undo.contains(mouseX, mouseY));
+                Ui.vanillaButton(redo, redo.contains(mouseX, mouseY), canRedo);
+                Ui.vanillaButton(undo, undo.contains(mouseX, mouseY), canUndo);
                 if (!Ui.icon(Ui.LIBRARY, "textures/icons/redo.png", redo.x() + 2, redo.y() + 2, 16, 16, canRedo ? 0xFFFFFFFF : 0x66FFFFFF)) {
                     fr.drawStringWithShadow(">", redo.x() + 7, redo.y() + 6, canRedo ? 0xFFFFFF : 0x666666);
                 }
@@ -3472,7 +3464,7 @@ final class QuestBookWidget extends Widget {
     }
 
     private void drawInlineField(FontRenderer fr, int x, int y, int w) {
-        Gui.drawRect(x, y, x + w, y + 13, 0xFF4C7BC4);
+        com.levviata.reflib.gui.Draw.fieldBox(new Rect(x, y, w, 13), Ui.palette(), true);
         String text = INLINE.text();
         int caretX = fr.getStringWidth(text.substring(0, INLINE.caret()));
         int room = w - 10;

@@ -8,7 +8,6 @@ package com.levviata.reflibquests.client;
 import java.io.IOException;
 import java.util.List;
 
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
@@ -18,7 +17,6 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
 
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.net.QuestNet;
@@ -119,7 +117,7 @@ final class ValidItemsScreen extends GuiScreen {
             }
             boolean over = mouseX >= x && mouseX < x + CELL && mouseY >= y && mouseY < y + CELL && grid.contains(mouseX, mouseY);
             if (over) {
-                Gui.drawRect(x + 1, y + 1, x + CELL - 1, y + CELL - 1, 0x40FFFFFF);
+                com.levviata.reflib.gui.Draw.hoverOverlay(new Rect(x + 1, y + 1, CELL - 2, CELL - 2));
                 hovered = stacks.get(i);
             }
 
@@ -132,20 +130,17 @@ final class ValidItemsScreen extends GuiScreen {
         }
         RenderHelper.disableStandardItemLighting();
         ScaledScissor.off();
-        if (maxScroll > 0) {
-            int knob = Math.max(10, grid.height() * grid.height() / (rows * CELL));
-            int ky = grid.y() + (grid.height() - knob) * scroll / maxScroll;
-            Gui.drawRect(grid.x() + grid.width() - 2, ky, grid.x() + grid.width(), ky + knob, 0xFF808080);
+        com.levviata.reflib.gui.Draw.scrollbar(new Rect(grid.x() + grid.width() - 4, grid.y(), 4, grid.height()), scroll, grid.height(),
+                rows * CELL, Ui.palette(), false);
+        if (stacks.isEmpty()) {
+            com.levviata.reflib.gui.Draw.emptyState(grid, "Nothing to show.", Ui.palette());
         }
 
         Rect back = back(win);
         Rect submit = submit(win);
-        Ui.vanillaButton(back, back.contains(mouseX, mouseY));
-        fontRenderer.drawStringWithShadow("Back", back.x() + back.width() / 2 - fontRenderer.getStringWidth("Back") / 2, back.y() + 4, 0xFFFFFF);
+        Ui.button(back, "Back", back.contains(mouseX, mouseY));
         if (picker == null) {
-            Ui.vanillaButton(submit, canSubmit && submit.contains(mouseX, mouseY));
-            fontRenderer.drawStringWithShadow("Submit", submit.x() + submit.width() / 2 - fontRenderer.getStringWidth("Submit") / 2,
-                    submit.y() + 4, canSubmit ? 0xFFFFFF : 0x777777);
+            Ui.button(submit, "Submit", submit.contains(mouseX, mouseY), canSubmit, false);
         }
         GlStateManager.color(1f, 1f, 1f, 1f);
         if (!hovered.isEmpty()) {
@@ -229,14 +224,11 @@ final class ValidItemsScreen extends GuiScreen {
 
     private static final class ScaledScissor {
         static void on(Rect r) {
-            net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
-            int f = new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor();
-            GL11.glEnable(GL11.GL_SCISSOR_TEST);
-            GL11.glScissor(r.x() * f, mc.displayHeight - (r.y() + r.height()) * f, Math.max(0, r.width() * f), Math.max(0, r.height() * f));
+            com.levviata.reflib.gui.Draw.scissor(r);
         }
 
         static void off() {
-            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+            com.levviata.reflib.gui.Draw.unscissor();
         }
     }
 }

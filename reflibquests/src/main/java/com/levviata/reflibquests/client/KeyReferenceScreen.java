@@ -11,13 +11,11 @@ import java.util.List;
 
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.ScaledResolution;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
 
 import com.levviata.reflib.gui.Rect;
 
@@ -202,31 +200,26 @@ final class KeyReferenceScreen extends GuiScreen {
 
         Rect t = track(list);
         int max = Math.max(0, contentHeight - list.height());
-        Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), Theme.chrome(0xFF0F1016));
-        Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + t.width() - 1, t.y() + t.height() - 1, Theme.chrome(0xFF2E333F));
         if (max > 0) {
-            int thumb = Math.max(7, Math.min(t.height() - 4, (t.height() - 4) * list.height() / Math.max(1, contentHeight)));
-            int ty = t.y() + 2 + (t.height() - 4 - thumb) * scroll / max;
-            Gui.drawRect(t.x() + 2, ty, t.x() + t.width() - 2, ty + thumb, Theme.chrome(0xFF444C5E));
-            Gui.drawRect(t.x() + 2, ty, t.x() + t.width() - 2, ty + 1, 0xFF5F6981);
+            Ui.scrollTrack(t, scroll, list.height(), contentHeight, dragging);
+        } else {
+            com.levviata.reflib.gui.Draw.fill(t, Theme.chrome(0xFF2E3440));
         }
     }
 
     private void scissor(Rect r) {
-        double f = new ScaledResolution(mc).getScaleFactor();
-        GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor((int) (r.x() * f), (int) (mc.displayHeight - (r.y() + r.height()) * f), (int) Math.max(0, r.width() * f), (int) Math.max(0, r.height() * f));
+        com.levviata.reflib.gui.Draw.scissor(r);
     }
 
     private void unscissor() {
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        com.levviata.reflib.gui.Draw.unscissor();
     }
 
     private void dragTo(int mouseY) {
         Rect list = list(window());
         Rect t = track(list);
         int max = Math.max(0, contentHeight - list.height());
-        int thumb = Math.max(7, Math.min(t.height() - 4, (t.height() - 4) * list.height() / Math.max(1, contentHeight)));
+        int thumb = com.levviata.reflib.gui.Metrics.thumbHeight(list.height(), contentHeight, t.height() - 4);
         double f = (mouseY - t.y() - 2 - thumb / 2.0) / Math.max(1, t.height() - 4 - thumb);
         scroll = (int) Math.round(Math.max(0, Math.min(1, f)) * max);
     }

@@ -30,7 +30,6 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
 
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflib.gui.Rect;
@@ -218,13 +217,11 @@ final class RewardTablesScreen extends GuiScreen {
     }
 
     static void scissor(net.minecraft.client.Minecraft mc, Rect r) {
-        int f = new ScaledResolution(mc).getScaleFactor();
-        GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        GL11.glScissor(r.x() * f, mc.displayHeight - (r.y() + r.height()) * f, Math.max(0, r.width() * f), Math.max(0, r.height() * f));
+        com.levviata.reflib.gui.Draw.scissor(r);
     }
 
     static void unscissor() {
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        com.levviata.reflib.gui.Draw.unscissor();
     }
 
     static final class Scroller {
@@ -256,14 +253,7 @@ final class RewardTablesScreen extends GuiScreen {
             if (bar == null) {
                 return;
             }
-            Gui.drawRect(bar.x(), bar.y(), bar.x() + bar.width(), bar.y() + bar.height(), 0xFF000000);
-            Gui.drawRect(bar.x() + 1, bar.y() + 1, bar.x() + bar.width() - 1, bar.y() + bar.height() - 1, Theme.chrome(0xFF373737));
-            int ty = bar.y() + (bar.height() - thumb) * offset / Math.max(1, max());
-            int x = bar.x() + 1;
-            Gui.drawRect(x, ty, x + 8, ty + thumb, 0xFF000000);
-            Gui.drawRect(x, ty, x + 7, ty + thumb - 1, 0xFFFFFFFF);
-            Gui.drawRect(x + 1, ty + 1, x + 8, ty + thumb, Theme.chrome(0xFF555555));
-            Gui.drawRect(x + 1, ty + 1, x + 7, ty + thumb - 1, 0xFFC6C6C6);
+            com.levviata.reflib.gui.Draw.scrollbar(bar, offset, view.height(), content, Ui.palette(), dragging);
         }
 
         boolean press(int mx, int my) {
@@ -459,12 +449,8 @@ final class RewardTablesScreen extends GuiScreen {
         Rect accept = new Rect(cancel.x() - 4 - 90, cancel.y(), 90, 20);
         boolean overAccept = accept.contains(mouseX, mouseY);
         boolean overCancel = cancel.contains(mouseX, mouseY);
-        Ui.vanillaButton(accept, overAccept);
-        Ui.vanillaButton(cancel, overCancel);
-        Ui.icon(Ui.LIBRARY, "textures/icons/accept.png", accept.x() + 4, accept.y() + 2, 16, 16, 0xFFFFFFFF);
-        fr.drawStringWithShadow("Accept", accept.x() + 24, accept.y() + 6, overAccept ? 0xFFE08A : 0xFFFFFF);
-        Ui.icon(Ui.LIBRARY, "textures/icons/cancel.png", cancel.x() + 4, cancel.y() + 2, 16, 16, 0xFFFFFFFF);
-        fr.drawStringWithShadow("Cancel", cancel.x() + 24, cancel.y() + 6, overCancel ? 0xFFE08A : 0xFFFFFF);
+        Ui.dialogButton(accept, true, overAccept);
+        Ui.dialogButton(cancel, false, overCancel);
         hits.add(new Object[] {accept, (Runnable) this::accept});
         hits.add(new Object[] {cancel, (Runnable) this::cancel});
         Rect undo = new Rect(win.x() + 6, accept.y(), 20, 20);
@@ -498,8 +484,8 @@ final class RewardTablesScreen extends GuiScreen {
     static List<String> historyButtons(FontRenderer fr, Rect undo, Rect redo, int mouseX, int mouseY, List<Object[]> hits) {
         boolean canUndo = TableEdits.canUndoLocal();
         boolean canRedo = TableEdits.canRedoLocal();
-        Ui.vanillaButton(undo, canUndo && undo.contains(mouseX, mouseY));
-        Ui.vanillaButton(redo, canRedo && redo.contains(mouseX, mouseY));
+        Ui.vanillaButton(undo, undo.contains(mouseX, mouseY), canUndo);
+        Ui.vanillaButton(redo, redo.contains(mouseX, mouseY), canRedo);
         if (!Ui.icon(Ui.LIBRARY, "textures/icons/undo.png", undo.x() + 2, undo.y() + 2, 16, 16, canUndo ? 0xFFFFFFFF : 0x66FFFFFF)) {
             fr.drawStringWithShadow("<", undo.x() + 7, undo.y() + 6, canUndo ? 0xFFFFFF : 0x777777);
         }
@@ -515,33 +501,11 @@ final class RewardTablesScreen extends GuiScreen {
     }
 
     static void drawField(FontRenderer fr, Rect r, TextEditor edit) {
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), 0xFF4C7BC4);
-        drawFieldText(fr, r, edit);
+        Ui.field(r, edit, true, null);
     }
 
     static void drawFieldText(FontRenderer fr, Rect r, TextEditor edit) {
-        String text = edit.text();
-        int caret = Math.min(edit.caret(), text.length());
-        int room = r.width() - 8;
-        int first = 0;
-        while (first < caret && fr.getStringWidth(text.substring(first, caret)) > room) {
-            first++;
-        }
-        String visible = fr.trimStringToWidth(text.substring(first), r.width() - 6);
-        int base = r.x() + 3;
-        if (edit.hasSelection()) {
-            int s0 = Math.max(first, edit.selStart());
-            int s1 = Math.min(first + visible.length(), edit.selEnd());
-            if (s1 > s0) {
-                Gui.drawRect(base + fr.getStringWidth(text.substring(first, s0)), r.y() + 1,
-                        base + fr.getStringWidth(text.substring(first, s1)), r.y() + r.height() - 1, 0xAA3A6FD0);
-            }
-        }
-        fr.drawStringWithShadow(visible, base, r.y() + (r.height() - 8) / 2, 0xFFFFFF);
-        if ((System.currentTimeMillis() / 500) % 2 == 0) {
-            int cx = base + fr.getStringWidth(text.substring(first, Math.max(first, caret)));
-            Gui.drawRect(cx, r.y() + 2, cx + 1, r.y() + r.height() - 2, 0xFFFFFFFF);
-        }
+        Ui.field(r, edit, true, null);
     }
 
     static boolean typeInto(TextEditor edit, char typed, int keyCode, boolean numeric) {

@@ -518,28 +518,12 @@ abstract class SettingsScreen extends GuiScreen {
 
         Rect accept = new Rect(win.x() + win.width() - 5 - 62 - 5 - 62, win.y() + win.height() - 24, 62, 20);
         Rect cancel = new Rect(win.x() + win.width() - 5 - 62, win.y() + win.height() - 24, 62, 20);
-        for (Rect b : new Rect[] {accept, cancel}) {
-            Gui.drawRect(b.x(), b.y(), b.x() + b.width(), b.y() + b.height(), 0xFF000000);
-            Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 1, b.y() + b.height() - 1, Theme.chrome(0xFF2F3645));
-            Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 2, b.y() + b.height() - 2, Theme.chrome(0xFF4F5666));
-            Gui.drawRect(b.x() + 2, b.y() + 2, b.x() + b.width() - 2, b.y() + b.height() - 2, Theme.chrome(0xFF3B4252));
-            if (b.contains(mouseX, mouseY)) {
-                Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 1, b.y() + 2, 0xFFFFFFFF);
-                Gui.drawRect(b.x() + 1, b.y() + b.height() - 2, b.x() + b.width() - 1, b.y() + b.height() - 1, 0xFFFFFFFF);
-                Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + 2, b.y() + b.height() - 1, 0xFFFFFFFF);
-                Gui.drawRect(b.x() + b.width() - 2, b.y() + 1, b.x() + b.width() - 1, b.y() + b.height() - 1, 0xFFFFFFFF);
-            }
-        }
-        Ui.icon(Ui.LIBRARY, "textures/icons/accept.png", accept.x() + 4, accept.y() + 2, 16, 16, 0xFFFFFFFF);
-        fr.drawStringWithShadow("Accept", accept.x() + 22, accept.y() + (accept.height() - 8) / 2, Theme.color(Tok.TEXT));
-        Ui.icon(Ui.LIBRARY, "textures/icons/cancel.png", cancel.x() + 4, cancel.y() + 2, 16, 16, 0xFFFFFFFF);
-        fr.drawStringWithShadow("Cancel", cancel.x() + 22, cancel.y() + (cancel.height() - 8) / 2, Theme.color(Tok.TEXT));
-        Rect undo = new Rect(win.x() + 8, win.y() + win.height() - 24, 54, 18);
-        Rect redo = new Rect(win.x() + 66, win.y() + win.height() - 24, 54, 18);
-        Ui.box(undo, !undoStack.isEmpty() && undo.contains(mouseX, mouseY) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
-        Ui.box(redo, !redoStack.isEmpty() && redo.contains(mouseX, mouseY) ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
-        fr.drawStringWithShadow("Undo", undo.x() + 27 - fr.getStringWidth("Undo") / 2, undo.y() + 5, undoStack.isEmpty() ? 0x666677 : 0xFFFFFF);
-        fr.drawStringWithShadow("Redo", redo.x() + 27 - fr.getStringWidth("Redo") / 2, redo.y() + 5, redoStack.isEmpty() ? 0x666677 : 0xFFFFFF);
+        Ui.dialogButton(accept, true, accept.contains(mouseX, mouseY));
+        Ui.dialogButton(cancel, false, cancel.contains(mouseX, mouseY));
+        Rect undo = new Rect(win.x() + 8, win.y() + win.height() - 24, 54, 20);
+        Rect redo = new Rect(win.x() + 66, win.y() + win.height() - 24, 54, 20);
+        Ui.button(undo, "Undo", undo.contains(mouseX, mouseY), !undoStack.isEmpty(), false);
+        Ui.button(redo, "Redo", redo.contains(mouseX, mouseY), !redoStack.isEmpty(), false);
         hit.add(new Object[] {undo, (Runnable) this::undo});
         hit.add(new Object[] {redo, (Runnable) this::redo});
         hit.add(new Object[] {accept, (Runnable) this::accept});
@@ -550,17 +534,7 @@ abstract class SettingsScreen extends GuiScreen {
             Rect t = new Rect(list.x() + list.width() - 11, list.y(), 11, list.height());
             scrollTrack = t;
             scrollMax = maxScroll;
-            scrollThumb = Math.max(7, Math.min(t.height() - 4, (t.height() - 4) * list.height() / Math.max(1, contentHeight)));
-            Gui.drawRect(t.x(), t.y(), t.x() + t.width(), t.y() + t.height(), Theme.chrome(0xFF101010));
-            Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + t.width() - 1, t.y() + t.height() - 1, Theme.chrome(0xFF2E3440));
-            Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + t.width() - 1, t.y() + 2, Theme.chrome(0xFF1C1F27));
-            Gui.drawRect(t.x() + 1, t.y() + 1, t.x() + 2, t.y() + t.height() - 1, Theme.chrome(0xFF1C1F27));
-            int travel = t.height() - 4 - scrollThumb;
-            int ty = t.y() + 2 + travel * scroll / maxScroll;
-            int tx = t.x() + 2;
-            Gui.drawRect(tx, ty, tx + 7, ty + scrollThumb, Theme.chrome(0xFF313745));
-            Gui.drawRect(tx, ty, tx + 7, ty + 1, 0xFF5E6B84);
-            Gui.drawRect(tx, ty + 1, tx + 6, ty + scrollThumb - 1, Theme.chrome(0xFF434C5E));
+            scrollThumb = Ui.scrollTrack(t, scroll, list.height(), contentHeight, draggingBar);
         }
 
         if (editing == null && list.contains(mouseX, mouseY)) {

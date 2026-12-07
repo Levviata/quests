@@ -41,6 +41,7 @@ public enum Tok {
     BOX_BORDER("reflib_box_border", Kind.COLOR, "Controls", "Box border", "#FF1B1D1E"),
     BORDER_THICKNESS("reflib_border_thickness", Kind.NUMBER, "Controls", "Box border thickness (pixels)", "1"),
     FIELD_FILL("reflib_field_fill", Kind.COLOR, "Controls", "Text field fill", "#FF181A20"),
+    INPUT_FILL("reflib_input_fill", Kind.COLOR, "Controls", "Search and name field fill", "#FF5E81AC"),
     BUTTON_FILL("reflib_button_fill", Kind.COLOR, "Controls", "Button fill", "#FF23262F"),
     BUTTON_HOVER("reflib_button_hover", Kind.COLOR, "Controls", "Button fill when hovered", "#FF3A4054"),
     BUTTON_STYLE("reflib_button_style", Kind.CHOICE, "Controls", "Button style", "vanilla"),

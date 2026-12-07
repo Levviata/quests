@@ -368,16 +368,125 @@ final class Ui {
     private static final ResourceLocation WIDGETS = new ResourceLocation("textures/gui/widgets.png");
 
     static void vanillaButton(Rect r, boolean hover) {
+        vanillaButton(r, hover, true);
+    }
+
+    static void vanillaButton(Rect r, boolean hover, boolean enabled) {
         if (Theme.flatButtons()) {
-            box(r, Theme.color(hover ? Tok.BUTTON_HOVER : Tok.BUTTON_FILL));
+            com.levviata.reflib.gui.Palette p = palette();
+            box(r, !enabled ? p.buttonDisabled() : hover ? p.buttonHover() : p.buttonFill());
             return;
         }
         net.minecraft.client.Minecraft.getMinecraft().getTextureManager().bindTexture(WIDGETS);
         net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
-        int v = 46 + (hover ? 2 : 1) * 20;
+        int v = 46 + (!enabled ? 0 : hover ? 2 : 1) * 20;
         int half = r.width() / 2;
         GUI.drawTexturedModalRect(r.x(), r.y(), 0, v, half, r.height());
         GUI.drawTexturedModalRect(r.x() + half, r.y(), 200 - (r.width() - half), v, r.width() - half, r.height());
+    }
+
+    /** The shared controls' palette, filled from the theme so a theme that recolours buttons or text recolours every screen. */
+    static com.levviata.reflib.gui.Palette palette() {
+        return com.levviata.reflib.gui.Palette.DEFAULT.withButtons(Theme.color(Tok.BUTTON_FILL), Theme.color(Tok.BUTTON_HOVER))
+                .withFieldFill(Theme.color(Tok.INPUT_FILL)).withText(0xFFFFFFFF, 0xFF777788);
+    }
+
+    /**
+     * The one button every screen draws, label included, in the theme's style (vanilla texture or flat fill). {@code enabled}
+     * false draws the disabled look: no hover, muted label. {@code destructive} draws the red look for actions that delete.
+     */
+    static void button(Rect r, String label, boolean hover, boolean enabled, boolean destructive) {
+        com.levviata.reflib.gui.Palette p = palette();
+        boolean live = hover && enabled;
+        if (destructive || Theme.flatButtons()) {
+            com.levviata.reflib.gui.Draw.button(r, p, destructive ? com.levviata.reflib.gui.Draw.Look.DESTRUCTIVE : com.levviata.reflib.gui.Draw.Look.NORMAL, live, false,
+                    enabled);
+        } else {
+            vanillaButton(r, live, enabled);
+        }
+        com.levviata.reflib.gui.Draw.buttonLabel(r, label, p, enabled);
+    }
+
+    static void button(Rect r, String label, boolean hover) {
+        button(r, label, hover, true, false);
+    }
+
+    /**
+     * The one text field every screen draws: the shared field box (its edge turns to the focus colour while focused), the text
+     * scrolled to keep the caret in view, a selection highlight, a blinking caret while focused, and a dim placeholder while
+     * empty and unfocused. A screen with a single field passes {@code focused} true.
+     */
+    static void field(Rect r, TextEditor edit, boolean focused, String placeholder) {
+        com.levviata.reflib.gui.Palette p = palette();
+        com.levviata.reflib.gui.Draw.fieldBox(r, p, focused);
+        net.minecraft.client.gui.FontRenderer fr = net.minecraft.client.Minecraft.getMinecraft().fontRenderer;
+        String text = edit.text();
+        int x = r.x() + 4;
+        int y = r.y() + (r.height() - 8) / 2;
+        int room = r.width() - 8;
+        if (text.isEmpty() && !focused && placeholder != null) {
+            fr.drawStringWithShadow(placeholder, x, y, p.fieldHint());
+            return;
+        }
+        int caret = Math.min(edit.caret(), text.length());
+        int first = 0;
+        while (first < caret && fr.getStringWidth(text.substring(first, caret)) > room - 2) {
+            first++;
+        }
+        String visible = fr.trimStringToWidth(text.substring(first), room);
+        if (edit.hasSelection() && focused) {
+            int s0 = Math.max(first, edit.selStart());
+            int s1 = Math.min(first + visible.length(), edit.selEnd());
+            if (s1 > s0) {
+                Gui.drawRect(x + fr.getStringWidth(text.substring(first, s0)), r.y() + 2, x + fr.getStringWidth(text.substring(first, s1)),
+                        r.y() + r.height() - 2, p.selection());
+            }
+        }
+        fr.drawStringWithShadow(visible, x, y, p.text());
+        if (focused && (System.currentTimeMillis() / 500) % 2 == 0) {
+            int cx = x + fr.getStringWidth(text.substring(first, Math.max(first, caret)));
+            Gui.drawRect(cx, r.y() + 2, cx + 1, r.y() + r.height() - 2, 0xFFFFFFFF);
+        }
+    }
+
+    /** The small accept or cancel icon button at the end of a prompt: the icon (a glyph without one), tinted under the mouse. */
+    static void promptIcon(Rect r, boolean accept, boolean hover) {
+        if (hover) {
+            com.levviata.reflib.gui.Draw.hoverOverlay(r);
+        }
+        String icon = accept ? "textures/icons/accept.png" : "textures/icons/cancel.png";
+        if (!icon(LIBRARY, icon, r.x(), r.y(), 16, 16, 0xFFFFFFFF)) {
+            net.minecraft.client.Minecraft.getMinecraft().fontRenderer.drawStringWithShadow(accept ? "\u2714" : "\u2718", r.x() + 4, r.y() + 4,
+                    accept ? 0xFF98C600 : 0xFFFF3F27);
+        }
+    }
+
+    /**
+     * The scrollbar of a window's list: a recessed track with the shared thumb inside it, two pixels in from the track's edge.
+     * Returns the thumb's height, which the screen needs to turn a drag on the track into a scroll offset.
+     */
+    static int scrollTrack(Rect t, int offset, int view, int content, boolean dragging) {
+        com.levviata.reflib.gui.Draw.fill(t, Theme.chrome(0xFF2E3440));
+        Rect inner = new Rect(t.x() + 2, t.y() + 2, Math.max(0, t.width() - 4), Math.max(0, t.height() - 4));
+        com.levviata.reflib.gui.Draw.scrollbar(inner, offset, view, content, palette(), dragging);
+        return com.levviata.reflib.gui.Metrics.thumbHeight(view, content, inner.height());
+    }
+
+    /** The text colour of a hovered menu entry or dialog button label, the same everywhere. */
+    static final int HOVER_TEXT = 0xFFFFFF55;
+
+    /**
+     * The Accept and Cancel buttons every editing window ends with: the shared button with the library's check or cross icon
+     * (a glyph when the jar has none) and the label, which turns {@link #HOVER_TEXT} under the mouse.
+     */
+    static void dialogButton(Rect r, boolean accept, boolean hover) {
+        vanillaButton(r, hover);
+        net.minecraft.client.gui.FontRenderer fr = net.minecraft.client.Minecraft.getMinecraft().fontRenderer;
+        String icon = accept ? "textures/icons/accept.png" : "textures/icons/cancel.png";
+        if (!icon(LIBRARY, icon, r.x() + 4, r.y() + 2, 16, 16, 0xFFFFFFFF)) {
+            fr.drawStringWithShadow(accept ? "\u2714" : "\u2718", r.x() + 8, r.y() + (r.height() - 8) / 2, accept ? 0xFF98C600 : 0xFFFF3F27);
+        }
+        fr.drawStringWithShadow(accept ? "Accept" : "Cancel", r.x() + 22, r.y() + (r.height() - 8) / 2, hover ? HOVER_TEXT : 0xFFFFFFFF);
     }
 
     /** The arrow between the parts of a heading ("Quest Book → Defaults"), written as a plain character in the labels. */

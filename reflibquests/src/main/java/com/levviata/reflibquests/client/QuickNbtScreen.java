@@ -8,7 +8,6 @@ package com.levviata.reflibquests.client;
 import java.io.IOException;
 import java.util.function.Consumer;
 
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.nbt.JsonToNBT;
 import net.minecraft.nbt.NBTException;
@@ -19,6 +18,7 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.input.Keyboard;
 
 import com.levviata.reflib.gui.Rect;
+import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class QuickNbtScreen extends GuiScreen {
@@ -73,9 +73,8 @@ final class QuickNbtScreen extends GuiScreen {
             parent.drawScreen(-1000, -1000, partialTicks);
         }
         Rect b = box();
-        Gui.drawRect(b.x() - 1, b.y() - 1, b.x() + b.width() + 1, b.y() + b.height() + 1, Theme.chrome(0xFF101010));
-        Gui.drawRect(b.x(), b.y(), b.x() + b.width(), b.y() + b.height(), Theme.chrome(0xFF3B4252));
-        Gui.drawRect(b.x() + 1, b.y() + 1, b.x() + b.width() - 20, b.y() + b.height() - 1, Theme.chrome(0xFF353C4B));
+        Ui.shadow(b);
+        Ui.box(b, Theme.color(Tok.POPUP_FILL));
         Rect line = new Rect(b.x() + 4, b.y() + 5, b.width() - 28, 12);
         RewardTablesScreen.drawFieldText(fontRenderer, line, edit);
         if (!error.isEmpty()) {
@@ -83,12 +82,8 @@ final class QuickNbtScreen extends GuiScreen {
         }
         Rect ok = ok(b);
         Rect no = no(b);
-        if (!Ui.icon(Ui.LIBRARY, "textures/icons/accept.png", ok.x(), ok.y(), 16, 16, ok.contains(mouseX, mouseY) ? 0xFFFFFFFF : 0xFFDDDDDD)) {
-            fontRenderer.drawStringWithShadow("\u2714", ok.x() + 4, ok.y() + 4, 0x98C600);
-        }
-        if (!Ui.icon(Ui.LIBRARY, "textures/icons/cancel.png", no.x(), no.y(), 16, 16, no.contains(mouseX, mouseY) ? 0xFFFFFFFF : 0xFFDDDDDD)) {
-            fontRenderer.drawStringWithShadow("\u2718", no.x() + 4, no.y() + 4, 0xFF3F27);
-        }
+        Ui.promptIcon(ok, true, ok.contains(mouseX, mouseY));
+        Ui.promptIcon(no, false, no.contains(mouseX, mouseY));
         if (ok.contains(mouseX, mouseY)) {
             drawHoveringText("Accept", mouseX, mouseY);
         } else if (no.contains(mouseX, mouseY)) {
