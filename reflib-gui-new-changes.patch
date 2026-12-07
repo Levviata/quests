@@ -1,0 +1,743 @@
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientBootstrap.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientBootstrap.java
+index 0c46f3a..f115b6b 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientBootstrap.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/ClientBootstrap.java
+@@ -212,10 +212,6 @@ public final class ClientBootstrap {
+             if (!p.isCompleted(q.id)) {
+                 DONE_SEEN.remove(q.id);
+             }
+-            if (p.isCompleted(q.id) && !DONE_SEEN.contains(q.id)) {
+-                com.levviata.reflibquests.ReflibQuestsMod.LOGGER.info("toast check {}: quiet={} questOff={} chapterOff={} bookOff={} style={}", q.id, quiet, q.disableToast,
+-                        toastChapter != null && toastChapter.disableToast, book.settings.getBool("disable_toast", false), ClientPrefs.completionNotification);
+-            }
+             if (p.isCompleted(q.id) && DONE_SEEN.add(q.id) && !quiet && !q.disableToast && (toastChapter == null || !toastChapter.disableToast) && !book.settings.getBool("disable_toast", false)) {
+                 QuestToast questToast = new QuestToast("Quest completed!", QuestText.title(q), QuestText.iconOf(q));
+                 questToast.fluid = QuestText.iconFluid(q);
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/Confirm.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/Confirm.java
+index 912165a..0871fc1 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/Confirm.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/Confirm.java
+@@ -18,9 +18,9 @@ import com.levviata.reflib.gui.Metrics;
+ import com.levviata.reflib.gui.Rect;
+ 
+ /**
+- * A yes or no question that returns to the screen that asked it, in the themed window every other screen uses. Escape or a
+- * click outside the window answers no. A destructive question (anything that deletes) draws Yes in the red destructive look and
+- * does not accept Enter, so it cannot be confirmed by a stray key press.
++ * The one yes or no dialog of the mod, in the themed window every other screen uses: a "You sure?" heading, the specific
++ * question under it, Yes and No. Escape or a click outside the window answers no. A destructive question (the default: delete,
++ * discard, reset) draws Yes in the red destructive look and does not accept Enter, so a stray key press cannot confirm it.
+  */
+ @SideOnly(Side.CLIENT)
+ final class Confirm {
+@@ -28,7 +28,7 @@ final class Confirm {
+     private Confirm() {}
+ 
+     static GuiScreen screen(GuiScreen back, String question, Runnable yes) {
+-        return screen(back, question, yes, question.startsWith("Delete"));
++        return screen(back, question, yes, true);
+     }
+ 
+     static GuiScreen screen(GuiScreen back, String question, Runnable yes, boolean destructive) {
+@@ -38,6 +38,7 @@ final class Confirm {
+     private static final class Dialog extends GuiScreen {
+ 
+         private static final int BUTTON_W = 62;
++        private static final String HEADING = "You sure?";
+ 
+         private final GuiScreen back;
+         private final String question;
+@@ -62,7 +63,7 @@ final class Confirm {
+ 
+         private Rect window() {
+             int w = Math.min(width - 2 * Metrics.SCREEN_MARGIN, 220);
+-            int h = Metrics.PAD * 2 + lines(w).size() * 10 + Metrics.GAP + Metrics.BUTTON_H;
++            int h = Metrics.PAD * 2 + 12 + lines(w).size() * 10 + Metrics.GAP + Metrics.BUTTON_H;
+             return new Rect((width - w) / 2, (height - h) / 2, w, h);
+         }
+ 
+@@ -85,6 +86,8 @@ final class Confirm {
+             Rect win = window();
+             Ui.window(win, 0);
+             int y = win.y() + Metrics.PAD;
++            fontRenderer.drawStringWithShadow(HEADING, win.x() + (win.width() - fontRenderer.getStringWidth(HEADING)) / 2f, y, 0xFFFFFF55);
++            y += 12;
+             for (String line : lines(win.width())) {
+                 fontRenderer.drawStringWithShadow(line, win.x() + (win.width() - fontRenderer.getStringWidth(line)) / 2f, y, 0xFFFFFFFF);
+                 y += 10;
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/PickerScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/PickerScreen.java
+index 57dd86e..c4a5d9d 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/PickerScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/PickerScreen.java
+@@ -67,6 +67,9 @@ abstract class PickerScreen<T> extends GuiScreen {
+         return needle.isEmpty() || text.toLowerCase(Locale.ROOT).contains(needle);
+     }
+ 
++    /** The row the keyboard has highlighted, or -1 while only the mouse is in use. */
++    private int cursor = -1;
++
+     @Override
+     public boolean doesGuiPauseGame() {
+         return false;
+@@ -126,6 +129,10 @@ abstract class PickerScreen<T> extends GuiScreen {
+             if (row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY)) {
+                 Draw.hoverOverlay(row);
+             }
++            if (i == cursor) {
++                Draw.hoverOverlay(row);
++                Draw.selectionRim(row, Ui.palette().focus(), 1);
++            }
+             drawRow(row, entry);
+             hits.add(new Object[] {RewardTablesScreen.clip(row, list), (Runnable) () -> {
+                 mc.displayGuiScreen(parent);
+@@ -176,7 +183,26 @@ abstract class PickerScreen<T> extends GuiScreen {
+     protected void keyTyped(char typed, int keyCode) throws IOException {
+         if (keyCode == Keyboard.KEY_ESCAPE) {
+             mc.displayGuiScreen(parent);
++        } else if (keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN) {
++            List<T> shown = entries(search.text().toLowerCase(Locale.ROOT).strip());
++            if (!shown.isEmpty()) {
++                int step = keyCode == Keyboard.KEY_UP ? -1 : 1;
++                cursor = cursor < 0 ? (step > 0 ? 0 : shown.size() - 1) : Math.max(0, Math.min(shown.size() - 1, cursor + step));
++                int rowH = rowHeight();
++                int view = window().height() - HEADER - 8;
++                int top = cursor * rowH;
++                scroller.offset = Math.max(Math.min(scroller.offset, top), top + rowH - view);
++            }
++        } else if ((keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) && cursor >= 0) {
++            List<T> shown = entries(search.text().toLowerCase(Locale.ROOT).strip());
++            if (cursor < shown.size()) {
++                T entry = shown.get(cursor);
++                mc.displayGuiScreen(parent);
++                picked(entry);
++            }
+         } else {
++            // Typing edits the search again, so the highlight is dropped with the old results.
++            cursor = -1;
+             RewardTablesScreen.typeInto(search, typed, keyCode, false);
+         }
+     }
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/PopupMenu.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/PopupMenu.java
+index c85d88a..bc20bb0 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/PopupMenu.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/PopupMenu.java
+@@ -32,6 +32,8 @@ final class PopupMenu extends GuiScreen {
+     private final int anchorX;
+     private final int anchorY;
+     private final List<Item> items;
++    /** The row the keyboard has highlighted, or -1 while only the mouse is in use. */
++    private int cursor = -1;
+ 
+     PopupMenu(GuiScreen parent, int x, int y, List<Item> items) {
+         this.parent = parent;
+@@ -65,7 +67,7 @@ final class PopupMenu extends GuiScreen {
+         int y = b.y() + 2;
+         for (Item item : items) {
+             Rect row = new Rect(b.x() + 1, y, b.width() - 2, ROW);
+-            boolean hover = row.contains(mouseX, mouseY);
++            boolean hover = row.contains(mouseX, mouseY) || items.indexOf(item) == cursor;
+             if (hover) {
+                 com.levviata.reflib.gui.Draw.hoverOverlay(row);
+             }
+@@ -111,6 +113,12 @@ final class PopupMenu extends GuiScreen {
+     protected void keyTyped(char typed, int keyCode) throws IOException {
+         if (keyCode == Keyboard.KEY_ESCAPE) {
+             mc.displayGuiScreen(parent);
++        } else if (keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN) {
++            int step = keyCode == Keyboard.KEY_UP ? -1 : 1;
++            cursor = cursor < 0 ? (step > 0 ? 0 : items.size() - 1) : Math.floorMod(cursor + step, items.size());
++        } else if ((keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) && cursor >= 0) {
++            mc.displayGuiScreen(parent);
++            items.get(cursor).action().run();
+         }
+     }
+ }
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
+index 886a34f..df81f1c 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
+@@ -213,8 +213,6 @@ final class QuestBookWidget extends Widget {
+ 
+     private static boolean editing;
+     private static String linkFrom = "";
+-    private static boolean confirmDelete;
+-    private static boolean confirmDeleteChapter;
+     private static int detailScroll;
+     private static int descPage;
+     private static int detailContentHeight;
+@@ -730,6 +728,9 @@ final class QuestBookWidget extends Widget {
+     private static List<MenuItem> menu = List.of();
+     private static int menuX;
+     private static int menuY;
++    /** The menu row the keyboard has highlighted; only valid while {@link #menuCursorFor} is the open menu. */
++    private static int menuCursor = -1;
++    private static List<MenuItem> menuCursorFor = List.of();
+     private static boolean propsOpen;
+     private static int propsScroll;
+     private static int propsContentHeight;
+@@ -1443,8 +1444,6 @@ final class QuestBookWidget extends Widget {
+             iconButton(x, by - 22, editing ? "editor" : "editor_white", "E", "Editing Mode for '" + (mc().player == null ? "" : mc().player.getName()) + "' " + (editing ? "Enabled" : "Disabled"), () -> {
+                 editing = !editing;
+                 linkFrom = "";
+-                confirmDelete = false;
+-                confirmDeleteChapter = false;
+             }, mouseX, mouseY);
+             if (editing) {
+                 boolean canUndo = ClientQuests.undoCount() > 0 || TableEdits.hasPending();
+@@ -1471,8 +1470,8 @@ final class QuestBookWidget extends Widget {
+                 hits.add(new Hit(cog, () -> openMenu(lastMouseX, lastMouseY,
+                         new MenuItem("Edit File", "", "settings",  false,
+                                 () -> mc().displayGuiScreen(new BookSettingsScreen(mc().currentScreen, ClientQuests.book()))),
+-                        new MenuItem("Reset Progress", "", "lib:undo", false, () -> confirmBook("Wipe your team's progress?", "reset_progress")),
+-                        new MenuItem("Complete Instantly", "", "lib:check", false, () -> confirmBook("Finish this task right now?", "complete_quest")),
++                        new MenuItem("Reset Progress", "", "lib:undo", false, () -> confirmBook("Wipe your team's progress?", "reset_progress", true)),
++                        new MenuItem("Complete Instantly", "", "lib:check", false, () -> confirmBook("Finish this task right now?", "complete_quest", false)),
+                         new MenuItem("Edit Reward Tables", "", "collect_rewards", false,
+                                 () -> mc().displayGuiScreen(new RewardTablesScreen(mc().currentScreen))),
+                         new MenuItem("Save Now (to Server)", "", "", false, () -> send("save_now", DataNode.Compound.empty())),
+@@ -1481,14 +1480,13 @@ final class QuestBookWidget extends Widget {
+         }
+     }
+ 
+-    private void confirmBook(String question, String op) {
+-        final GuiScreen back = mc().currentScreen;
+-        mc().displayGuiScreen(new net.minecraft.client.gui.GuiYesNo((result, id) -> {
+-            mc().displayGuiScreen(back);
+-            if (result) {
+-                send(op, args("all", true));
+-            }
+-        }, question, "", 0));
++    private void confirmBook(String question, String op, boolean destructive) {
++        confirmModal(question, destructive, () -> send(op, args("all", true)));
++    }
++
++    /** Asks {@code question} in the mod's one confirm dialog and runs {@code yes} only on Yes. */
++    private void confirmModal(String question, boolean destructive, Runnable yes) {
++        mc().displayGuiScreen(Confirm.screen(mc().currentScreen, question, yes, destructive));
+     }
+ 
+     private void drawChapterList(FontRenderer fr, QuestBook book, TeamProgress p, List<Chapter> chapters, int mouseX, int mouseY) {
+@@ -4716,10 +4714,7 @@ final class QuestBookWidget extends Widget {
+             if (c.quests.isEmpty()) {
+                 doDelete.run();
+             } else {
+-                openMenu(lastMouseX, lastMouseY,
+-                        menuHeader(RichText.stripCodes(c.title.isEmpty() ? c.id : c.title)),
+-                        new MenuItem("Really delete this chapter?", "", "lib:remove", true, doDelete),
+-                        new MenuItem("Keep it", "", "", false, () -> { }));
++                confirmModal("Delete chapter \"" + RichText.stripCodes(c.title.isEmpty() ? c.id : c.title) + "\"?", true, doDelete);
+             }
+         }));
+         items.add(new MenuItem("Reset Progress", "", "lib:undo", false, () -> send("reset_progress", args("chapter", id))));
+@@ -4786,15 +4781,12 @@ final class QuestBookWidget extends Widget {
+         }
+         items.add(new MenuItem("Quick Edit Properties...", "", "settings", false, () -> quickProperties(target, lastMouseX, lastMouseY)));
+         items.add(new MenuItem("Add Dependency", "", "lib:add", false, () -> linkFrom = target.id));
+-        items.add(new MenuItem("Delete", "", "lib:remove", false, () -> openMenu(x, y,
+-                new MenuItem("\"" + QuestText.titlePlain(target) + "\"", "", "", false, null),
+-                new MenuItem("Really delete this quest?", "", "lib:remove", true, () -> {
+-                    send("delete_quest", args("id", target.id));
+-                    if (target.id.equals(selectedQuest)) {
+-                        selectedQuest = "";
+-                    }
+-                }),
+-                new MenuItem("Keep it", "", "", false, () -> { }))));
++        items.add(new MenuItem("Delete", "", "lib:remove", false, () -> confirmModal("Delete quest \"" + QuestText.titlePlain(target) + "\"?", true, () -> {
++            send("delete_quest", args("id", target.id));
++            if (target.id.equals(selectedQuest)) {
++                selectedQuest = "";
++            }
++        })));
+         items.add(new MenuItem("Reset Progress", "", "lib:undo", false, () -> send("reset_progress", args("id", target.id))));
+         if (!done) {
+             items.add(new MenuItem("Complete Instantly", "", "lib:check", false, () -> send("complete_quest", args("id", target.id))));
+@@ -4970,7 +4962,11 @@ final class QuestBookWidget extends Widget {
+             }
+             Rect row = new Rect(box.x() + 1, y, box.width() - 2, MENU_ROW);
+             boolean off = m.icon().endsWith("@off");
+-            boolean hover = m.action() != null && !off && row.contains(mouseX, mouseY);
++            boolean keyed = menuCursorFor == menu && menu.indexOf(m) == menuCursor;
++            boolean hover = m.action() != null && !off && (row.contains(mouseX, mouseY) || keyed);
++            if (hover) {
++                com.levviata.reflib.gui.Draw.hoverOverlay(row);
++            }
+             int tx = box.x() + 6;
+             if (m.action() == null) {
+                 tx += 16;
+@@ -5009,7 +5005,7 @@ final class QuestBookWidget extends Widget {
+                 }
+                 tx += 16;
+             }
+-            fr.drawStringWithShadow(m.label(), tx, y + 4, off ? 0x8A8D96 : hover ? 0xFFFF55 : 0xFFFFFF);
++            fr.drawStringWithShadow(m.label(), tx, y + 4, off ? 0x8A8D96 : hover ? Ui.HOVER_TEXT : 0xFFFFFF);
+             if (!m.shortcut().isEmpty()) {
+                 fr.drawString(m.shortcut(), box.x() + box.width() - fr.getStringWidth(m.shortcut()) - 5, y + 4, 0x6F7384);
+             }
+@@ -5128,7 +5124,6 @@ final class QuestBookWidget extends Widget {
+         if (!selectedQuest.equals(lastPropsQuest)) {
+             lastPropsQuest = selectedQuest;
+             propsScroll = 0;
+-            confirmDelete = false;
+         }
+         Rect r = propsRect();
+         Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Theme.chrome(0xF2101018));
+@@ -5218,15 +5213,10 @@ final class QuestBookWidget extends Widget {
+         inlineButton(fr, ax, y, "+ XP level", false, () -> send("add_reward", args("id", quest.id, "type", "xp_levels", "params", args("xp_levels", 1))));
+         y += 22;
+ 
+-        y = button(fr, x, y, confirmDelete ? "Really delete this quest?" : "Delete quest", () -> {
+-            if (confirmDelete) {
+-                send("delete_quest", args("id", quest.id));
+-                confirmDelete = false;
+-                selectedQuest = "";
+-            } else {
+-                confirmDelete = true;
+-            }
+-        });
++        y = button(fr, x, y, "Delete quest", () -> confirmModal("Delete quest \"" + QuestText.titlePlain(quest) + "\"?", true, () -> {
++            send("delete_quest", args("id", quest.id));
++            selectedQuest = "";
++        }));
+         fr.drawString("Hold an item, then use '+ Held item'", x, y + 2, 0x777788);
+         y += 14;
+         propsContentHeight = y - top;
+@@ -6155,9 +6145,7 @@ final class QuestBookWidget extends Widget {
+                 String what = (doomed.isEmpty() ? "" : doomed.size() + " quest" + (doomed.size() == 1 ? "" : "s"))
+                         + (doomed.isEmpty() || deletable.isEmpty() ? "" : " and ")
+                         + (deletable.isEmpty() ? "" : deletable.size() + " image" + (deletable.size() == 1 ? "" : "s"));
+-                openMenu(lastMouseX, lastMouseY,
+-                        new MenuItem("Delete " + what + "?", "", "lib:remove", true, doDelete),
+-                        new MenuItem("Keep them", "", "", false, () -> { }));
++                confirmModal("Delete " + what + "?", true, doDelete);
+             }
+             return true;
+         }
+@@ -6183,6 +6171,29 @@ final class QuestBookWidget extends Widget {
+             menu = List.of();
+             return true;
+         }
++        if (!menu.isEmpty() && (keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN)) {
++            // Up and Down walk the rows that can be used, wrapping around.
++            int step = keyCode == Keyboard.KEY_UP ? -1 : 1;
++            int at = menuCursorFor == menu ? menuCursor : -1;
++            for (int n = 0; n < menu.size(); n++) {
++                at = at < 0 ? (step > 0 ? 0 : menu.size() - 1) : Math.floorMod(at + step, menu.size());
++                MenuItem m = menu.get(at);
++                if (m.action() != null && !m.icon().endsWith("@off")) {
++                    menuCursor = at;
++                    menuCursorFor = menu;
++                    break;
++                }
++            }
++            return true;
++        }
++        if (!menu.isEmpty() && (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER)
++                && menuCursorFor == menu && menuCursor >= 0 && menuCursor < menu.size()) {
++            MenuItem chosen = menu.get(menuCursor);
++            menu = List.of();
++            playClick();
++            chosen.action().run();
++            return true;
++        }
+         if (!imgMode.isEmpty()) {
+             if (keyCode == Keyboard.KEY_ESCAPE) {
+                 endImageMode(false);
+@@ -6209,10 +6220,8 @@ final class QuestBookWidget extends Widget {
+             pendingImage = "";
+             return true;
+         }
+-        if (keyCode == Keyboard.KEY_ESCAPE && (!linkFrom.isEmpty() || confirmDelete || confirmDeleteChapter)) {
++        if (keyCode == Keyboard.KEY_ESCAPE && !linkFrom.isEmpty()) {
+             linkFrom = "";
+-            confirmDelete = false;
+-            confirmDeleteChapter = false;
+             return true;
+         }
+         if (moving() && keyCode == Keyboard.KEY_ESCAPE) {
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestToast.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestToast.java
+index a209d3d..6e9d684 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestToast.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestToast.java
+@@ -60,21 +60,13 @@ final class QuestToast implements IToast {
+     @Override
+     public Visibility draw(GuiToast gui, long delta) {
+         if (blocked) {
+-            net.minecraft.client.gui.Gui.drawRect(0, 0, 160, 32, 0xF0151515);
+-            net.minecraft.client.gui.Gui.drawRect(0, 0, 160, 1, 0xFF3A3A3A);
+-            net.minecraft.client.gui.Gui.drawRect(0, 31, 160, 32, 0xFF3A3A3A);
+-            net.minecraft.client.gui.Gui.drawRect(0, 0, 1, 32, 0xFF3A3A3A);
+-            net.minecraft.client.gui.Gui.drawRect(159, 0, 160, 32, 0xFF3A3A3A);
++            drawFrame(gui, 32);
+             drawNoSign(17, 16, 8);
+             Ui.drawText(gui.getMinecraft().fontRenderer, subtitle, 32, 12, 0xFFFFFF55, 124);
+             return delta >= SHOW_MS ? Visibility.HIDE : Visibility.SHOW;
+         }
+         if (info) {
+-            net.minecraft.client.gui.Gui.drawRect(0, 0, 160, 32, 0xF0151515);
+-            net.minecraft.client.gui.Gui.drawRect(0, 0, 160, 1, 0xFF3A3A3A);
+-            net.minecraft.client.gui.Gui.drawRect(0, 31, 160, 32, 0xFF3A3A3A);
+-            net.minecraft.client.gui.Gui.drawRect(0, 0, 1, 32, 0xFF3A3A3A);
+-            net.minecraft.client.gui.Gui.drawRect(159, 0, 160, 32, 0xFF3A3A3A);
++            drawFrame(gui, 32);
+             GlStateManager.color(1f, 1f, 1f, 1f);
+             Ui.questsGui("info", 9, 8, 16, 16, 0xFF4DA6FF);
+             Ui.drawText(gui.getMinecraft().fontRenderer, title, 30, 7, 0xFFFFFF55, 124);
+@@ -96,9 +88,7 @@ final class QuestToast implements IToast {
+             }
+         }
+         int h = Math.max(32, lines.size() * 10 + 12);
+-        net.minecraft.client.gui.Gui.drawRect(0, 0, 160, h, 0xFF0E0E0E);
+-        net.minecraft.client.gui.Gui.drawRect(1, 1, 159, h - 1, 0xFF4A4A4A);
+-        net.minecraft.client.gui.Gui.drawRect(3, 3, 157, h - 3, 0xFF1C1C1C);
++        drawFrame(gui, h);
+         float fade = 1f;
+         if (sequential) {
+             fade = delta < TITLE_MS - FADE_MS ? 1f
+@@ -128,6 +118,23 @@ final class QuestToast implements IToast {
+         return Visibility.SHOW;
+     }
+ 
++    /**
++     * Minecraft's own toast background, {@code h} tall: the top and bottom of the vanilla card with its middle row repeated, so
++     * every toast (quest, notice, blocked) shares the one look and a toast with more lines just grows.
++     */
++    private static void drawFrame(GuiToast gui, int h) {
++        gui.getMinecraft().getTextureManager().bindTexture(TEXTURE_TOASTS);
++        GlStateManager.color(1f, 1f, 1f, 1f);
++        int top = Math.min(h, 28);
++        gui.drawTexturedModalRect(0, 0, 0, 0, 160, top);
++        for (int y = top; y < h - 4; y++) {
++            gui.drawTexturedModalRect(0, y, 0, 28, 160, 1);
++        }
++        if (h > top) {
++            gui.drawTexturedModalRect(0, h - 4, 0, 28, 160, 4);
++        }
++    }
++
+     private static void drawNoSign(double cx, double cy, double r) {
+         GlStateManager.disableTexture2D();
+         GlStateManager.enableBlend();
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java
+index 71908bf..8a67ed8 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java
+@@ -400,7 +400,7 @@ final class RewardTablesScreen extends GuiScreen {
+             if (fresh.contains(t.id)) {
+                 Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0xFF2E7D32);
+             } else if (over) {
+-                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x40FFFFFF);
++                com.levviata.reflib.gui.Draw.hoverOverlay(row);
+             }
+             Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, Theme.chrome(0xFF3A3F4B));
+             RenderHelper.enableGUIStandardItemLighting();
+@@ -1154,7 +1154,7 @@ final class RewardTablesScreen extends GuiScreen {
+             lines.add(new Line(clip(row, list), groupId, rid));
+             boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
+             if (over || target) {
+-                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), 0x28FFFFFF);
++                Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), com.levviata.reflib.gui.Palette.HOVER_OVERLAY);
+             }
+             Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, Theme.chrome(0xFF3A3F4B));
+             if (target && groupId.isEmpty()) {
+@@ -1335,13 +1335,11 @@ final class RewardTablesScreen extends GuiScreen {
+         }
+ 
+         private void small(FontRenderer fr, Rect r, String label, int mx, int my, Rect clipTo) {
+-            iconButton(fr, r, mx, my, clipTo);
+-            fr.drawString(label, r.x() + r.width() / 2 - fr.getStringWidth(label) / 2, r.y() + 3, 0xFFFFFF);
++            Ui.smallButton(r, label, r.contains(mx, my) && clipTo.contains(mx, my), true);
+         }
+ 
+         private void iconButton(FontRenderer fr, Rect r, int mx, int my, Rect clipTo) {
+-            boolean over = r.contains(mx, my) && clipTo.contains(mx, my);
+-            Ui.box(r, over ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.BUTTON_FILL));
++            small(fr, r, "", mx, my, clipTo);
+         }
+ 
+         @Override
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java
+index 99ea08d..6fbdd6e 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java
+@@ -81,6 +81,8 @@ abstract class SelectorBase<C> extends GuiScreen {
+     protected final GuiScreen parent;
+     protected final TextEditor search = new TextEditor("", 60);
+     protected boolean searchFocused = true;
++    /** The cell the keyboard has highlighted, or -1 while only the mouse is in use. */
++    private int cursor = -1;
+     /** Index of the current List Mode, 0 .. modeCount() - 1. */
+     protected int mode;
+     protected int scroll;
+@@ -475,6 +477,9 @@ abstract class SelectorBase<C> extends GuiScreen {
+                 int cy = view.y() + 1 + r * CELL - scroll;
+                 box(cx, cy, CELL, CELL, panel(), dark(), light());
+                 drawCell(cell, cx, cy);
++                if (index == cursor) {
++                    com.levviata.reflib.gui.Draw.selectionRim(new Rect(cx, cy, CELL, CELL), Ui.palette().focus(), 2);
++                }
+                 if (view.contains(mouseX, mouseY) && mouseX >= cx && mouseX < cx + CELL && mouseY >= cy && mouseY < cy + CELL) {
+                     Gui.drawRect(cx + 1, cy + 1, cx + CELL - 1, cy + CELL - 1, 0x40FFFFFF);
+                     hovered = cell;
+@@ -586,14 +591,43 @@ abstract class SelectorBase<C> extends GuiScreen {
+             mc.displayGuiScreen(parent);
+         } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+             accept();
++        } else if (arrowKey(keyCode)) {
++            return;
++        } else if (keyCode == Keyboard.KEY_SPACE && cursor >= 0 && cursor < cells().size()) {
++            select(cells().get(cursor));
+         } else if (searchFocused || searchOnly()) {
+             searchFocused = true;
++            // Typing goes back to editing the search, so the highlight is dropped.
++            cursor = -1;
+             RewardTablesScreen.typeInto(search, typed, keyCode, false);
+         } else {
+             typeExtras(typed, keyCode);
+         }
+     }
+ 
++    /**
++     * Arrow keys move the highlighted cell: Up and Down always, Left and Right only when the search box is not taking them
++     * for its caret. Returns whether the key was used.
++     */
++    private boolean arrowKey(int keyCode) {
++        boolean vertical = keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN;
++        boolean horizontal = keyCode == Keyboard.KEY_LEFT || keyCode == Keyboard.KEY_RIGHT;
++        if (!vertical && !(horizontal && !(searchFocused || searchOnly()))) {
++            return false;
++        }
++        List<C> list = cells();
++        if (list.isEmpty()) {
++            return true;
++        }
++        int step = keyCode == Keyboard.KEY_UP ? -cols() : keyCode == Keyboard.KEY_DOWN ? cols()
++                : keyCode == Keyboard.KEY_LEFT ? -1 : 1;
++        cursor = cursor < 0 ? 0 : Math.max(0, Math.min(list.size() - 1, cursor + step));
++        int top = cursor / cols() * CELL;
++        scroll = Math.max(Math.min(scroll, top), top + CELL + 2 - viewHeight());
++        scroll = Math.max(0, Math.min(maxScroll(list), scroll));
++        return true;
++    }
++
+     @Override
+     public void handleMouseInput() throws IOException {
+         super.handleMouseInput();
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/SettingsScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/SettingsScreen.java
+index fd4ce78..4aaf7ef 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/SettingsScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/SettingsScreen.java
+@@ -158,6 +158,8 @@ abstract class SettingsScreen extends GuiScreen {
+     private final String title;
+     protected final List<Entry> entries = new ArrayList<>();
+     private int scroll;
++    /** The row Tab moved the editing focus to, scrolled into view on the next draw. */
++    private Entry reveal;
+     private int listMax;
+     private Rect listView;
+     private final DragScroll listDrag = new DragScroll();
+@@ -406,6 +408,15 @@ abstract class SettingsScreen extends GuiScreen {
+             }
+         }
+         int maxScroll = Math.max(0, contentHeight - list.height());
++        if (reveal != null) {
++            for (Object[] row : rows) {
++                if (row[0] == reveal) {
++                    int top = (Integer) row[1];
++                    scroll = Math.max(Math.min(scroll, top), top + ROW - list.height());
++                }
++            }
++            reveal = null;
++        }
+         scroll = Math.max(0, Math.min(maxScroll, scroll));
+         listMax = maxScroll;
+         listView = list;
+@@ -430,10 +441,10 @@ abstract class SettingsScreen extends GuiScreen {
+                 continue;
+             }
+             if (line.contains(mouseX, mouseY)) {
+-                Gui.drawRect(line.x(), line.y(), line.x() + line.width(), line.y() + line.height(), 0x22FFFFFF);
++                com.levviata.reflib.gui.Draw.hoverOverlay(line);
+             }
+             Rect infoBox = new Rect(line.x() + 2, line.y() + 1, 10, 10);
+-            Ui.box(infoBox, infoBox.contains(mouseX, mouseY) ? 0xFF55607A : Theme.chrome(0xFF3A4152));
++            Ui.box(infoBox, infoBox.contains(mouseX, mouseY) ? Ui.palette().buttonHover() : Ui.palette().buttonFill());
+             Ui.questsGui("info", infoBox.x() + 1, infoBox.y() + 1, 8, 8, 0xFFFFFFFF);
+             hoverRows.add(new Object[] {infoBox, e});
+             boolean live = e.enabled.get();
+@@ -485,8 +496,7 @@ abstract class SettingsScreen extends GuiScreen {
+             if (showDefault() && e != editing && !value.equals(e.initial)) {
+ 
+                 Rect back = new Rect(line.x() + line.width() - 46, line.y() + 1, 42, ROW - 1);
+-                Ui.box(back, back.contains(mouseX, mouseY) ? 0xFF55607A : Theme.chrome(0xFF3A4152));
+-                fr.drawString("Default", back.x() + 21 - fr.getStringWidth("Default") / 2, back.y() + 2, 0xFFFFFF);
++                Ui.smallButton(back, "Default", back.contains(mouseX, mouseY), true);
+                 final String restore = e.initial;
+                 hit.add(new Object[] {back, (Runnable) () -> change(e, restore)});
+             }
+@@ -690,6 +700,30 @@ abstract class SettingsScreen extends GuiScreen {
+         undoStack.push(c);
+     }
+ 
++    /**
++     * Moves the text editing to the next (or, with {@code back}, previous) editable row that is showing, wrapping around, and
++     * scrolls it into view. With no row being edited, it starts on the first (or last) one.
++     */
++    private void tab(boolean back) {
++        List<Entry> fields = new ArrayList<>();
++        boolean open = true;
++        for (Entry e : entries) {
++            if (e.kind == Kind.SECTION) {
++                open = e.open;
++            } else if (open && (e.kind == Kind.NUMBER || e.kind == Kind.TEXT) && e.pick == null && e.enabled.get()) {
++                fields.add(e);
++            }
++        }
++        if (fields.isEmpty()) {
++            return;
++        }
++        int at = fields.indexOf(editing);
++        int next = at < 0 ? (back ? fields.size() - 1 : 0) : Math.floorMod(at + (back ? -1 : 1), fields.size());
++        Entry target = fields.get(next);
++        activate(target);
++        reveal = target;
++    }
++
+     private void commitEdit() {
+         if (editing == null) {
+             return;
+@@ -812,6 +846,8 @@ abstract class SettingsScreen extends GuiScreen {
+         if (editing != null) {
+             if (keyCode == Keyboard.KEY_ESCAPE) {
+                 editing = null;
++            } else if (keyCode == Keyboard.KEY_TAB) {
++                tab(GuiScreen.isShiftKeyDown());
+             } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
+                 commitEdit();
+             } else {
+@@ -819,7 +855,9 @@ abstract class SettingsScreen extends GuiScreen {
+             }
+             return;
+         }
+-        if (keyCode == Keyboard.KEY_Z && GuiScreen.isCtrlKeyDown()) {
++        if (keyCode == Keyboard.KEY_TAB) {
++            tab(GuiScreen.isShiftKeyDown());
++        } else if (keyCode == Keyboard.KEY_Z && GuiScreen.isCtrlKeyDown()) {
+             undo();
+         } else if (keyCode == Keyboard.KEY_Y && GuiScreen.isCtrlKeyDown()) {
+             redo();
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java
+index 3e9e1f1..d2375aa 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java
+@@ -236,11 +236,9 @@ final class TableTip {
+             Rect text = Ui.drawTooltipBox(fr, lines, sprites, width + (scrolls ? BAR + 2 : 0), anchorX, anchorY, screenW, screenH);
+             // The bar runs beside the scrolled lines, which start under the heading; a table that fits has none.
+             int height = focused.rows() * 11;
+-            int ty = 0;
+             if (scrolls) {
+                 bar = new Rect(text.x() + width + 2, text.y() + 12, BAR, height);
+-                thumb = Math.max(8, height * focused.rows() / focused.body().size());
+-                ty = bar.y() + (bar.height() - thumb) * offset / Math.max(1, max());
++                thumb = com.levviata.reflib.gui.Metrics.thumbHeight(focused.rows(), focused.body().size(), height);
+             } else {
+                 bar = null;
+             }
+@@ -265,11 +263,10 @@ final class TableTip {
+             net.minecraft.client.renderer.GlStateManager.translate(0, 0, 310);
+             net.minecraft.client.renderer.GlStateManager.disableDepth();
+             if (hoverReward != null) {
+-                Gui.drawRect(text.x() - 1, hoverY - 1, text.x() + width + 1, hoverY + 10, 0x40FFFFFF);
++                com.levviata.reflib.gui.Draw.hoverOverlay(new Rect(text.x() - 1, hoverY - 1, width + 2, 11));
+             }
+             if (bar != null) {
+-                Gui.drawRect(bar.x(), bar.y(), bar.x() + BAR, bar.y() + bar.height(), Theme.chrome(0xFF373737));
+-                Gui.drawRect(bar.x() + 1, ty, bar.x() + BAR - 1, ty + thumb, 0xFFC6C6C6);
++                com.levviata.reflib.gui.Draw.scrollbar(bar, offset, focused.rows(), focused.body().size(), Ui.palette(), barDrag);
+             }
+             net.minecraft.client.renderer.GlStateManager.enableDepth();
+             net.minecraft.client.renderer.GlStateManager.popMatrix();
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java
+index f546dac..ee433c4 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java
+@@ -411,6 +411,16 @@ final class Ui {
+         button(r, label, hover, true, false);
+     }
+ 
++    /**
++     * The small flat button for controls shorter than a full button (row actions such as Default, +, -). Always flat, so it
++     * stays crisp at any height, and always the theme's button fill and hover.
++     */
++    static void smallButton(Rect r, String label, boolean hover, boolean enabled) {
++        com.levviata.reflib.gui.Palette p = palette();
++        com.levviata.reflib.gui.Draw.button(r, p, com.levviata.reflib.gui.Draw.Look.NORMAL, hover && enabled, false, enabled);
++        com.levviata.reflib.gui.Draw.buttonLabel(r, label, p, enabled);
++    }
++
+     /**
+      * The one text field every screen draws: the shared field box (its edge turns to the focus colour while focused), the text
+      * scrolled to keep the caret in view, a selection highlight, a blinking caret while focused, and a dim placeholder while
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/ValidItemsScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/ValidItemsScreen.java
+index 87adfaf..cea8bbf 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/ValidItemsScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/ValidItemsScreen.java
+@@ -41,6 +41,8 @@ final class ValidItemsScreen extends GuiScreen {
+     private int maxScrollNow;
+     private final DragScroll gridDrag = new DragScroll();
+     private int pendingIndex = -1;
++    /** The item the keyboard has highlighted, or -1 while only the mouse is in use. */
++    private int cursor = -1;
+ 
+     ValidItemsScreen(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit) {
+         this(parent, title, stacks, taskId, canSubmit, null);
+@@ -116,6 +118,9 @@ final class ValidItemsScreen extends GuiScreen {
+                 continue;
+             }
+             boolean over = mouseX >= x && mouseX < x + CELL && mouseY >= y && mouseY < y + CELL && grid.contains(mouseX, mouseY);
++            if (i == cursor) {
++                com.levviata.reflib.gui.Draw.selectionRim(new Rect(x + 1, y + 1, CELL - 2, CELL - 2), Ui.palette().focus(), 2);
++            }
+             if (over) {
+                 com.levviata.reflib.gui.Draw.hoverOverlay(new Rect(x + 1, y + 1, CELL - 2, CELL - 2));
+                 hovered = stacks.get(i);
+@@ -174,6 +179,8 @@ final class ValidItemsScreen extends GuiScreen {
+             } else if (valid) {
+                 activate(index);
+             }
++        } else if (!win.contains(mouseX, mouseY)) {
++            mc.displayGuiScreen(parent);
+         }
+     }
+ 
+@@ -210,6 +217,22 @@ final class ValidItemsScreen extends GuiScreen {
+     protected void keyTyped(char typed, int keyCode) throws IOException {
+         if (keyCode == Keyboard.KEY_ESCAPE) {
+             mc.displayGuiScreen(parent);
++        } else if (stacks.isEmpty()) {
++            return;
++        } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER || keyCode == Keyboard.KEY_SPACE) {
++            if (cursor >= 0 && cursor < stacks.size()) {
++                activate(cursor);
++            }
++        } else {
++            int step = keyCode == Keyboard.KEY_UP ? -COLUMNS : keyCode == Keyboard.KEY_DOWN ? COLUMNS
++                    : keyCode == Keyboard.KEY_LEFT ? -1 : keyCode == Keyboard.KEY_RIGHT ? 1 : 0;
++            if (step != 0) {
++                cursor = cursor < 0 ? 0 : Math.max(0, Math.min(stacks.size() - 1, cursor + step));
++                int top = cursor / COLUMNS * CELL;
++                int view = grid(window()).height();
++                scroll = Math.max(Math.min(scroll, top), top + CELL - view);
++                scroll = Math.max(0, Math.min(maxScrollNow, scroll));
++            }
+         }
+     }
+ 
+@@ -218,7 +241,7 @@ final class ValidItemsScreen extends GuiScreen {
+         super.handleMouseInput();
+         int wheel = Mouse.getEventDWheel();
+         if (wheel != 0) {
+-            scroll -= Integer.signum(wheel) * 14;
++            scroll -= Integer.signum(wheel) * com.levviata.reflib.gui.Metrics.WHEEL_STEP;
+         }
+     }
+ 

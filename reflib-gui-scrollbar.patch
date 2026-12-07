@@ -1,0 +1,451 @@
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/DescriptionEditorScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/DescriptionEditorScreen.java
+index ae305ac..810547d 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/DescriptionEditorScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/DescriptionEditorScreen.java
+@@ -56,6 +56,7 @@ final class DescriptionEditorScreen extends GuiScreen {
+     private List<TextEditor.Row> rows = List.of();
+     private Rect area = new Rect(0, 0, 0, 0);
+     private boolean dragging;
++    private boolean barDragging;
+ 
+     DescriptionEditorScreen(GuiScreen parent, Quest quest) {
+         this.parent = parent;
+@@ -261,7 +262,7 @@ final class DescriptionEditorScreen extends GuiScreen {
+ 
+         area = new Rect(win.x() + 4, bar.y() + bar.height() + 4, win.width() - 8, win.height() - (bar.y() - win.y()) - bar.height() - 8);
+         Gui.drawRect(area.x(), area.y(), area.x() + area.width(), area.y() + area.height(), Theme.chrome(0xFF3B4150));
+-        rows = editor.layout(fr, area.width() - 8);
++        rows = editor.layout(fr, area.width() - 8 - com.levviata.reflib.gui.Metrics.SCROLL_W);
+         int visible = Math.max(1, (area.height() - 4) / ROW);
+         scrollRows = Math.max(0, Math.min(Math.max(0, rows.size() - visible), scrollRows));
+         String text = editor.text();
+@@ -286,7 +287,7 @@ final class DescriptionEditorScreen extends GuiScreen {
+             }
+         }
+         ScissorBox.off();
+-        com.levviata.reflib.gui.Draw.scrollbar(new Rect(area.x() + area.width() - 4, area.y(), 4, area.height()), scrollRows, visible,
++        com.levviata.reflib.gui.Draw.scrollbar(barRect(), scrollRows, visible,
+                 rows.size(), Ui.palette(), false);
+         drawOverlay(fr, mouseX, mouseY);
+ 
+@@ -415,8 +416,26 @@ final class DescriptionEditorScreen extends GuiScreen {
+         }
+     }
+ 
++    private Rect barRect() {
++        return new Rect(area.x() + area.width() - com.levviata.reflib.gui.Metrics.SCROLL_W, area.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, area.height());
++    }
++
++    /** Scrolls so the thumb is centred on {@code mouseY}, as dragging the bar does. */
++    private void dragBarTo(int mouseY) {
++        int visible = Math.max(1, (area.height() - 4) / ROW);
++        int max = Math.max(0, rows.size() - visible);
++        int thumb = com.levviata.reflib.gui.Metrics.thumbHeight(visible, rows.size(), area.height());
++        scrollRows = com.levviata.reflib.gui.Metrics.offsetForThumb(mouseY - area.y() - thumb / 2, max, area.height(), thumb);
++    }
++
+     @Override
+     protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
++        if (button == 0 && overlay == Overlay.NONE && rows.size() > Math.max(1, (area.height() - 4) / ROW)
++                && barRect().contains(mouseX, mouseY)) {
++            barDragging = true;
++            dragBarTo(mouseY);
++            return;
++        }
+         for (int i = hits.size() - 1; i >= 0; i--) {
+             Rect r = (Rect) hits.get(i)[0];
+             if (r.contains(mouseX, mouseY) && button == 0) {
+@@ -442,7 +461,9 @@ final class DescriptionEditorScreen extends GuiScreen {
+ 
+     @Override
+     protected void mouseClickMove(int mouseX, int mouseY, int button, long time) {
+-        if (dragging && overlay == Overlay.NONE && !rows.isEmpty()) {
++        if (barDragging) {
++            dragBarTo(mouseY);
++        } else if (dragging && overlay == Overlay.NONE && !rows.isEmpty()) {
+             placeCaret(mouseX, mouseY, true);
+         }
+     }
+@@ -450,6 +471,7 @@ final class DescriptionEditorScreen extends GuiScreen {
+     @Override
+     protected void mouseReleased(int mouseX, int mouseY, int state) {
+         dragging = false;
++        barDragging = false;
+     }
+ 
+     @Override
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/KeyReferenceScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/KeyReferenceScreen.java
+index 3589ecd..46a76ca 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/KeyReferenceScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/KeyReferenceScreen.java
+@@ -122,7 +122,7 @@ final class KeyReferenceScreen extends GuiScreen {
+     }
+ 
+     private Rect track(Rect list) {
+-        return new Rect(list.x() + list.width() - 11, list.y(), 11, list.height());
++        return new Rect(list.x() + list.width() - com.levviata.reflib.gui.Metrics.SCROLL_W, list.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, list.height());
+     }
+ 
+     @Override
+@@ -153,7 +153,7 @@ final class KeyReferenceScreen extends GuiScreen {
+ 
+         Rect list = list(win);
+         String[][] rows = lines();
+-        int textRight = list.x() + list.width() - 14;
++        int textRight = list.x() + list.width() - com.levviata.reflib.gui.Metrics.SCROLL_W - 3;
+         int keyEnd = list.x() + (int) ((textRight - list.x()) * 0.40) + 6;
+         int actionCol = keyEnd + 8;
+ 
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
+index df81f1c..3567630 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/QuestBookWidget.java
+@@ -1304,7 +1304,7 @@ final class QuestBookWidget extends Widget {
+         Rect field = new Rect(win.x() + 6, win.y() + 20, win.width() - 26, 14);
+         boolean caret = (System.currentTimeMillis() / 500) % 2 == 0;
+         RewardTablesScreen.drawFieldText(fr, field, QUERY);
+-        Rect list = new Rect(win.x() + 6, win.y() + 38, win.width() - 22, win.height() - 44);
++        Rect list = new Rect(win.x() + 6, win.y() + 38, win.width() - 26 - com.levviata.reflib.gui.Metrics.SCROLL_W, win.height() - 44);
+         Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), Theme.color(Tok.FIELD_FILL));
+         int visible = list.height() / SEARCH_ROW;
+         int maxScroll = Math.max(0, searchRows.size() - visible);
+@@ -1332,8 +1332,7 @@ final class QuestBookWidget extends Widget {
+             com.levviata.reflib.gui.Draw.emptyState(list, "Nothing found.", Ui.palette());
+         }
+ 
+-        Rect bar = new Rect(list.x() + list.width() + 3, list.y(), 8, list.height());
+-        Gui.drawRect(bar.x(), bar.y(), bar.x() + bar.width(), bar.y() + bar.height(), Theme.color(Tok.FIELD_FILL));
++        Rect bar = new Rect(list.x() + list.width() + 3, list.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, list.height());
+         com.levviata.reflib.gui.Draw.scrollbar(bar, searchScroll, visible, searchRows.size(), Ui.palette(), false);
+     }
+ 
+@@ -1631,7 +1630,7 @@ final class QuestBookWidget extends Widget {
+                 }
+             }, null, groupMenu));
+             if (isEditing()) {
+-                Rect plus = new Rect(row.x() + row.width() - 12 - (listBar != null ? 7 : 0), row.y() + 3, 10, 10);
++                Rect plus = new Rect(row.x() + row.width() - 12 - (listBar != null ? com.levviata.reflib.gui.Metrics.SCROLL_W + 3 : 0), row.y() + 3, 10, 10);
+                 if (!Ui.icon(Ui.LIBRARY, "textures/icons/add.png", plus.x() - 1, plus.y() - 1, 12, 12, 0xFFFFFFFF)) {
+                     fr.drawStringWithShadow("+", plus.x() + 2, plus.y() + 1, 0x7BD21E);
+                 }
+@@ -1653,14 +1652,10 @@ final class QuestBookWidget extends Widget {
+         listBar = null;
+         if (listContentHeight > viewH) {
+ 
+-            int bx = r.x() + r.width() - 6;
+-            Gui.drawRect(bx, body.y(), bx + 4, body.y() + viewH, 0xFF000000);
+-            int th = Math.max(14, viewH * viewH / listContentHeight);
+-            int ty = body.y() + (viewH - th) * listScroll / Math.max(1, listContentHeight - viewH);
+-            Gui.drawRect(bx, ty, bx + 4, ty + th, 0xFF808080);
+-            Gui.drawRect(bx, ty, bx + 3, ty + th - 1, 0xFFC0C0C0);
+-            listBar = new Rect(bx - 2, body.y(), 8, viewH);
+-            listBarThumb = th;
++            int bx = r.x() + r.width() - com.levviata.reflib.gui.Metrics.SCROLL_W - 2;
++            listBar = new Rect(bx, body.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, viewH);
++            listBarThumb = com.levviata.reflib.gui.Draw.scrollbar(listBar, listScroll, viewH, listContentHeight, Ui.palette(),
++                    draggingListBar).height();
+         }
+         unscissor();
+     }
+@@ -1769,7 +1764,7 @@ final class QuestBookWidget extends Widget {
+             refreshAlerts(book, engine, p, me);
+         }
+         boolean alert = CHAPTER_ALERT.getOrDefault(c.id, false);
+-        int barRoom = listBar != null ? 7 : 0;
++        int barRoom = listBar != null ? com.levviata.reflib.gui.Metrics.SCROLL_W + 3 : 0;
+         int textRight = row.x() + row.width() - (alert ? 13 : 3) - barRoom;
+         int nameColour = 0xFFFFFF;
+         if (p != null) {
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java
+index 8a67ed8..cfa4007 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/RewardTablesScreen.java
+@@ -241,8 +241,8 @@ final class RewardTablesScreen extends GuiScreen {
+             step = rowStep;
+             int max = Math.max(0, content - view.height());
+             offset = Math.max(0, Math.min(max, offset));
+-            bar = max > 0 ? new Rect(view.x() + view.width() - 10, view.y(), 10, view.height()) : null;
+-            thumb = max > 0 ? Math.max(15, view.height() * view.height() / content) : 0;
++            bar = max > 0 ? new Rect(view.x() + view.width() - com.levviata.reflib.gui.Metrics.SCROLL_W, view.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, view.height()) : null;
++            thumb = max > 0 ? com.levviata.reflib.gui.Metrics.thumbHeight(view.height(), content, view.height()) : 0;
+         }
+ 
+         int max() {
+@@ -388,7 +388,7 @@ final class RewardTablesScreen extends GuiScreen {
+ 
+         RewardTable hoverTable = null;
+         scissor(mc, list);
+-        int rowWidth = list.width() - (scroller.max() > 0 ? 12 : 2);
++        int rowWidth = list.width() - (scroller.max() > 0 ? com.levviata.reflib.gui.Metrics.SCROLL_W + 1 : 2);
+         for (int i = 0; i < tables.size(); i++) {
+             RewardTable t = tables.get(i);
+             int y = list.y() + i * ROW - scroller.offset;
+@@ -1025,7 +1025,7 @@ final class RewardTablesScreen extends GuiScreen {
+                 scroller.offset = Math.max(0, Math.min(scroller.max(), scrollTarget - (list.height() - HEADER) / 2));
+                 scrollToGroup = "";
+             }
+-            int rowWidth = list.width() - (scroller.max() > 0 ? 12 : 2);
++            int rowWidth = list.width() - (scroller.max() > 0 ? com.levviata.reflib.gui.Metrics.SCROLL_W + 1 : 2);
+             String dropGroup = dragging ? dropGroup(table, mouseX, mouseY) : "";
+             scissor(mc, list);
+             int y = list.y() - scroller.offset;
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java
+index 6fbdd6e..cbc8a8e 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/SelectorBase.java
+@@ -38,7 +38,7 @@ import com.levviata.reflibquests.theme.Tok;
+ @SideOnly(Side.CLIENT)
+ abstract class SelectorBase<C> extends GuiScreen {
+ 
+-    static final int W = 185;
++    static final int W = 188;
+     /** The space between the parts of the window: under the title bar, between the rows, above the buttons and below them. */
+     static final int GAP = 5;
+     static final int TITLE = 18;
+@@ -51,10 +51,10 @@ abstract class SelectorBase<C> extends GuiScreen {
+     static final Rect SORT = new Rect(133, 61, 20, 20);
+     static final Rect SORT_MOD = new Rect(155, 61, 20, 20);
+     /** The one 1 pixel frame around the grid and its scroll bar. */
+-    static final Rect FRAME0 = new Rect(3, MODE.y() + MODE.height() + GAP, 178, 91);
++    static final Rect FRAME0 = new Rect(3, MODE.y() + MODE.height() + GAP, 181, 91);
+     /** What the frame holds: the cells on the left, the scroll bar on the right. */
+     static final Rect GRID0 = new Rect(FRAME0.x() + 1, FRAME0.y() + 1, 165, FRAME0.height() - 2);
+-    static final Rect TRACK0 = new Rect(GRID0.x() + GRID0.width(), FRAME0.y() + 1, 11, FRAME0.height() - 2);
++    static final Rect TRACK0 = new Rect(GRID0.x() + GRID0.width(), FRAME0.y() + 1, com.levviata.reflib.gui.Metrics.SCROLL_W, FRAME0.height() - 2);
+     static final Rect ACCEPT0 = new Rect(50, FRAME0.y() + FRAME0.height() + GAP, 62, 20);
+     static final Rect CANCEL0 = new Rect(117, FRAME0.y() + FRAME0.height() + GAP, 62, 20);
+ 
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/SettingsScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/SettingsScreen.java
+index 4aaf7ef..769baed 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/SettingsScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/SettingsScreen.java
+@@ -422,7 +422,7 @@ abstract class SettingsScreen extends GuiScreen {
+         listView = list;
+         scissor(list);
+         int valueX = list.x() + valueOffset();
+-        int rowWidth = list.width() - (maxScroll > 0 ? 12 : 0);
++        int rowWidth = list.width() - (maxScroll > 0 ? com.levviata.reflib.gui.Metrics.SCROLL_W + 1 : 0);
+         List<Object[]> sideButtons = new ArrayList<>();
+         for (Object[] row : rows) {
+             Entry e = (Entry) row[0];
+@@ -541,7 +541,7 @@ abstract class SettingsScreen extends GuiScreen {
+         scrollTrack = null;
+         if (maxScroll > 0) {
+ 
+-            Rect t = new Rect(list.x() + list.width() - 11, list.y(), 11, list.height());
++            Rect t = new Rect(list.x() + list.width() - com.levviata.reflib.gui.Metrics.SCROLL_W, list.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, list.height());
+             scrollTrack = t;
+             scrollMax = maxScroll;
+             scrollThumb = Ui.scrollTrack(t, scroll, list.height(), contentHeight, draggingBar);
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java
+index d2375aa..55d51d3 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/TableTip.java
+@@ -169,7 +169,7 @@ final class TableTip {
+      */
+     static final class Focus {
+ 
+-        private static final int BAR = 8;
++        private static final int BAR = com.levviata.reflib.gui.Metrics.SCROLL_W;
+ 
+         private Content focused;
+         private int anchorX;
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java
+index ee433c4..bad91db 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/Ui.java
+@@ -477,7 +477,7 @@ final class Ui {
+      */
+     static int scrollTrack(Rect t, int offset, int view, int content, boolean dragging) {
+         com.levviata.reflib.gui.Draw.fill(t, Theme.chrome(0xFF2E3440));
+-        Rect inner = new Rect(t.x() + 2, t.y() + 2, Math.max(0, t.width() - 4), Math.max(0, t.height() - 4));
++        Rect inner = new Rect(t.x(), t.y() + 2, t.width(), Math.max(0, t.height() - 4));
+         com.levviata.reflib.gui.Draw.scrollbar(inner, offset, view, content, palette(), dragging);
+         return com.levviata.reflib.gui.Metrics.thumbHeight(view, content, inner.height());
+     }
+diff --git a/reflibquests/src/main/java/com/levviata/reflibquests/client/ValidItemsScreen.java b/reflibquests/src/main/java/com/levviata/reflibquests/client/ValidItemsScreen.java
+index cea8bbf..b8e8151 100644
+--- a/reflibquests/src/main/java/com/levviata/reflibquests/client/ValidItemsScreen.java
++++ b/reflibquests/src/main/java/com/levviata/reflibquests/client/ValidItemsScreen.java
+@@ -43,6 +43,7 @@ final class ValidItemsScreen extends GuiScreen {
+     private int pendingIndex = -1;
+     /** The item the keyboard has highlighted, or -1 while only the mouse is in use. */
+     private int cursor = -1;
++    private boolean barDragging;
+ 
+     ValidItemsScreen(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit) {
+         this(parent, title, stacks, taskId, canSubmit, null);
+@@ -63,7 +64,7 @@ final class ValidItemsScreen extends GuiScreen {
+     }
+ 
+     private Rect window() {
+-        int w = COLUMNS * CELL + 2 * PAD + 2;
++        int w = COLUMNS * CELL + 2 * PAD + 2 + com.levviata.reflib.gui.Metrics.SCROLL_W;
+         int h = Math.min(height - 20, 213);
+         return new Rect((width - w) / 2, (height - h) / 2, w, h);
+     }
+@@ -83,7 +84,7 @@ final class ValidItemsScreen extends GuiScreen {
+     }
+ 
+     private int cellX(Rect grid, int col) {
+-        return grid.x() + (grid.width() - COLUMNS * CELL) / 2 + col * CELL;
++        return grid.x() + (grid.width() - com.levviata.reflib.gui.Metrics.SCROLL_W - COLUMNS * CELL) / 2 + col * CELL;
+     }
+ 
+     @Override
+@@ -135,7 +136,7 @@ final class ValidItemsScreen extends GuiScreen {
+         }
+         RenderHelper.disableStandardItemLighting();
+         ScaledScissor.off();
+-        com.levviata.reflib.gui.Draw.scrollbar(new Rect(grid.x() + grid.width() - 4, grid.y(), 4, grid.height()), scroll, grid.height(),
++        com.levviata.reflib.gui.Draw.scrollbar(barRect(grid), scroll, grid.height(),
+                 rows * CELL, Ui.palette(), false);
+         if (stacks.isEmpty()) {
+             com.levviata.reflib.gui.Draw.emptyState(grid, "Nothing to show.", Ui.palette());
+@@ -162,7 +163,10 @@ final class ValidItemsScreen extends GuiScreen {
+         }
+         Rect win = window();
+         Rect grid = grid(win);
+-        if (back(win).contains(mouseX, mouseY)) {
++        if (maxScrollNow > 0 && barRect(grid).contains(mouseX, mouseY)) {
++            barDragging = true;
++            dragBarTo(mouseY);
++        } else if (back(win).contains(mouseX, mouseY)) {
+             mc.displayGuiScreen(parent);
+         } else if (picker == null && submit(win).contains(mouseX, mouseY) && canSubmit) {
+             QuestNet.submit(taskId);
+@@ -184,6 +188,17 @@ final class ValidItemsScreen extends GuiScreen {
+         }
+     }
+ 
++    private static Rect barRect(Rect grid) {
++        return new Rect(grid.x() + grid.width() - com.levviata.reflib.gui.Metrics.SCROLL_W, grid.y(), com.levviata.reflib.gui.Metrics.SCROLL_W, grid.height());
++    }
++
++    /** Scrolls so the thumb is centred on {@code mouseY}, as dragging the bar does. */
++    private void dragBarTo(int mouseY) {
++        Rect bar = barRect(grid(window()));
++        int thumb = com.levviata.reflib.gui.Metrics.thumbHeight(bar.height(), 1, bar.height());
++        scroll = com.levviata.reflib.gui.Metrics.offsetForThumb(mouseY - bar.y() - thumb / 2, maxScrollNow, bar.height(), thumb);
++    }
++
+     private void activate(int index) {
+         if (picker != null) {
+             mc.displayGuiScreen(parent);
+@@ -195,6 +210,10 @@ final class ValidItemsScreen extends GuiScreen {
+ 
+     @Override
+     protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
++        if (barDragging) {
++            dragBarTo(mouseY);
++            return;
++        }
+         int moved = gridDrag.drag(mouseY, 1);
+         if (moved != 0) {
+             scroll = Math.max(0, Math.min(maxScrollNow, scroll + moved));
+@@ -203,6 +222,7 @@ final class ValidItemsScreen extends GuiScreen {
+ 
+     @Override
+     protected void mouseReleased(int mouseX, int mouseY, int state) {
++        barDragging = false;
+         if (gridDrag.pressed()) {
+             boolean dragged = gridDrag.release();
+             int index = pendingIndex;
+diff --git a/src/main/java/com/levviata/reflib/gui/Draw.java b/src/main/java/com/levviata/reflib/gui/Draw.java
+index f496100..55f4f31 100644
+--- a/src/main/java/com/levviata/reflib/gui/Draw.java
++++ b/src/main/java/com/levviata/reflib/gui/Draw.java
+@@ -98,9 +98,13 @@ public final class Draw {
+         Gui.drawRect(r.x() + r.width() - t, r.y(), r.x() + r.width(), r.y() + r.height(), argb);
+     }
+ 
++    private static final net.minecraft.util.ResourceLocation SCROLLER =
++            new net.minecraft.util.ResourceLocation("textures/gui/container/creative_inventory/tabs.png");
++
+     /**
+      * A vertical scrollbar in {@code track}, for a view of {@code view} pixels onto {@code content} pixels scrolled
+-     * {@code offset}. Draws nothing when everything fits. Returns the thumb so a screen can hit-test it for dragging.
++     * {@code offset}. It is the vanilla creative-inventory scroller: a recessed track with the 12x15 grey thumb, centred in
++     * the track. Draws nothing when everything fits. Returns the thumb so a screen can hit-test it for dragging.
+      */
+     public static Rect scrollbar(Rect track, int offset, int view, int content, Palette p, boolean hover) {
+         if (content <= view) {
+@@ -109,10 +113,15 @@ public final class Draw {
+         int thumb = Metrics.thumbHeight(view, content, track.height());
+         int top = track.y() + Metrics.thumbOffset(offset, content - view, track.height(), thumb);
+         Rect t = new Rect(track.x(), top, track.width(), thumb);
+-        fill(track, p.trackFill());
+-        Rect inner = new Rect(t.x() + 1, t.y() + 1, Math.max(0, t.width() - 2), Math.max(0, t.height() - 2));
+-        fill(t, p.border());
+-        fill(inner, hover ? p.thumbHover() : p.thumbFill());
++        // Recessed slot, as the creative inventory's: dark top-left edge, light bottom-right edge.
++        Gui.drawRect(track.x(), track.y(), track.x() + track.width(), track.y() + track.height(), 0xFFFFFFFF);
++        Gui.drawRect(track.x(), track.y(), track.x() + track.width() - 1, track.y() + track.height() - 1, 0xFF373737);
++        Gui.drawRect(track.x() + 1, track.y() + 1, track.x() + track.width() - 1, track.y() + track.height() - 1, 0xFF8B8B8B);
++        Minecraft.getMinecraft().getTextureManager().bindTexture(SCROLLER);
++        float shade = hover ? 1.12f : 1f;
++        net.minecraft.client.renderer.GlStateManager.color(shade, shade, shade, 1f);
++        Gui.drawModalRectWithCustomSizedTexture(track.x() + (track.width() - 12) / 2, top, 232, 0, 12, thumb, 256, 256);
++        net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
+         return t;
+     }
+ 
+diff --git a/src/main/java/com/levviata/reflib/gui/Metrics.java b/src/main/java/com/levviata/reflib/gui/Metrics.java
+index 3f8ff59..9c79d70 100644
+--- a/src/main/java/com/levviata/reflib/gui/Metrics.java
++++ b/src/main/java/com/levviata/reflib/gui/Metrics.java
+@@ -35,10 +35,10 @@ public final class Metrics {
+     /** Height of a window title bar. */
+     public static final int TITLE_H = 18;
+ 
+-    /** Width of a scrollbar track. */
+-    public static final int SCROLL_W = 10;
++    /** Width of a scrollbar track: the vanilla creative-inventory scroller (12 wide) with a pixel either side. */
++    public static final int SCROLL_W = 14;
+ 
+-    /** Shortest a scrollbar thumb is drawn, so it stays easy to grab in a long list. */
++    /** Height of the scrollbar thumb: the vanilla scroller sprite is always this tall, however long the list. */
+     public static final int SCROLL_MIN_THUMB = 15;
+ 
+     /** How far one wheel notch scrolls a list, in pixels. */
+@@ -51,15 +51,12 @@ public final class Metrics {
+     public static final int DRAG_THRESHOLD = 4;
+ 
+     /**
+-     * Scrollbar thumb height for a view showing {@code view} of {@code content} pixels in a track {@code track} tall. A view
+-     * that shows everything gets the whole track.
++     * Scrollbar thumb height. The vanilla scroller sprite has one size, so it is {@link #SCROLL_MIN_THUMB} however much of
++     * {@code content} the {@code view} shows, and never more than the {@code track}. The view and content only matter to
++     * callers that must tell "everything fits" apart, which {@link #thumbOffset} handles with its {@code max}.
+      */
+     public static int thumbHeight(int view, int content, int track) {
+-        if (content <= view || content <= 0) {
+-            return track;
+-        }
+-        int h = (int) ((long) track * view / content);
+-        return Math.max(Math.min(SCROLL_MIN_THUMB, track), Math.min(track, h));
++        return Math.min(SCROLL_MIN_THUMB, Math.max(0, track));
+     }
+ 
+     /** Distance from the top of the track to the top of the thumb for a list scrolled {@code offset} of {@code max} pixels. */
+diff --git a/src/test/java/com/levviata/reflib/gui/MetricsTest.java b/src/test/java/com/levviata/reflib/gui/MetricsTest.java
+index 680bfbf..311fd13 100644
+--- a/src/test/java/com/levviata/reflib/gui/MetricsTest.java
++++ b/src/test/java/com/levviata/reflib/gui/MetricsTest.java
+@@ -12,14 +12,8 @@ import org.junit.jupiter.api.Test;
+ class MetricsTest {
+ 
+     @Test
+-    void thumbFillsTheTrackWhenEverythingFits() {
+-        assertEquals(100, Metrics.thumbHeight(100, 100, 100));
+-        assertEquals(100, Metrics.thumbHeight(100, 40, 100));
+-    }
+-
+-    @Test
+-    void thumbIsProportionalButNeverBelowTheMinimum() {
+-        assertEquals(50, Metrics.thumbHeight(100, 200, 100));
++    void thumbIsTheVanillaSpriteHeight() {
++        assertEquals(Metrics.SCROLL_MIN_THUMB, Metrics.thumbHeight(100, 200, 100));
+         assertEquals(Metrics.SCROLL_MIN_THUMB, Metrics.thumbHeight(100, 100000, 100));
+     }
+ 
