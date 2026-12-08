@@ -1517,7 +1517,7 @@ final class QuestBookWidget extends Widget {
             }
             final int menuAtX = plusBox.x();
             final int menuAtY = plusBox.y() + 12;
-            hits.add(new Hit(plusBox, () -> promptChapter(menuAtX, menuAtY), "Add a chapter"));
+            hits.add(new Hit(plusBox, () -> addMenu(menuAtX, menuAtY), "Add a chapter or group"));
         }
         if (!Ui.questsGui("pin", pinBox.x(), pinBox.y(), 10, 10, listPinned ? 0xFFF8BD1C : 0xFFDBDBDB)) {
             fr.drawStringWithShadow("P", pinBox.x() + 2, pinBox.y() + 1, listPinned ? 0xF8BD1C : 0xDBDBDB);
@@ -1627,7 +1627,7 @@ final class QuestBookWidget extends Widget {
                 }
                 final int promptX = plus.x();
                 final int promptY = plus.y() + 12;
-                hits.add(new Hit(plus, () -> mc().displayGuiScreen(new NamePrompt(mc().currentScreen, promptX, promptY, "Chapter", 120,
+                hits.add(new Hit(plus, () -> mc().displayGuiScreen(new NamePrompt(mc().currentScreen, promptX, promptY, "Chapter", "", 120,
                         name -> send("create_chapter", args("title", name, "group", gid)))), "Add a chapter to this group"));
             }
             y += 17;
@@ -1667,9 +1667,13 @@ final class QuestBookWidget extends Widget {
         GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
-    private void promptChapter(int x, int y) {
-        mc().displayGuiScreen(new NamePrompt(mc().currentScreen, x, y, "Chapter", 120,
-                name -> send("create_chapter", args("title", name))));
+    private void addMenu(int x, int y) {
+        GuiScreen screen = mc().currentScreen;
+        openMenu(x, y,
+                new MenuItem("Chapter", "", "lib:add", false, () -> mc().displayGuiScreen(new NamePrompt(screen, x, y, "Chapter", "", 120,
+                        name -> send("create_chapter", args("title", name))))),
+                new MenuItem("Chapter Group", "", "lib:add", false, () -> mc().displayGuiScreen(new NamePrompt(screen, x, y, "Chapter Group", "", 120,
+                        name -> send("create_group", args("title", name, "id", RewardTablesScreen.newId()))))));
     }
 
     private void chooseHoldingChapter(String groupId) {

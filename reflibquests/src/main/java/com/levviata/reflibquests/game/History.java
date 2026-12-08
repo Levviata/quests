@@ -27,7 +27,7 @@ final class History {
 
     static final int MAX = 300;
 
-    private static final Set<String> LAYOUT_OPS = Set.of("create_chapter", "delete_chapter", "rename_group", "delete_group",
+    private static final Set<String> LAYOUT_OPS = Set.of("create_chapter", "delete_chapter", "create_group", "rename_group", "delete_group",
             "set_chapter_group", "move_chapter", "move_group", "set_group_chapter");
 
     record ChapterSnap(String id, int index, @Nullable Chapter copy) {}
@@ -87,7 +87,7 @@ final class History {
         Open o = new Open(op);
         String id = a.getString("id", "");
         switch (op) {
-            case "create_chapter", "create_table", "rename_group", "move_chapter", "move_group", "set_group_chapter" -> { }
+            case "create_chapter", "create_table", "create_group", "rename_group", "move_chapter", "move_group", "set_group_chapter" -> { }
             case "set_chapter_group" -> o.chapterIds.add(id);
             case "delete_group" -> {
                 for (Chapter c : book.chapters()) {
@@ -413,6 +413,7 @@ final class History {
                 return "Pasted a task";
             case "create_chapter":
                 return "Created a chapter";
+            case "create_group":
             case "rename_group":
             case "delete_group":
             case "move_group":

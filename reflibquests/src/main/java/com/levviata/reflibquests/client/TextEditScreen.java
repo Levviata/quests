@@ -27,7 +27,7 @@ import com.levviata.reflibquests.net.QuestNet;
 @SideOnly(Side.CLIENT)
 final class TextEditScreen extends ReflibScreen {
 
-    private enum Kind { QUEST, CHAPTER_RENAME, CHAPTER_NEW, GROUP_RENAME }
+    private enum Kind { QUEST, CHAPTER_RENAME, CHAPTER_NEW, GROUP_NEW, GROUP_RENAME }
 
     private final Kind kind;
     private final String id;
@@ -58,6 +58,10 @@ final class TextEditScreen extends ReflibScreen {
 
     static TextEditScreen forGroup(com.levviata.reflibquests.model.Definitions.ChapterGroup g) {
         return new TextEditScreen(Kind.GROUP_RENAME, g.id, new String[] {"Group name"}, new String[] {g.title}, new int[] {120});
+    }
+
+    static TextEditScreen newGroup() {
+        return new TextEditScreen(Kind.GROUP_NEW, "", new String[] {"Name of the new group"}, new String[] {"New group"}, new int[] {120});
     }
 
     static TextEditScreen newChapter() {
@@ -113,6 +117,9 @@ final class TextEditScreen extends ReflibScreen {
                 break;
             case GROUP_RENAME:
                 TableEdits.send("rename_group", DataNode.Compound.empty().with("id", id).with("title", first));
+                break;
+            case GROUP_NEW:
+                TableEdits.send("create_group", DataNode.Compound.empty().with("title", first).with("id", RewardTablesScreen.newId()));
                 break;
             default:
                 TableEdits.send("create_chapter", DataNode.Compound.empty().with("title", first));
