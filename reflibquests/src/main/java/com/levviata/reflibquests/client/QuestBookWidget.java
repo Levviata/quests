@@ -3700,7 +3700,7 @@ final class QuestBookWidget extends Widget {
                     act = () -> QuestNet.submit(t.id());
                 }
             } else if (t.type().equals("dimension")) {
-                tip.append("§fVisit Dimension: §2").append(t.params().getString("dimension", "?"));
+                tip.append("§fVisit Dimension: §2").append(QuestText.dimensionName(t.params().getString("dimension", "?")));
             } else {
                 tip.append(QuestText.task(t));
                 if (!done && canWork && t.type().equals("checkmark")) {

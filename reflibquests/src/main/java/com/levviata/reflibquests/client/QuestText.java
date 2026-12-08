@@ -93,7 +93,7 @@ final class QuestText {
             case "stat":
                 return titleCase(t.params().getString("stat", ""));
             case "dimension":
-                return "Visit Dimension: \u00a72" + t.params().getString("dimension", "");
+                return "Visit Dimension: \u00a72" + dimensionName(t.params().getString("dimension", ""));
             case "biome":
                 return "Visit Biome: \u00a72" + t.params().getString("biome", "");
             case "observation":
@@ -555,7 +555,7 @@ final class QuestText {
             case "advancement":
                 return "Earn advancement " + p.getString("advancement", "?");
             case "dimension":
-                return "Visit " + shortName(p.getString("dimension", "?"));
+                return "Visit " + dimensionName(p.getString("dimension", "?"));
             case "location":
                 return "Reach a location";
             case "biome":
@@ -622,6 +622,16 @@ final class QuestText {
 
     static String tableId(Reward r) {
         return Ids.tableId(r.params());
+    }
+
+    /**
+     * The dimension's name from {@code dimension.<id>.title} in the language files (a mod's or a resource pack's) for the
+     * game's language, else the id itself.
+     */
+    static String dimensionName(String stored) {
+        String id = com.levviata.reflibquests.io.Names.dimensionLabel(stored);
+        String key = "dimension." + id + ".title";
+        return net.minecraft.client.resources.I18n.hasKey(key) ? net.minecraft.client.resources.I18n.format(key) : id;
     }
 
     private static String shortName(String id) {
