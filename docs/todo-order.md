@@ -1,6 +1,6 @@
 # Work order: tweaks, bugs and features
 
-**How to read the number:** 20 is the easiest entry and 41 is the hardest.
+**How to read the number:** lower number is easiest, higher number is hardest.
 
 Difficulty is an estimate from reading the code with comments removed, at commit `90f2251`. Nothing was built or run.
 
