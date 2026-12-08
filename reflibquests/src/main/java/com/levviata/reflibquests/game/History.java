@@ -81,7 +81,7 @@ final class History {
     @Nullable
     static Open begin(QuestBook book, String op, DataNode.Compound a) {
         if (op.equals("save_now") || op.equals("reset_progress") || op.equals("complete_quest") || op.equals("undo") || op.equals("redo") || op.equals("set_book_prop")
-                || op.equals("complete_task") || op.equals("reset_task") || op.equals("grab_item")) {
+                || op.equals("complete_task") || op.equals("reset_task") || op.equals("reset_reward") || op.equals("grab_item")) {
             return null;
         }
         Open o = new Open(op);

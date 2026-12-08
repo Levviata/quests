@@ -163,12 +163,15 @@ class LegacyImporterTest {
         folder(root);
         write(root.resolve("chapters/bbbb2222/7777cccc.snbt"), "{ x: 0.0d, y: 0.0d, icon: { id: \"minecraft:spawn_egg\", tag: { EntityTag: { id: \"minecraft:villager\" } } },"
                 + " tasks: [{ uid: \"88888888\", type: \"item\", items: [{ id: \"minecraft:spawn_egg\", tag: { EntityTag: { id: \"minecraft:villager\" } } }] },"
-                + " { uid: \"99999999\", type: \"item\", ignore_nbt: 1b, items: [{ id: \"minecraft:spawn_egg\", tag: { EntityTag: { id: \"minecraft:cow\" } } }] }],"
+                + " { uid: \"99999999\", type: \"item\", ignore_nbt: 1b, items: [{ id: \"minecraft:spawn_egg\", tag: { EntityTag: { id: \"minecraft:cow\" } } }] },"
+                + " { uid: \"99999998\", type: \"item\", ignore_damage: 1b, items: [{ id: \"minecraft:iron_pickaxe\" }] }],"
                 + " rewards: [{ uid: \"aaaaaaa1\", type: \"item\", item: { id: \"minecraft:spawn_egg\", tag: { EntityTag: { id: \"hbm:entity_elder_one\" } } } }] }");
         Quest q = UpstreamImporter.load(root).book().quest("7777CCCC");
         assertEquals("minecraft:villager", q.icon.getCompound("nbt").getCompound("EntityTag").getString("id", ""));
         assertEquals("minecraft:villager", q.tasks.get(0).params().getCompound("item").getCompound("nbt").getCompound("EntityTag").getString("id", ""));
         assertFalse(q.tasks.get(1).params().getCompound("item").has("nbt"), "a task that ignores nbt does not ask for any");
+        assertFalse(q.tasks.get(0).params().getBool("ignore_damage", true), "damage counted in the old file stays counted, as Ignore Damage is true unless stored");
+        assertFalse(q.tasks.get(2).params().has("ignore_damage"), "a task that ignores damage is the default");
         assertEquals("hbm:entity_elder_one", q.rewards.get(0).params().getCompound("item").getCompound("nbt").getCompound("EntityTag").getString("id", ""));
     }
 

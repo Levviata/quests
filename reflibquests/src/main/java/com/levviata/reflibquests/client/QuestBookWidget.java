@@ -996,6 +996,7 @@ final class QuestBookWidget extends Widget {
                 VIEWS.keySet().removeIf(id -> book.chapter(id) == null);
             }
         }
+        openCreated(book);
         List<Chapter> chapters = visibleChapters(book);
         if (currentChapter(book) == null) {
             chapterId = chapters.isEmpty() ? "" : chapters.get(0).id;
@@ -3737,7 +3738,7 @@ final class QuestBookWidget extends Widget {
                 iconBox(fr, "+", sx, sy);
             }
             final String owner = q.id;
-            addHit(plus, () -> openMenu(lastMouseX, lastMouseY, withPasteTask(taskTypeMenu(a -> send("add_task", a.with("id", owner))), owner)),
+            addHit(plus, () -> openMenu(lastMouseX, lastMouseY, withPasteTask(taskTypeMenu(a -> sendAdd("add_task", a.with("id", owner))), owner)),
                     "Add a task");
         }
         for (int i = 0; i < shownRewards.size(); i++) {
@@ -4534,6 +4535,7 @@ final class QuestBookWidget extends Widget {
             items.add(new MenuItem("Edit Reward Table", "", "settings", false, () -> mc().displayGuiScreen(new RewardTablesScreen(mc().currentScreen, tableToEdit))));
         }
         items.add(new MenuItem("Delete", "", "lib:remove", false, () -> send("remove_reward", args("id", rw.id()))));
+        items.add(new MenuItem("Reset Progress", "", "lib:undo", false, () -> send("reset_reward", args("id", rw.id()))));
         items.add(new MenuItem("Copy ID", "", "lib:info", false, () -> GuiScreen.setClipboardString(rw.id())));
         menu = items;
         menuX = lastMouseX;
@@ -4568,6 +4570,14 @@ final class QuestBookWidget extends Widget {
             items.add(quickList("NBT Mode", "set_task_prop", t.id(), com.levviata.reflibquests.game.NbtMode.KEY,
                     List.of("Ignore", "Match", "Contain"), List.of("ignore", "match", "contain"),
                     com.levviata.reflibquests.game.NbtMode.of(t.params()).value()));
+        }
+        if (t.type().equals("item") || t.type().equals("observation") || t.type().equals("interaction")) {
+            items.add(quickList("Ignore Metadata", "set_task_prop", t.id(), "ignore_metadata", List.of("false", "true"), List.of("false", "true"),
+                    String.valueOf(t.params().getBool("ignore_metadata", false))));
+        }
+        if (t.type().equals("item") && com.levviata.reflibquests.game.ItemSet.resolveAll(t.params().get("item"), ClientQuests.idMap()).stream().anyMatch(r -> r.item().isDamageable())) {
+            items.add(quickList("Ignore Damage", "set_task_prop", t.id(), "ignore_damage", List.of("false", "true"), List.of("false", "true"),
+                    String.valueOf(t.params().getBool("ignore_damage", true))));
         }
         if (t.type().equals("item")) {
             items.add(quickList("Consume Items", "set_task_prop", t.id(), "consume_items", TRI_LABELS, TRI_VALUES, triOf(t, "consume_items")));
@@ -4860,21 +4870,21 @@ final class QuestBookWidget extends Widget {
 
     private MenuItem[] rewardTypeMenu(String owner) {
         return new MenuItem[] {
-            typeItem("Item", "item:diamond", () -> pickItem(stack -> send("add_reward", args("id", owner, "type", "item", "item", itemSpec(stack))))),
+            typeItem("Item", "item:diamond", () -> pickItem(stack -> sendAdd("add_reward", args("id", owner, "type", "item", "item", itemSpec(stack))))),
             typeItem("Choice Reward", "lib:color_rgb", () -> chooseTable(owner, "choice")),
             typeItem("All Table Reward", "lib:color_hsb", () -> chooseTable(owner, "all_table")),
             typeItem("Random Reward", "lib:dice", () -> chooseTable(owner, "random")),
             typeItem("Loot Reward", "lib:money_bag", () -> chooseTable(owner, "loot")),
-            typeItem("Command", "item:command_block", () -> send("add_reward", args("id", owner, "type", "command", "params", args("command", "/say Hi, @p!")))),
-            typeItem("Custom", "lib:color_hsb", () -> send("add_reward", args("id", owner, "type", "custom"))),
+            typeItem("Command", "item:command_block", () -> sendAdd("add_reward", args("id", owner, "type", "command", "params", args("command", "/say Hi, @p!")))),
+            typeItem("Custom", "lib:color_hsb", () -> sendAdd("add_reward", args("id", owner, "type", "custom"))),
             typeItem("XP", "item:experience_bottle", () -> askNumber("XP", 100,
-                    n -> send("add_reward", args("id", owner, "type", "xp", "params", args("xp", n))))),
+                    n -> sendAdd("add_reward", args("id", owner, "type", "xp", "params", args("xp", n))))),
             typeItem("XP Levels", "item:experience_bottle", () -> askNumber("XP Levels", 5,
-                    n -> send("add_reward", args("id", owner, "type", "xp_levels", "params", args("xp_levels", n))))),
-            typeItem("Advancement", "item:wheat", () -> send("add_reward", args("id", owner, "type", "advancement", "params", args("advancement", "minecraft:story/root")))),
-            typeItem("Toast", "item:sign", () -> send("add_reward", args("id", owner, "type", "toast", "params", args("description", "Well done!")))),
+                    n -> sendAdd("add_reward", args("id", owner, "type", "xp_levels", "params", args("xp_levels", n))))),
+            typeItem("Advancement", "item:wheat", () -> sendAdd("add_reward", args("id", owner, "type", "advancement", "params", args("advancement", "minecraft:story/root")))),
+            typeItem("Toast", "item:sign", () -> sendAdd("add_reward", args("id", owner, "type", "toast", "params", args("description", "Well done!")))),
             typeItem("Stage", "lib:controller", () -> askText("Stage", "",
-                    s -> send("add_reward", args("id", owner, "type", "gamestage", "params", args("stage", s))))),
+                    s -> sendAdd("add_reward", args("id", owner, "type", "gamestage", "params", args("stage", s))))),
         };
     }
 
@@ -4895,7 +4905,7 @@ final class QuestBookWidget extends Widget {
 
     private void chooseTable(String owner, String type) {
         mc().displayGuiScreen(new SelectRewardTableScreen(mc().currentScreen,
-                tid -> send("add_reward", args("id", owner, "type", type, "params", args("table_id", tid)))));
+                tid -> sendAdd("add_reward", args("id", owner, "type", type, "params", args("table_id", tid)))));
     }
 
     private void openMenu(int x, int y, MenuItem... items) {
@@ -5034,6 +5044,56 @@ final class QuestBookWidget extends Widget {
 
     private static void send(String op, DataNode.Compound args) {
         TableEdits.send(op, args);
+    }
+
+    private String pendingOwner = "";
+    private boolean pendingTask;
+    private java.util.Set<String> pendingKnown = java.util.Set.of();
+    private long pendingUntil;
+
+    private void sendAdd(String op, DataNode.Compound args) {
+        QuestBook book = ClientQuests.book();
+        Quest owner = book == null ? null : book.quest(args.getString("id", ""));
+        if (owner != null) {
+            pendingTask = op.equals("add_task");
+            pendingKnown = new java.util.HashSet<>();
+            if (pendingTask) {
+                owner.tasks.forEach(t -> pendingKnown.add(t.id()));
+            } else {
+                owner.rewards.forEach(r -> pendingKnown.add(r.id()));
+            }
+            pendingOwner = owner.id;
+            pendingUntil = System.currentTimeMillis() + 15_000L;
+        }
+        send(op, args);
+    }
+
+    private void openCreated(QuestBook book) {
+        if (pendingOwner.isEmpty()) {
+            return;
+        }
+        Quest owner = book.quest(pendingOwner);
+        if (owner == null || System.currentTimeMillis() > pendingUntil) {
+            pendingOwner = "";
+            return;
+        }
+        if (pendingTask) {
+            for (Task t : owner.tasks) {
+                if (!pendingKnown.contains(t.id())) {
+                    pendingOwner = "";
+                    mc().displayGuiScreen(new TaskRewardScreen(mc().currentScreen, t, null));
+                    return;
+                }
+            }
+        } else {
+            for (Reward r : owner.rewards) {
+                if (!pendingKnown.contains(r.id())) {
+                    pendingOwner = "";
+                    mc().displayGuiScreen(new TaskRewardScreen(mc().currentScreen, null, r));
+                    return;
+                }
+            }
+        }
     }
 
     private void updateGhost() {

@@ -290,6 +290,19 @@ public final class QuestServer {
             ReflibQuestsMod.LOGGER.info("{} ran {} on task {}", player.getName(), op, taskId);
             return;
         }
+        if (op.equals("reset_reward")) {
+            String rewardId = args.getString("id", "");
+            if (findReward(rewardId) == null) {
+                player.sendMessage(new TextComponentString("[Quests] That reward doesn't exist anymore."));
+                return;
+            }
+            TeamProgress team = progressOf(player);
+            if (engine.resetReward(team, rewardId)) {
+                markDirty(team.teamId());
+            }
+            ReflibQuestsMod.LOGGER.info("{} ran {} on reward {}", player.getName(), op, rewardId);
+            return;
+        }
         if (op.equals("grab_item")) {
             com.levviata.reflibquests.model.Definitions.Task grabbed = book.task(args.getString("id", ""));
             com.levviata.reflib.api.data.DataNode spec = grabbed == null ? null : grabbed.params().get("item");
@@ -749,6 +762,9 @@ public final class QuestServer {
     private boolean registryMissing(boolean entity, String name, boolean airIsAny) {
         int bracket = name.indexOf('[');
         String bare = (bracket < 0 ? name : name.substring(0, bracket)).strip();
+        if (!entity) {
+            bare = BlockSpec.idOf(bare);
+        }
         if (bare.isEmpty()) {
             return false;
         }

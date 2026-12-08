@@ -469,6 +469,39 @@ class ProgressTest {
     }
 
     @Test
+    void resetRewardClearsTheClaimForTheWholeTeam() {
+        Quest q = quest("Q1", check("T1"));
+        Reward r = new Reward("R1", "xp", DataNode.Compound.empty().with("xp", 1));
+        q.rewards.add(r);
+        ready();
+        UUID other = UUID.randomUUID();
+        engine.setTaskProgress(team, "T1", 1, 1);
+        engine.claim(team, player, r, 2);
+        engine.claim(team, other, r, 3);
+        assertTrue(engine.resetReward(team, "R1"));
+        assertFalse(team.isClaimed("R1", player));
+        assertFalse(team.isClaimed("R1", other));
+        assertTrue(team.isCompleted("Q1"), "the quest stays complete");
+        assertTrue(engine.canClaim(team, player, r));
+        assertFalse(engine.resetReward(team, "R1"), "nothing left to reset");
+    }
+
+    @Test
+    void resetRewardCancelsTheRepeatCooldown() {
+        Quest q = quest("Q1", check("T1"));
+        q.canRepeat = Tristate.TRUE;
+        q.repeatCooldown = 1;
+        Reward r = new Reward("R1", "xp", DataNode.Compound.empty().with("xp", 1));
+        q.rewards.add(r);
+        ready();
+        engine.setTaskProgress(team, "T1", 1, 1);
+        engine.claim(team, player, r, 1000);
+        engine.resetReward(team, "R1");
+        assertTrue(engine.tickRepeats(team, 9000).isEmpty());
+        assertTrue(team.isCompleted("Q1"));
+    }
+
+    @Test
     void chapterCompletionIgnoresOptionalQuests() {
         quest("A", check("TA"));
         Quest opt = quest("B", check("TB"));

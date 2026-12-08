@@ -191,9 +191,10 @@ public class ReflibQuestsMod {
     public void onRightClickBlock(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) {
         QuestServer qs = QuestServer.get();
         if (qs != null && event.getHand() == net.minecraft.util.EnumHand.MAIN_HAND && event.getEntityPlayer() instanceof EntityPlayerMP) {
-            net.minecraft.util.ResourceLocation key = event.getWorld().getBlockState(event.getPos()).getBlock().getRegistryName();
+            net.minecraft.block.state.IBlockState state = event.getWorld().getBlockState(event.getPos());
+            net.minecraft.util.ResourceLocation key = state.getBlock().getRegistryName();
             if (key != null) {
-                qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), false, key.toString());
+                qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), false, key.toString(), state.getBlock().getMetaFromState(state));
             }
         }
     }
@@ -204,7 +205,7 @@ public class ReflibQuestsMod {
         if (qs != null && event.getHand() == net.minecraft.util.EnumHand.MAIN_HAND && event.getEntityPlayer() instanceof EntityPlayerMP) {
             net.minecraft.util.ResourceLocation key = net.minecraft.entity.EntityList.getKey(event.getTarget());
             if (key != null) {
-                qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), true, key.toString());
+                qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), true, key.toString(), 0);
             }
         }
     }

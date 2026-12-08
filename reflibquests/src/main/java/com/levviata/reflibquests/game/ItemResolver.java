@@ -35,11 +35,25 @@ public final class ItemResolver {
             return stack;
         }
 
-        public boolean matches(ItemStack have, NbtMode mode) {
+        public boolean matches(ItemStack have, MatchRules rules) {
             return !have.isEmpty() && have.getItem() == item
-                    && (meta == OreDictionary.WILDCARD_VALUE || have.getMetadata() == meta)
-                    && mode.test(nbt, have.getTagCompound());
+                    && metaMatches(have, rules)
+                    && rules.nbt().test(nbt, have.getTagCompound());
         }
+
+        private boolean metaMatches(ItemStack have, MatchRules rules) {
+            if (rules.ignoreMetadata() || meta == OreDictionary.WILDCARD_VALUE) {
+                return true;
+            }
+            if (rules.ignoreDamage() && item.isDamageable()) {
+                return variant(have) == variant(toStack(1));
+            }
+            return have.getMetadata() == meta;
+        }
+    }
+
+    static int variant(ItemStack stack) {
+        return stack.isItemDamaged() ? stack.getMetadata() - stack.getItemDamage() : stack.getMetadata();
     }
 
     @Nullable

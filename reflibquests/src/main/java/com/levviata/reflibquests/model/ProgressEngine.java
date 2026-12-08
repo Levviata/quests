@@ -257,6 +257,20 @@ public final class ProgressEngine {
         return true;
     }
 
+    public boolean resetReward(TeamProgress p, String rewardId) {
+        boolean had = p.claimed.keySet().removeIf(k -> k.startsWith(rewardId + "@"));
+        if (had) {
+            for (Quest q : book.allQuests()) {
+                for (Reward r : q.rewards) {
+                    if (r.id().equals(rewardId)) {
+                        p.repeatReadyAt.remove(q.id);
+                    }
+                }
+            }
+        }
+        return had;
+    }
+
     public List<Reward> unclaimedRewards(TeamProgress p, UUID player, Quest q) {
         List<Reward> out = new ArrayList<>();
         for (Reward r : q.rewards) {

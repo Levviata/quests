@@ -71,8 +71,8 @@ public final class TaskTracker {
             return;
         }
         TeamProgress team = quests.progressOf(player);
-        String seenBlock = null;
-        String seenEntity = null;
+        Look seenBlock = null;
+        Look seenEntity = null;
         for (Entry e : new ArrayList<>(observations)) {
             Task t = e.task();
             String key = player.getUniqueID() + "/" + t.id();
@@ -82,7 +82,7 @@ public final class TaskTracker {
             }
             boolean lookEntity = t.params().getString("observation_type", "block").equals("entity");
             String wantedLook = t.params().getString("to_observe", "");
-            String seen;
+            Look seen;
             if (lookEntity) {
                 seenEntity = seenEntity == null ? lookedAt(player, true) : seenEntity;
                 seen = seenEntity;
@@ -90,7 +90,8 @@ public final class TaskTracker {
                 seenBlock = seenBlock == null ? lookedAt(player, false) : seenBlock;
                 seen = seenBlock;
             }
-            boolean looking = !seen.isEmpty() && seen.equals(lookEntity ? quests.idMap().entity(wantedLook) : wantedLook);
+            boolean looking = !seen.id().isEmpty() && (lookEntity ? seen.id().equals(quests.idMap().entity(wantedLook))
+                    : BlockSpec.matches(seen.id(), seen.meta(), wantedLook, t.params().getBool(MatchRules.IGNORE_METADATA, false)));
             int pending = pendingLook.getOrDefault(key, 0) + (looking ? 1 : 0);
             long have = team.taskProgress(t.id());
             boolean reached = have + pending >= t.maxProgress();
@@ -384,14 +385,14 @@ public final class TaskTracker {
         if (set.isEmpty()) {
             return;
         }
-        quests.setTaskProgress(player, t, Math.min(t.maxProgress(), countItems(player, set, NbtMode.of(t.params()))));
+        quests.setTaskProgress(player, t, Math.min(t.maxProgress(), countItems(player, set, MatchRules.of(t.params()))));
     }
 
-    private static long countItems(EntityPlayerMP player, List<ItemResolver.Resolved> set, NbtMode mode) {
+    private static long countItems(EntityPlayerMP player, List<ItemResolver.Resolved> set, MatchRules rules) {
         long n = 0;
         for (int i = 0; i < player.inventory.mainInventory.size(); i++) {
             ItemStack s = player.inventory.mainInventory.get(i);
-            if (ItemSet.matches(set, s, mode)) {
+            if (ItemSet.matches(set, s, rules)) {
                 n += s.getCount();
             }
         }
@@ -425,15 +426,16 @@ public final class TaskTracker {
      * Registry name of the block, or of the nearest entity when {@code entity} is set, the player is looking at within
      * 6 blocks. An entity behind a block does not count. Empty when there is none.
      */
-    private static String lookedAt(EntityPlayerMP player, boolean entity) {
+    private static Look lookedAt(EntityPlayerMP player, boolean entity) {
         net.minecraft.util.math.RayTraceResult hit = player.rayTrace(6.0, 1.0f);
         boolean blockHit = hit != null && hit.typeOfHit == net.minecraft.util.math.RayTraceResult.Type.BLOCK;
         if (!entity) {
             if (!blockHit) {
-                return "";
+                return Look.NONE;
             }
-            net.minecraft.util.ResourceLocation seen = player.world.getBlockState(hit.getBlockPos()).getBlock().getRegistryName();
-            return seen == null ? "" : seen.toString();
+            net.minecraft.block.state.IBlockState state = player.world.getBlockState(hit.getBlockPos());
+            net.minecraft.util.ResourceLocation seen = state.getBlock().getRegistryName();
+            return seen == null ? Look.NONE : new Look(seen.toString(), state.getBlock().getMetaFromState(state));
         }
         net.minecraft.util.math.Vec3d eye = player.getPositionEyes(1.0f);
         net.minecraft.util.math.Vec3d look = player.getLook(1.0f);
@@ -454,10 +456,15 @@ public final class TaskTracker {
             }
         }
         ResourceLocation key = best == null ? null : EntityList.getKey(best);
-        return key == null ? "" : key.toString();
+        return key == null ? Look.NONE : new Look(key.toString(), 0);
     }
 
-    public void onInteract(EntityPlayerMP player, boolean entity, String name) {
+    private record Look(String id, int meta) {
+
+        static final Look NONE = new Look("", 0);
+    }
+
+    public void onInteract(EntityPlayerMP player, boolean entity, String name, int meta) {
         TeamProgress team = quests.progressOf(player);
         for (Entry e : new ArrayList<>(entries)) {
             if (!e.task().type().equals("interaction") || !open(team, e)) {
@@ -471,7 +478,10 @@ public final class TaskTracker {
             }
             int bracket = match.indexOf('[');
             String wanted = bracket >= 0 ? match.substring(0, bracket) : match;
-            if ((entity ? quests.idMap().entity(wanted) : wanted).equals(name) || !entity && wanted.equals("minecraft:air")) {
+            boolean ignoreMeta = e.task().params().getBool(MatchRules.IGNORE_METADATA, false);
+            boolean hit = entity ? quests.idMap().entity(wanted).equals(name)
+                    : BlockSpec.idOf(wanted).equals("minecraft:air") || BlockSpec.matches(name, meta, wanted, ignoreMeta);
+            if (hit) {
                 quests.setTaskProgress(player, e.task(), 1);
             }
         }
@@ -603,7 +613,7 @@ public final class TaskTracker {
                 continue;
             }
             List<ItemResolver.Resolved> set = ItemSet.resolveAll(t.params().get("item"), quests.idMap());
-            if (!set.isEmpty() && ItemSet.matches(set, crafted, NbtMode.of(t.params()))) {
+            if (!set.isEmpty() && ItemSet.matches(set, crafted, MatchRules.of(t.params()))) {
                 quests.addTaskProgress(player, t, crafted.getCount());
             }
         }
@@ -690,10 +700,10 @@ public final class TaskTracker {
         }
         long need = t.maxProgress() - team.taskProgress(taskId);
         long taken = 0;
-        NbtMode mode = NbtMode.of(t.params());
+        MatchRules rules = MatchRules.of(t.params());
         for (int i = 0; i < player.inventory.mainInventory.size() && taken < need; i++) {
             ItemStack s = player.inventory.mainInventory.get(i);
-            if (ItemSet.matches(set, s, mode)) {
+            if (ItemSet.matches(set, s, rules)) {
                 int take = (int) Math.min(s.getCount(), need - taken);
                 s.shrink(take);
                 taken += take;

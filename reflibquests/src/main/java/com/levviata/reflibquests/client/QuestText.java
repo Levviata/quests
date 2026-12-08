@@ -373,13 +373,14 @@ final class QuestText {
     /** The item form of a block id (a {@code [state]} suffix is ignored). Empty for air and for blocks that have no item. */
     private static ItemStack blockIcon(String spec) {
         int bracket = spec.indexOf('[');
-        String id = bracket >= 0 ? spec.substring(0, bracket) : spec;
+        com.levviata.reflibquests.game.BlockSpec.Parsed parsed = com.levviata.reflibquests.game.BlockSpec.parse(bracket >= 0 ? spec.substring(0, bracket) : spec);
+        String id = parsed.id();
         if (id.isEmpty()) {
             return ItemStack.EMPTY;
         }
         net.minecraft.block.Block block = net.minecraftforge.fml.common.registry.ForgeRegistries.BLOCKS
                 .getValue(new net.minecraft.util.ResourceLocation(id.contains(":") ? id : "minecraft:" + id));
-        return block == null ? ItemStack.EMPTY : new ItemStack(net.minecraft.item.Item.getItemFromBlock(block));
+        return block == null ? ItemStack.EMPTY : new ItemStack(net.minecraft.item.Item.getItemFromBlock(block), 1, Math.max(0, parsed.meta()));
     }
 
     /** The spawn egg of an entity, or the plain spawn egg (no entity) when it has none or is not set. */

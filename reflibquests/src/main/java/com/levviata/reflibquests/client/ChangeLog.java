@@ -123,7 +123,7 @@ final class ChangeLog {
         }
     }
 
-    private static final java.util.Set<String> NOT_UNDOABLE = java.util.Set.of("reset_progress", "complete_quest", "save_now", "undo", "redo", "complete_task", "reset_task", "grab_item", "save_theme", "delete_theme", "export_theme");
+    private static final java.util.Set<String> NOT_UNDOABLE = java.util.Set.of("reset_progress", "complete_quest", "save_now", "undo", "redo", "complete_task", "reset_task", "reset_reward", "grab_item", "save_theme", "delete_theme", "export_theme");
     private static final ArrayDeque<Desc> UNDO_STACK = new ArrayDeque<>();
     private static final ArrayDeque<Desc> REDO_STACK = new ArrayDeque<>();
 
@@ -404,6 +404,8 @@ final class ChangeLog {
                 return new Desc("Update", "Reward Table", "");
             case "reset_progress":
                 return new Desc("Reset", "Progress", quest(book, id));
+            case "reset_reward":
+                return new Desc("Reset", "Reward Progress", "");
             case "complete_quest":
                 return new Desc("Complete", "Quest", quest(book, id));
             default:

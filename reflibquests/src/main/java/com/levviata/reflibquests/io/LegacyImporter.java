@@ -421,6 +421,9 @@ public final class LegacyImporter {
                 }
                 long count = Math.max(1, tc.getLong("count", 1));
                 p = p.with("count", count > Integer.MAX_VALUE ? (DataNode) new DataNode.Lng(count) : new DataNode.Int((int) count));
+                if (!ignoreDamage) {
+                    p = p.with("ignore_damage", false);
+                }
                 if (tc.has("consume_items")) {
                     p = p.with("consume_items", tc.getBool("consume_items", false));
                 }

@@ -1958,6 +1958,18 @@ public final class BookEditor {
                     }
                     p = value.equals("ignore") ? p.without(key) : p.with(key, value);
                 }
+                case "ignore_damage" -> {
+                    if (!t.type().equals("item") || !value.equals("true") && !value.equals("false")) {
+                        return Result.INVALID;
+                    }
+                    p = value.equals("true") ? p.without(key) : p.with(key, false);
+                }
+                case "ignore_metadata" -> {
+                    if (!List.of("item", "observation", "interaction").contains(t.type()) || !value.equals("true") && !value.equals("false")) {
+                        return Result.INVALID;
+                    }
+                    p = value.equals("true") ? p.with(key, true) : p.without(key);
+                }
                 case "only_from_crafting" -> {
                     if (!t.type().equals("item") || !List.of("default", "true", "false").contains(value)) {
                         return Result.INVALID;

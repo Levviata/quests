@@ -205,9 +205,9 @@ public final class ItemSet {
         return sb.toString();
     }
 
-    public static boolean matches(List<ItemResolver.Resolved> set, ItemStack have, NbtMode mode) {
+    public static boolean matches(List<ItemResolver.Resolved> set, ItemStack have, MatchRules rules) {
         for (ItemResolver.Resolved r : set) {
-            if (r.matches(have, mode)) {
+            if (r.matches(have, rules)) {
                 return true;
             }
         }

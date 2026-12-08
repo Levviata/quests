@@ -426,10 +426,17 @@ final class TaskRewardScreen extends SettingsScreen {
             choice("Optional Task", List.of("false", "true"), () -> optional, v -> optional = v)
                     .tip("Also adds \"[Optional Task]\"");
             flag("Disable Completion Toast", "disable_toast", List.of("false", "true"), yesNo(p, "disable_toast"), "");
+            if (task.type().equals("observation") || task.type().equals("interaction")) {
+                flag("Ignore Metadata", "ignore_metadata", List.of("false", "true"), yesNo(p, "ignore_metadata"), "Any metadata value of the block counts. Blocks can be written namespace:name@metadata.");
+            }
             if (task.type().equals("item")) {
                 String crafting = !p.has("only_from_crafting") ? "default" : p.getBool("only_from_crafting", false) ? "true" : "false";
                 flag("Only Detect From Crafting", "only_from_crafting", CONSUME_LABELS, crafting, "Only crafted items count.");
                 nbtMode(p, "Ignore: the item's data is not checked. Match: it must be exactly the task's data (no data when the task has none). Contain: it must contain the task's data.");
+                flag("Ignore Metadata", "ignore_metadata", List.of("false", "true"), yesNo(p, "ignore_metadata"), "Any metadata value of the item counts.");
+                if (com.levviata.reflibquests.game.ItemSet.resolveAll(p.get("item"), ClientQuests.idMap()).stream().anyMatch(r -> r.item().isDamageable())) {
+                    flag("Ignore Damage", "ignore_damage", List.of("false", "true"), p.getBool("ignore_damage", true) ? "true" : "false", "Damaged items count the same as undamaged ones.");
+                }
                 choice("Consume Items", CONSUME_LABELS, () -> consume, v -> consume = v);
             }
         } else {
