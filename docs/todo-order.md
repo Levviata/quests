@@ -1,54 +1,35 @@
 # Work order: tweaks, bugs and features
 
-**How to read the number:** 1 is the easiest entry and 41 is the hardest. **The bigger number has the bigger priority**, so work starts at 41.
+**How to read the number:** 20 is the easiest entry and 41 is the hardest.
 
 Difficulty is an estimate from reading the code with comments removed, at commit `90f2251`. Nothing was built or run.
 
 ## Order
 
-| # | Type | Entry | What to do and what it takes |
-|---|------|-------|------------------------------|
-| 41 | Feature | `Item List` option for item tasks | See "Item List" below. New representation, editor panel, title and icon rules, import. Replaces the `Item` row |
-| 40 | Feature | Three-dots button in the item selector | One button replacing the metadata, capabilities and display name buttons, opening a themed panel like a properties panel. No set size. Clickable preview shows all item data. Capabilities also count when matching, so they need storage, matching and import |
-| 39 | Feature | Match List Modes | Block ID, Block Entity ID, Block Entity Class, Entity ID, Entity Class, for both Observation and Interaction. Remove the block state mode. Selector, data, tracking, import/export. Imported block state matches get no conversion |
-| 38 | Feature | `NBT Mode` (match, ignore, contain; default ignore, also for existing quests) | Completion condition. Item tasks (and each Item List entry), fluid tasks, Kill Entity NBT filter. Not item rewards. Not reward table entries |
-| 37 | Feature | `Convert to Ore Dictionary item` | Entry below the title in the item task menu, with the Reset Progress icon. New menu "Which ore dictionary?" based on Valid Items, with Back, and a hover tooltip adapted from the reward table tooltip. No Submit button: clicking an ore dictionary submits it. Entry hidden when the item has no ore dictionary |
-| 36 | Feature | `Dependency` row in Quest Properties | New panel adapted from the table edit menu: an X per entry, a `+` in the header that opens the existing quest book search and adds the chosen quest |
-| 35 | Feature | `Properties` option for Observation and Interaction | NBT filter written as `{...}`, nothing else, for both task types. FTB added it to Observation in 1.12.2 version 1.9.0.10. Needs editor, entity and block entity NBT matching, import/export |
-| 34 | Feature | `Min Submitted to Complete` option for item tasks | See "Item List" below. Needs progress per list entry, completion rule and editor row. Default: one entry. Do after 41 |
-| 33 | Feature | Open the options panel after creating a task or reward | The first step (item, fluid, number, stage, table) stays. The client has to wait for the server's new id |
-| 32 | Feature | `Ignore Damage` | Only on items that can be damaged. Variant = metadata minus damage when the item is damaged, as in `LAttributeModifier` lines 58 to 69. The 1.12 importer now throws damage away when `ignore_damage` is set |
-| 31 | Feature | `Ignore Metadata` | On everything that can have metadata, including blocks matched by Observation and Interaction. Shares the matching chain with 32 |
-| 30 | Tweak | `Reset Progress` for rewards | Always shown, resets for the whole team. Needs a server operation and a history entry |
-| 29 | Tweak | One prompt style | Move the chapter and group renames to the Stage prompt and give the new chapter prompts a title |
-| 28 | Tweak | XP task: `Amount` becomes `XP`, add `Points` (default false) | The server already reads `points`. Needs option, validation, texts and icon number |
-| 27 | Tweak | Visit Dimension title uses the localized name, else the id | Read `dimension.<dimension id>.title` from Minecraft language files (mod or resource pack) in the game's language, else show the id |
-| 26 | Bug | Edit NBT prompt drawn under the item list | Raise the prompt above the items behind it; check the other popups |
-| 25 | Tweak | Select Stat Name: id moves to the hover tooltip | The list picker needs per-entry tooltips; keep search by id |
-| 24 | Tweak | Remove task screen options and mentions; drop on import and export | Editor, quick menu, validation, importers, exporter |
-| 23 | Tweak | Remove `Match Data Components`; drop on import and export | Editors, tracker, validation, importers, exporter, tests. Do together with 38 |
-| 22 | Tweak | `true`, `false`, `default` in lower case | Screens compare these exact strings, so display and stored value must be separated |
-| 21 | Tweak | `Group` option in chapter properties; side panel `+` asks for a chapter directly | Groups are no longer created: remove the creation path. Existing groups stay selectable |
-| 20 | Tweak | Fluid task icon with `ftbquests:textures/tasks/tank.png` over it | The add-task menu already uses the texture |
-| 19 | Tweak | Location `Dimension` shown like Visit Dimension; default `minecraft:overworld` | You see `0` on new tasks; I have not found where it comes from, so it needs reproducing |
-| 18 | Tweak | Values that open a selector are purple; numbers get another color | Selector values purple. In Quest Properties only, numbers become white (orange is already used for text there) |
-| 17 | Feature | `Fluid NBT` option | The value and the prompt already exist |
-| 16 | Bug | Close `x` the same size as the pin icon | Both are drawn at 10x10, so the difference is probably inside the textures |
-| 15 | Bug | Even spacing of List Mode, search, sort and mod buttons | The gaps are 2, 4 and 2 px |
-| 14 | Bug | Preview item overlaps the preview box border | The item is scaled to the full 32 px of the box |
-| 13 | Tweak | XP levels task shows the number on its icon | One count label |
-| 12 | Tweak | Right-click menus use one glass pane covering the whole menu | The pane is tiled every 16 px today; a stretch helper already exists. Apply to every right-click menu |
-| 11 | Tweak | Preview item sits in an inventory slot | The shared slot drawing exists. Do together with 14 |
-| 10 | Tweak | Info box texts | See "Info box texts" below. Applies in every panel that has the option |
-| 9 | Tweak | `Click to hand in` becomes `Click to submit` | Also `Click to submit items`, and the button becomes `Submit Items`, resized to fit |
-| 8 | Bug | Move Left / Right only with more than one task or reward | Counted separately |
-| 7 | Tweak | Item reward `Amount` becomes `Count` | Item reward only; XP and XP Levels keep their label |
-| 6 | Tweak | `Only Count Crafted Items` becomes `Only Detect From Crafting` | Two labels |
-| 5 | Tweak | Pin button tooltips `Pin` / `Unpin` (quest panel and side panel) | Tooltips |
-| 4 | Tweak | Forge Energy progress in dark green | One color code |
-| 3 | Tweak | `[x%]` in light gray (fluid and energy) | Two color codes |
-| 2 | Tweak | `[Optional Task]` with brackets | One string |
-| 1 | Tweak | Remove `Click to confirm` | One line |
+| # | Type | Entry                                                                       | What to do and what it takes                                                                                                                                                                                                                                                                                      |
+|---|------|-----------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 41 | Feature | `Item List` option for item tasks                                           | See "Item List" below. New representation, editor panel, title and icon rules, import. Replaces the `Item` row                                                                                                                                                                                                    |
+| 40 | Feature | Three-dots button in the item selector                                      | One button replacing the metadata, capabilities and display name buttons, opening a themed panel like a properties panel. No set size. Clickable preview shows all item data. Capabilities also count when matching, so they need storage, matching and import                                                    |
+| 39 | Feature | Match List Modes                                                            | Block ID, Block Entity ID, Block Entity Class, Entity ID, Entity Class, for both Observation and Interaction. Remove the block state mode. Selector, data, tracking, import/export. Imported block state matches get no conversion                                                                                |
+| 38 | Feature | `NBT Mode` (match, ignore, contain; default ignore, also for existing quests) | Completion condition. Item tasks (and each Item List entry), fluid tasks, Kill Entity NBT filter. Not item rewards. Not reward table entries                                                                                                                                                                      |
+| 37 | Feature | `Convert to Ore Dictionary item`                                            | Entry below the title in the item task menu, with the Reset Progress icon. New menu "Which ore dictionary?" based on Valid Items, with Back, and a hover tooltip adapted from the reward table tooltip. No Submit button: clicking an ore dictionary submits it. Entry hidden when the item has no ore dictionary |
+| 36 | Feature | `Dependency` row in Quest Properties                                        | New panel adapted from the table edit menu: an X per entry, a `+` in the header that opens the existing quest book search and adds the chosen quest                                                                                                                                                               |
+| 35 | Feature | `Properties` option for Observation and Interaction                         | NBT filter written as `{...}`, nothing else, for both task types. FTB added it to Observation in 1.12.2 version 1.9.0.10. Needs editor, entity and block entity NBT matching, import/export                                                                                                                       |
+| 34 | Feature | `Min Submitted to Complete` option for item tasks                           | See "Item List" below. Needs progress per list entry, completion rule and editor row. Default: one entry. Do after 41                                                                                                                                                                                             |
+| 33 | Feature | Open the options panel after creating a task or reward                      | The first step (item, fluid, number, stage, table) stays. The client has to wait for the server's new id                                                                                                                                                                                                          |
+| 32 | Feature | `Ignore Damage`                                                             | Only on items that can be damaged. Variant = metadata minus damage when the item is damaged, as in `LAttributeModifier` lines 58 to 69. The 1.12 importer now throws damage away when `ignore_damage` is set                                                                                                      |
+| 31 | Feature | `Ignore Metadata`                                                           | On everything that can have metadata, including blocks matched by Observation and Interaction. Shares the matching chain with 32                                                                                                                                                                                  |
+| 30 | Tweak | `Reset Progress` for rewards                                                | Always shown, resets for the whole team. Needs a server operation and a history entry                                                                                                                                                                                                                             |
+| 29 | Tweak | One prompt style                                                            | Move the chapter and group renames to the Stage prompt and give the new chapter prompts a title                                                                                                                                                                                                                   |
+| 28 | Tweak | XP task: `Amount` becomes `XP`, add `Points` (default false)                | The server already reads `points`. Needs option, validation, texts and icon number                                                                                                                                                                                                                                |
+| 27 | Tweak | Visit Dimension title uses the localized name, else the id                  | Read `dimension.<dimension id>.title` from Minecraft language files (mod or resource pack) in the game's language, else show the id                                                                                                                                                                               |
+| 26 | Bug | Edit NBT prompt drawn under the item list                                   | Raise the prompt above the items behind it; check the other popups                                                                                                                                                                                                                                                |
+| 25 | Tweak | Select Stat Name: id moves to the hover tooltip                             | The list picker needs per-entry tooltips; keep search by id                                                                                                                                                                                                                                                       |
+| 24 | Tweak | Remove task screen options and mentions; drop on import and export          | Editor, quick menu, validation, importers, exporter                                                                                                                                                                                                                                                               |
+| 23 | Tweak | Remove `Match Data Components`; drop on import and export                   | Editors, tracker, validation, importers, exporter, tests. Do together with 38                                                                                                                                                                                                                                     |
+| 22 | Tweak | `true`, `false`, `default` in lower case                                    | Screens compare these exact strings, so display and stored value must be separated                                                                                                                                                                                                                                |
+| 21 | Tweak | `Group` option in chapter properties; side panel `+` creates a chapter      | Group chapters are no longer created: remove the creation path. existing chapter groups stay as is                                                                                                                                                                                                                |
+| 20 | Tweak | Fluid task icon with `ftbquests:textures/tasks/tank.png` over it            | The add-task menu already uses the texture                                                                                                                                                                                                                                                                        |
 
 New options are dropped when exporting to the newer FTB Quests format.
 
@@ -70,19 +51,6 @@ Adapted from FTB Quests behavior, not its layout.
 - **Move to the Stage prompt:** chapter rename, group rename, new chapter, new chapter in a group.
 - **Already use it:** Stage, XP and Forge Energy amounts, reward table fields, hovered tooltip.
 - **Leave as they are:** quest text editor, image and link dialogs, NBT editor, yes/no confirmations.
-
-## Info box texts (entry 10)
-
-The info box is what appears when you hover the `i` beside an option. The gray text is its description line. These are general options, so the change applies in every panel that has them.
-
-| Option | Gray text now (task panel, as an example) | Wanted |
-|--------|----------------------------|--------|
-| Title | Custom name instead of the automatic one. Empty keeps automatic. | Custom title |
-| Icon | Icon. None keeps the automatic one. | Custom icon |
-| Optional Task | Quest can be completed without this task. | Also adds "[Optional Task]" |
-| Tags | Tags, separated by commas. | removed |
-| Consume Items | Default follows the book. True takes the items when handed in. | removed |
-| Disable Completion Toast | No pop-up when this task is completed. | removed |
 
 ## Sources for entry 35
 
