@@ -3014,7 +3014,7 @@ final class QuestBookWidget extends Widget {
                 if (t.type().equals("checkmark")) {
                     y = button(fr, x + 4, y, "Check", () -> QuestNet.check(t.id()));
                 } else if (t.type().equals("item") && consumes(book, t)) {
-                    y = button(fr, x + 4, y, "Hand in items", () -> QuestNet.submit(t.id()));
+                    y = button(fr, x + 4, y, "Submit Items", () -> QuestNet.submit(t.id()));
                 }
             }
             y += 3;
@@ -3657,7 +3657,7 @@ final class QuestBookWidget extends Widget {
                     }
                     tip.append(one == null ? QuestText.task(t) : itemTip(one, jeiEnabled(book, q), (int) Math.min(Integer.MAX_VALUE, t.maxProgress()), progressLine));
                     if (hand) {
-                        tip.append("\n§7Click to hand in items");
+                        tip.append("\n§7Click to submit items");
                         act = () -> QuestNet.submit(t.id());
                     } else if (one != null && jeiEnabled(book, q)) {
                         final ItemStack recipeOf = one;
@@ -3671,7 +3671,7 @@ final class QuestBookWidget extends Widget {
                 tip.append("§f").append(points ? "XP: " : "XP Levels: ").append("§c").append(t.maxProgress());
                 tip.append("\n§2").append(Math.min(p.taskProgress(t.id()), t.maxProgress())).append(" / ").append(t.maxProgress());
                 if (!done && canWork) {
-                    tip.append("\n\n§e§nClick to hand in");
+                    tip.append("\n\n§e§nClick to submit");
                     act = () -> QuestNet.submit(t.id());
                 }
             } else if (t.type().equals("fluid")) {
@@ -3682,7 +3682,7 @@ final class QuestBookWidget extends Widget {
                 tip.append("§f").append(amount).append(" of ").append(fname);
                 tip.append("\n§2").append(got).append(" mB / ").append(amount).append(" §7[").append(mb == 0 ? 0 : got * 100 / mb).append("%]");
                 if (!done && canWork) {
-                    tip.append("\n\n§e§nClick to hand in");
+                    tip.append("\n\n§e§nClick to submit");
                     act = () -> QuestNet.submit(t.id());
                 }
             } else if (t.type().equals("forge_energy")) {
@@ -3691,7 +3691,7 @@ final class QuestBookWidget extends Widget {
                 tip.append("\n§2").append(QuestText.energy(feGot)).append(" / ").append(QuestText.energy(t.maxProgress()))
                         .append(" §7[").append(t.maxProgress() == 0 ? 0 : feGot * 100 / t.maxProgress()).append("%]");
                 if (!done && canWork) {
-                    tip.append("\n\n§e§nClick to hand in");
+                    tip.append("\n\n§e§nClick to submit");
                     act = () -> QuestNet.submit(t.id());
                 }
             } else if (t.type().equals("dimension")) {
@@ -4450,20 +4450,22 @@ final class QuestBookWidget extends Widget {
         int at = q.tasks.indexOf(t);
         List<MenuItem> items = new ArrayList<>();
         items.add(menuHeader(RichText.stripCodes(QuestText.taskTitle(t))));
-        items.add(new MenuItem("Move Left", "", "lib:left", true, () -> {
-            if (at > 0) {
-                send("move_task", args("id", t.id(), "by", -1));
-            }
-        }));
-        items.add(new MenuItem("Move Right", "", "lib:right", false, () -> {
-            if (at < q.tasks.size() - 1) {
-                send("move_task", args("id", t.id(), "by", 1));
-            }
-        }));
-        if (t.type().equals("item")) {
-            items.add(new MenuItem("Take a Copy of the Item", "", "lib:add_gray", false, () -> grabCopy(q, t)));
+        if (q.tasks.size() > 1) {
+            items.add(new MenuItem("Move Left", "", "lib:left", true, () -> {
+                if (at > 0) {
+                    send("move_task", args("id", t.id(), "by", -1));
+                }
+            }));
+            items.add(new MenuItem("Move Right", "", "lib:right", false, () -> {
+                if (at < q.tasks.size() - 1) {
+                    send("move_task", args("id", t.id(), "by", 1));
+                }
+            }));
         }
-        items.add(new MenuItem("Make Task Icon the Quest Icon", "", "settings", false,
+        if (t.type().equals("item")) {
+            items.add(new MenuItem("Take a Copy of the Item", "", "lib:add_gray", q.tasks.size() <= 1, () -> grabCopy(q, t)));
+        }
+        items.add(new MenuItem("Make Task Icon the Quest Icon", "", "settings", q.tasks.size() <= 1 && !t.type().equals("item"),
                 () -> send("set_icon", args("kind", "quest", "id", q.id, "mode", "task", "task", t.id()))));
         items.add(new MenuItem("Edit", "", "settings", false, () -> mc().displayGuiScreen(new TaskRewardScreen(mc().currentScreen, t, null))));
         items.add(new MenuItem("Quick Edit Properties...", "", "settings", false, () -> quickTask(q, t)));
@@ -4507,17 +4509,19 @@ final class QuestBookWidget extends Widget {
         int at = q.rewards.indexOf(rw);
         List<MenuItem> items = new ArrayList<>();
         items.add(menuHeader(RichText.stripCodes(QuestText.reward(rw))));
-        items.add(new MenuItem("Move Left", "", "lib:left", true, () -> {
-            if (at > 0) {
-                send("move_reward", args("id", rw.id(), "by", -1));
-            }
-        }));
-        items.add(new MenuItem("Move Right", "", "lib:right", false, () -> {
-            if (at < q.rewards.size() - 1) {
-                send("move_reward", args("id", rw.id(), "by", 1));
-            }
-        }));
-        items.add(new MenuItem("Edit", "", "settings", false, () -> mc().displayGuiScreen(new TaskRewardScreen(mc().currentScreen, null, rw))));
+        if (q.rewards.size() > 1) {
+            items.add(new MenuItem("Move Left", "", "lib:left", true, () -> {
+                if (at > 0) {
+                    send("move_reward", args("id", rw.id(), "by", -1));
+                }
+            }));
+            items.add(new MenuItem("Move Right", "", "lib:right", false, () -> {
+                if (at < q.rewards.size() - 1) {
+                    send("move_reward", args("id", rw.id(), "by", 1));
+                }
+            }));
+        }
+        items.add(new MenuItem("Edit", "", "settings", q.rewards.size() <= 1, () -> mc().displayGuiScreen(new TaskRewardScreen(mc().currentScreen, null, rw))));
         items.add(new MenuItem("Quick Edit Properties...", "", "settings", false, () -> quickReward(rw)));
         if (com.levviata.reflibquests.model.BookEditor.TABLE_REWARD_TYPES.contains(rw.type())) {
             final String tableToEdit = com.levviata.reflibquests.io.Ids.tableId(rw.params());
