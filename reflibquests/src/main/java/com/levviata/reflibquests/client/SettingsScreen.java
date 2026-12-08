@@ -460,6 +460,9 @@ abstract class SettingsScreen extends GuiScreen {
                 color = 0xFFFFFFFF;
                 fieldRect = new Rect(valueX - 2, line.y(), line.x() + line.width() - 2 - (valueX - 2), ROW);
                 RewardTablesScreen.drawField(fr, fieldRect, edit);
+            } else if (e.pick != null && e.kind != Kind.BOOL) {
+                shown = e.kind == Kind.TEXT && !e.plain ? "\"" + value + "\"" : e.kind == Kind.NUMBER && !e.integer ? formatDouble(value) : value;
+                color = PURPLE;
             } else if (e.kind == Kind.BOOL) {
                 shown = value.equals("true") ? "True" : "False";
                 color = value.equals("true") ? GREEN : RED;
@@ -468,7 +471,7 @@ abstract class SettingsScreen extends GuiScreen {
                 color = value.equals("True") ? GREEN : value.equals("False") ? RED : BLUE;
             } else if (e.kind == Kind.NUMBER) {
                 shown = e.integer ? value : formatDouble(value);
-                color = PURPLE;
+                color = 0xFFFFFFFF;
             } else {
                 shown = e.plain ? value : "\"" + value + "\"";
                 color = ORANGE;
