@@ -820,6 +820,18 @@ final class Ui {
         }
     }
 
+    /**
+     * The close icon at the size of the pin icon drawn in the same {@code size} box. The cross of close.png covers 12 of its 16
+     * pixels and the pin of pin.png covers 14 of 16, so the close texture is drawn 14/12 larger, centred on the box.
+     */
+    static void xIconLikePin(int x, int y, int size) {
+        double s = size * 14.0 / 12.0;
+        double off = (size - s) / 2;
+        if (!questsGui("close", x + off, y + off, s, s, 0xFFFFFFFF)) {
+            xIcon(x, y, size);
+        }
+    }
+
     /** The mark on the keyboard-highlighted cell or row: a glass pane that is rolled again when the highlight moves, and the themed rim. */
     static void keyHighlight(Rect r, Glass.Pick pick, int index, int rim) {
         Glass.fill(r, pick.forIndex(index), com.levviata.reflib.gui.Palette.HOVER_OVERLAY);

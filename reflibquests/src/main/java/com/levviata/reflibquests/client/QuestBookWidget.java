@@ -3524,7 +3524,7 @@ final class QuestBookWidget extends Widget {
         final String qid = q.id;
         hits.add(new Hit(pinBox, () -> QuestNet.togglePin(qid), pinned ? "Unpin" : "Pin"));
         Rect closeBox = new Rect(right - 15, r.y() + 5, 10, 10);
-        Ui.xIcon(closeBox.x(), closeBox.y(), 10);
+        Ui.xIconLikePin(closeBox.x(), closeBox.y(), 10);
         hits.add(new Hit(closeBox, () -> selectedQuest = "", "Close"));
         if (linkFamily(book, q.id).size() > 1) {
             Chapter home = book.chapterOf(q.id);
