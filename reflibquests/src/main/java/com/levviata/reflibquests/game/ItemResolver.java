@@ -12,7 +12,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.JsonToNBT;
 import net.minecraft.nbt.NBTException;
 import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTUtil;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import net.minecraftforge.oredict.OreDictionary;
@@ -36,14 +35,10 @@ public final class ItemResolver {
             return stack;
         }
 
-        public boolean matches(ItemStack have) {
-            return matches(have, false);
-        }
-
-        public boolean matches(ItemStack have, boolean exactNbt) {
+        public boolean matches(ItemStack have, NbtMode mode) {
             return !have.isEmpty() && have.getItem() == item
                     && (meta == OreDictionary.WILDCARD_VALUE || have.getMetadata() == meta)
-                    && (nbt == null || NBTUtil.areNBTEquals(nbt, have.getTagCompound(), !exactNbt));
+                    && mode.test(nbt, have.getTagCompound());
         }
     }
 

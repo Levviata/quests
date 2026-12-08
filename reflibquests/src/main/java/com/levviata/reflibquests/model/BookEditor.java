@@ -1946,17 +1946,17 @@ public final class BookEditor {
                     }
                     p = value.equals("true") ? p.with(key, true) : p.without(key);
                 }
+                case "nbt_mode" -> {
+                    if (!List.of("item", "fluid", "kill").contains(t.type()) || !List.of("ignore", "match", "contain").contains(value)) {
+                        return Result.INVALID;
+                    }
+                    p = value.equals("ignore") ? p.without(key) : p.with(key, value);
+                }
                 case "only_from_crafting" -> {
                     if (!t.type().equals("item") || !List.of("default", "true", "false").contains(value)) {
                         return Result.INVALID;
                     }
                     p = value.equals("default") ? p.without(key) : p.with(key, value.equals("true"));
-                }
-                case "match_components" -> {
-                    if (!(t.type().equals("item") || t.type().equals("fluid")) || !List.of("default", "fuzzy", "exact").contains(value)) {
-                        return Result.INVALID;
-                    }
-                    p = value.equals("default") ? p.without(key) : p.with(key, value);
                 }
                 case "box" -> {
 

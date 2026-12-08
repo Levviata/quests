@@ -272,7 +272,7 @@ public final class TaskTracker {
         }
         String fluid = fluidNameOf(t.params());
         net.minecraft.nbt.NBTTagCompound wantedNbt = fluidNbt(t.params());
-        boolean exact = exactNbt(t);
+        NbtMode mode = NbtMode.of(t.params());
         long need = t.maxProgress() - team.taskProgress(t.id());
         long taken = 0;
         for (int i = 0; i < player.inventory.mainInventory.size() && taken < need; i++) {
@@ -288,7 +288,7 @@ public final class TaskTracker {
                 if (contained == null || contained.getFluid() == null || !contained.getFluid().getName().equals(fluid)) {
                     break;
                 }
-                if (wantedNbt != null && !net.minecraft.nbt.NBTUtil.areNBTEquals(wantedNbt, contained.tag, !exact)) {
+                if (!mode.test(wantedNbt, contained.tag)) {
                     break;
                 }
                 net.minecraftforge.fluids.FluidStack drained = handler.drain((int) Math.min(contained.amount, need - taken), true);
@@ -384,18 +384,14 @@ public final class TaskTracker {
         if (set.isEmpty()) {
             return;
         }
-        quests.setTaskProgress(player, t, Math.min(t.maxProgress(), countItems(player, set, exactNbt(t))));
+        quests.setTaskProgress(player, t, Math.min(t.maxProgress(), countItems(player, set, NbtMode.of(t.params()))));
     }
 
-    private static boolean exactNbt(Task t) {
-        return t.params().getString("match_components", "default").equals("exact");
-    }
-
-    private static long countItems(EntityPlayerMP player, List<ItemResolver.Resolved> set, boolean exact) {
+    private static long countItems(EntityPlayerMP player, List<ItemResolver.Resolved> set, NbtMode mode) {
         long n = 0;
         for (int i = 0; i < player.inventory.mainInventory.size(); i++) {
             ItemStack s = player.inventory.mainInventory.get(i);
-            if (ItemSet.matches(set, s, exact)) {
+            if (ItemSet.matches(set, s, mode)) {
                 n += s.getCount();
             }
         }
@@ -584,10 +580,11 @@ public final class TaskTracker {
                 continue;
             }
             String filter = tp.getString("nbt_filter", "");
-            if (!filter.isEmpty()) {
+            NbtMode mode = NbtMode.of(tp);
+            if (!filter.isEmpty() && mode != NbtMode.IGNORE) {
                 try {
                     net.minecraft.nbt.NBTTagCompound wantedNbt = net.minecraft.nbt.JsonToNBT.getTagFromJson(filter);
-                    if (!net.minecraft.nbt.NBTUtil.areNBTEquals(wantedNbt, victim.writeToNBT(new net.minecraft.nbt.NBTTagCompound()), true)) {
+                    if (!mode.testFilter(wantedNbt, victim.writeToNBT(new net.minecraft.nbt.NBTTagCompound()))) {
                         continue;
                     }
                 } catch (net.minecraft.nbt.NBTException ex) {
@@ -606,7 +603,7 @@ public final class TaskTracker {
                 continue;
             }
             List<ItemResolver.Resolved> set = ItemSet.resolveAll(t.params().get("item"), quests.idMap());
-            if (!set.isEmpty() && ItemSet.matches(set, crafted, exactNbt(t))) {
+            if (!set.isEmpty() && ItemSet.matches(set, crafted, NbtMode.of(t.params()))) {
                 quests.addTaskProgress(player, t, crafted.getCount());
             }
         }
@@ -693,9 +690,10 @@ public final class TaskTracker {
         }
         long need = t.maxProgress() - team.taskProgress(taskId);
         long taken = 0;
+        NbtMode mode = NbtMode.of(t.params());
         for (int i = 0; i < player.inventory.mainInventory.size() && taken < need; i++) {
             ItemStack s = player.inventory.mainInventory.get(i);
-            if (ItemSet.matches(set, s, exactNbt(t))) {
+            if (ItemSet.matches(set, s, mode)) {
                 int take = (int) Math.min(s.getCount(), need - taken);
                 s.shrink(take);
                 taken += take;

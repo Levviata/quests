@@ -318,11 +318,12 @@ class ExporterTest {
         Path out = dir.resolve("ftb-out");
         UpstreamExporter.export(r.book(), out);
         String chapterText = Files.readString(out.resolve("chapters/ss.json5"));
-        for (String key : List.of("disable_toast", "consume_items", "hide_text_until_complete", "match_components", "task_screen_only",
+        for (String key : List.of("disable_toast", "consume_items", "hide_text_until_complete", "task_screen_only",
                 "only_from_crafting", "team_reward", "only_one", "disable_reward_screen_blur", "ignore_reward_blocking",
                 "exclude_from_claim_all", "dep_control_pts", "preset", "hide_lock_icon", "dependency_requirement")) {
             assertTrue(chapterText.contains(key), "the exported chapter keeps " + key);
         }
+        assertFalse(chapterText.contains("match_components"), "match_components is dropped on import and export");
         String dataText = Files.readString(out.resolve("data.json5"));
         assertTrue(dataText.contains("suppress_all_autoclaiming") && dataText.contains("disable_toast"), "book settings keep their keys");
     }

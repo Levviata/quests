@@ -205,13 +205,9 @@ public final class ItemSet {
         return sb.toString();
     }
 
-    public static boolean matches(List<ItemResolver.Resolved> set, ItemStack have) {
-        return matches(set, have, false);
-    }
-
-    public static boolean matches(List<ItemResolver.Resolved> set, ItemStack have, boolean exactNbt) {
+    public static boolean matches(List<ItemResolver.Resolved> set, ItemStack have, NbtMode mode) {
         for (ItemResolver.Resolved r : set) {
-            if (r.matches(have, exactNbt)) {
+            if (r.matches(have, mode)) {
                 return true;
             }
         }

@@ -251,6 +251,7 @@ final class TaskRewardScreen extends SettingsScreen {
         }
         if (task != null && task.type().equals("kill")) {
             text("NBT Filter", () -> extra.get("nbt_filter"), v -> extra.put("nbt_filter", v)).tip("Only mobs with this data count (like {Age:5}).");
+            nbtMode(p, "Ignore: the filter is not checked. Match: each tag named in the filter must be exactly equal. Contain: the mob's data must contain the filter.");
         }
         if (task != null && task.type().equals("item") && p.get("item") instanceof DataNode.Compound itemSpec) {
 
@@ -301,10 +302,7 @@ final class TaskRewardScreen extends SettingsScreen {
                     new QuickNbtScreen(net.minecraft.client.Minecraft.getMinecraft().currentScreen,
                             extra.get("fluid_nbt").isEmpty() ? "{}" : extra.get("fluid_nbt"),
                             tag -> done.accept(tag.isEmpty() ? "" : tag.toString())));
-
-            String fluidMatch = p.getString("match_components", "default");
-            flag("Match Data Components", "match_components", List.of("Default", "Fuzzy", "Exact"),
-                    Character.toUpperCase(fluidMatch.charAt(0)) + fluidMatch.substring(1), "Default and Fuzzy: the fluid must contain the task's data. Exact: it must match.");
+            nbtMode(p, "Ignore: the fluid's data is not checked. Match: it must be exactly the task's data (no data when the task has none). Contain: it must contain the task's data.");
         }
         if (task != null && task.type().equals("stat")) {
 
@@ -430,9 +428,7 @@ final class TaskRewardScreen extends SettingsScreen {
             if (task.type().equals("item")) {
                 String crafting = !p.has("only_from_crafting") ? "default" : p.getBool("only_from_crafting", false) ? "true" : "false";
                 flag("Only Detect From Crafting", "only_from_crafting", CONSUME_LABELS, crafting, "Only crafted items count.");
-                String match = p.getString("match_components", "default");
-                flag("Match Data Components", "match_components", List.of("Default", "Fuzzy", "Exact"),
-                        Character.toUpperCase(match.charAt(0)) + match.substring(1), "Default and Fuzzy ignore item data. Exact needs it to match.");
+                nbtMode(p, "Ignore: the item's data is not checked. Match: it must be exactly the task's data (no data when the task has none). Contain: it must contain the task's data.");
                 choice("Consume Items", CONSUME_LABELS, () -> consume, v -> consume = v);
             }
         } else {
@@ -579,6 +575,12 @@ final class TaskRewardScreen extends SettingsScreen {
         flags.put(key, current);
         initialFlags.put(key, current);
         choice(label, options, () -> flags.get(key), v -> flags.put(key, v)).tip(tip);
+    }
+
+    private void nbtMode(com.levviata.reflib.api.data.DataNode.Compound p, String tip) {
+        String mode = com.levviata.reflibquests.game.NbtMode.of(p).value();
+        flag("NBT Mode", com.levviata.reflibquests.game.NbtMode.KEY, List.of("Ignore", "Match", "Contain"),
+                Character.toUpperCase(mode.charAt(0)) + mode.substring(1), tip);
     }
 
     private static String yesNo(com.levviata.reflib.api.data.DataNode.Compound p, String key) {

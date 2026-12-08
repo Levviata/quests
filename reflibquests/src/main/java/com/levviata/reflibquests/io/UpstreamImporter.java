@@ -246,7 +246,7 @@ public final class UpstreamImporter {
                     problems.add("task without id in quest " + id);
                     continue;
                 }
-                q.tasks.add(Task.of(tid, Ids.stripNamespace(tc.getString("type", "")), tc.without("id").without("type")));
+                q.tasks.add(Task.of(tid, Ids.stripNamespace(tc.getString("type", "")), tc.without("id").without("type").without("match_components")));
                 tasks++;
             }
         }

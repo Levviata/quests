@@ -4563,12 +4563,14 @@ final class QuestBookWidget extends Widget {
         boolean optional = t.optionalTask();
         items.add(new MenuItem("Optional Task", "", optional ? "lib:check" : "lib:check@dim", false,
                 () -> send("set_task_prop", args("id", t.id(), "key", "optional_task", "value", String.valueOf(!optional)))));
+        if (t.type().equals("item") || t.type().equals("fluid") || t.type().equals("kill")) {
+            items.add(quickList("NBT Mode", "set_task_prop", t.id(), com.levviata.reflibquests.game.NbtMode.KEY,
+                    List.of("Ignore", "Match", "Contain"), List.of("ignore", "match", "contain"),
+                    com.levviata.reflibquests.game.NbtMode.of(t.params()).value()));
+        }
         if (t.type().equals("item")) {
             items.add(quickList("Consume Items", "set_task_prop", t.id(), "consume_items", TRI_LABELS, TRI_VALUES, triOf(t, "consume_items")));
             items.add(quickList("Only Detect From Crafting", "set_task_prop", t.id(), "only_from_crafting", TRI_LABELS, TRI_VALUES, triOf(t, "only_from_crafting")));
-            String match = t.params().getString("match_components", "default");
-            items.add(quickList("Match Data Components", "set_task_prop", t.id(), "match_components",
-                    List.of("Default", "Fuzzy", "Exact"), List.of("default", "fuzzy", "exact"), match));
             boolean taskScreen = t.params().getBool("task_screen_only", false);
             items.add(new MenuItem("Task Screen Only", "", taskScreen ? "lib:check" : "lib:check@dim", false,
                     () -> send("set_task_prop", args("id", t.id(), "key", "task_screen_only", "value", String.valueOf(!taskScreen)))));

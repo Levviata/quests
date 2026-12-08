@@ -247,6 +247,14 @@ class BookEditorTest {
         assertEquals(NOT_FOUND, ed.setTaskProp("ffff", "title", "x"));
         String check = ed.addTask(q.id, "checkmark", DataNode.Compound.empty());
         assertEquals(INVALID, ed.setTaskProp(check, "consume_items", "true"), "only item tasks consume items");
+        assertFalse(q.tasks.get(q.tasks.size() - 2).params().has("nbt_mode"), "NBT Mode defaults to ignore");
+        assertEquals(OK, ed.setTaskProp(task, "nbt_mode", "match"));
+        assertEquals("match", q.tasks.get(q.tasks.size() - 2).params().getString("nbt_mode", ""));
+        assertEquals(OK, ed.setTaskProp(task, "nbt_mode", "contain"));
+        assertEquals(OK, ed.setTaskProp(task, "nbt_mode", "ignore"));
+        assertFalse(q.tasks.get(q.tasks.size() - 2).params().has("nbt_mode"), "ignore is the default and is not stored");
+        assertEquals(INVALID, ed.setTaskProp(task, "nbt_mode", "exact"));
+        assertEquals(INVALID, ed.setTaskProp(check, "nbt_mode", "match"), "only item, fluid and kill tasks have NBT Mode");
 
         String reward = ed.addReward(q.id, "xp", DataNode.Compound.empty().with("xp", 10));
         assertNotNull(reward);
