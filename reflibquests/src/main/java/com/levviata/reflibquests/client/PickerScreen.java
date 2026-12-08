@@ -51,6 +51,11 @@ abstract class PickerScreen<T> extends GuiScreen {
     /** The entries matching {@code needle} (lower case, stripped, empty for all), in display order. */
     protected abstract List<T> entries(String needle);
 
+    /** Hover tooltip of one row; empty for none. */
+    protected List<String> rowTooltip(T entry) {
+        return List.of();
+    }
+
     /** Draws the contents of one row. The hover tint is already drawn. */
     protected abstract void drawRow(Rect row, T entry);
 
@@ -97,9 +102,7 @@ abstract class PickerScreen<T> extends GuiScreen {
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         hits.clear();
-        if (parent != null) {
-            parent.drawScreen(-1000, -1000, partialTicks);
-        }
+        Ui.drawBehind(parent, this, partialTicks);
         drawDefaultBackground();
         Rect win = window();
         Ui.window(win, HEADER);
@@ -118,6 +121,7 @@ abstract class PickerScreen<T> extends GuiScreen {
         scroller.layout(list, shown.size() * rowH, rowH);
         Draw.scissor(list);
         int rowWidth = list.width() - (scroller.max() > 0 ? Metrics.SCROLL_W + 2 : 0);
+        T hovered = null;
         for (int i = 0; i < shown.size(); i++) {
             T entry = shown.get(i);
             int y = list.y() + i * rowH - scroller.offset;
@@ -131,6 +135,9 @@ abstract class PickerScreen<T> extends GuiScreen {
                 Draw.hoverOverlay(row);
             }
             drawRow(row, entry);
+            if (RewardTablesScreen.clip(row, list).contains(mouseX, mouseY)) {
+                hovered = entry;
+            }
             hits.add(new Object[] {RewardTablesScreen.clip(row, list), (Runnable) () -> {
                 mc.displayGuiScreen(parent);
                 picked(entry);
@@ -141,6 +148,10 @@ abstract class PickerScreen<T> extends GuiScreen {
             Draw.emptyState(list, emptyMessage(needle), Ui.palette());
         }
         scroller.draw();
+        List<String> tip = hovered == null ? List.of() : rowTooltip(hovered);
+        if (!tip.isEmpty()) {
+            drawHoveringText(tip, mouseX, mouseY);
+        }
     }
 
     @Override

@@ -19,7 +19,13 @@ import com.levviata.reflib.gui.Rect;
 @SideOnly(Side.CLIENT)
 final class ListPickerScreen extends PickerScreen<ListPickerScreen.Option> {
 
-    record Option(String label, String value) {}
+    /** One choice. {@code id}, when not empty, is searchable and shown in the hover tooltip instead of the row. */
+    record Option(String label, String value, String id) {
+
+        Option(String label, String value) {
+            this(label, value, "");
+        }
+    }
 
     private final String title;
     private final List<Option> options;
@@ -46,7 +52,7 @@ final class ListPickerScreen extends PickerScreen<ListPickerScreen.Option> {
     protected List<Option> entries(String needle) {
         List<Option> shown = new ArrayList<>();
         for (Option o : options) {
-            if (matches(o.label(), needle) || matches(o.value(), needle)) {
+            if (matches(o.label(), needle) || matches(o.value(), needle) || !o.id().isEmpty() && matches(o.id(), needle)) {
                 shown.add(o);
             }
         }
@@ -56,6 +62,11 @@ final class ListPickerScreen extends PickerScreen<ListPickerScreen.Option> {
     @Override
     protected void drawRow(Rect row, Option o) {
         Ui.drawText(fontRenderer, o.label(), row.x() + 4, row.y() + 3, 0xFFFFFFFF, row.width() - 8);
+    }
+
+    @Override
+    protected List<String> rowTooltip(Option o) {
+        return o.id().isEmpty() ? List.of() : SelectorBase.idTooltip(o.id());
     }
 
     @Override

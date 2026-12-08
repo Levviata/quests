@@ -79,9 +79,7 @@ final class Confirm {
 
         @Override
         public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-            if (back != null) {
-                back.drawScreen(-1000, -1000, partialTicks);
-            }
+            Ui.drawBehind(back, this, partialTicks);
             drawDefaultBackground();
             Rect win = window();
             Ui.window(win, 0);

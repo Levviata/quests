@@ -318,7 +318,7 @@ final class TaskRewardScreen extends SettingsScreen {
             statRow.pick = done -> {
                 List<ListPickerScreen.Option> options = new java.util.ArrayList<>();
                 for (String id : com.levviata.reflibquests.model.BookEditor.STATS) {
-                    options.add(new ListPickerScreen.Option(statLabel(id) + " [minecraft:" + id + "]", statLabel(id)));
+                    options.add(new ListPickerScreen.Option(statLabel(id), statLabel(id), "minecraft:" + id));
                 }
                 options.sort(java.util.Comparator.comparing(ListPickerScreen.Option::label));
                 net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(

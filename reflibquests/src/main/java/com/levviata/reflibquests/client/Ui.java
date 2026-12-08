@@ -8,10 +8,15 @@ package com.levviata.reflibquests.client;
 import java.util.HashMap;
 import java.util.Map;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
+
+import org.lwjgl.opengl.GL11;
 
 import com.levviata.reflib.api.assets.SuppliedAssets;
 import com.levviata.reflib.gui.Rect;
@@ -26,6 +31,22 @@ final class Ui {
     private static final Map<String, Boolean> EXISTS = new HashMap<>();
 
     private Ui() {}
+
+    /**
+     * Draws the screen an overlay sits on, then clears the depth buffer so the overlay is never hidden behind items the
+     * screen behind it rendered. The screen behind is first given the overlay's size, as a window resize only reaches the
+     * screen that is open.
+     */
+    static void drawBehind(GuiScreen back, GuiScreen front, float partialTicks) {
+        if (back == null) {
+            return;
+        }
+        if (back.width != front.width || back.height != front.height) {
+            back.setWorldAndResolution(Minecraft.getMinecraft(), front.width, front.height);
+        }
+        back.drawScreen(-1000, -1000, partialTicks);
+        GlStateManager.clear(GL11.GL_DEPTH_BUFFER_BIT);
+    }
 
     static boolean has(String domain, String path) {
         return QuestArt.available() && EXISTS.computeIfAbsent(domain + ":" + path, k -> SuppliedAssets.read(domain, path) != null);

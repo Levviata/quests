@@ -441,9 +441,7 @@ abstract class SelectorBase<C> extends GuiScreen {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        if (parent != null) {
-            parent.drawScreen(-1000, -1000, partialTicks);
-        }
+        Ui.drawBehind(parent, this, partialTicks);
         drawDefaultBackground();
         Rect win = win();
         int wx = win.x();
