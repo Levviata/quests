@@ -294,6 +294,14 @@ final class TaskRewardScreen extends SettingsScreen {
                         done.accept("minecraft:" + name);
                     }).preselectFluid(extra.get("fluid"), parseLong(extra.get("fluid_amount"), 1000), extra.get("fluid_nbt")));
 
+            Entry fluidNbtRow = text("Fluid NBT", () -> extra.get("fluid_nbt"), v -> extra.put("fluid_nbt", v))
+                    .tip("Only fluids with this data count. Click to edit. Empty accepts any.");
+            fluidNbtRow.plain = true;
+            fluidNbtRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
+                    new QuickNbtScreen(net.minecraft.client.Minecraft.getMinecraft().currentScreen,
+                            extra.get("fluid_nbt").isEmpty() ? "{}" : extra.get("fluid_nbt"),
+                            tag -> done.accept(tag.isEmpty() ? "" : tag.toString())));
+
             String fluidMatch = p.getString("match_components", "default");
             flag("Match Data Components", "match_components", List.of("Default", "Fuzzy", "Exact"),
                     Character.toUpperCase(fluidMatch.charAt(0)) + fluidMatch.substring(1), "Default and Fuzzy: the fluid must contain the task's data. Exact: it must match.");
