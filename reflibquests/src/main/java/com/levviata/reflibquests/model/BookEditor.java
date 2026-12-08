@@ -1922,6 +1922,12 @@ public final class BookEditor {
                     }
                     p = rate == 1000L ? p.without(key) : p.with(key, rate > Integer.MAX_VALUE ? (DataNode) new DataNode.Lng(rate) : new DataNode.Int((int) rate));
                 }
+                case "points" -> {
+                    if (!t.type().equals("xp") || !value.equals("true") && !value.equals("false")) {
+                        return Result.INVALID;
+                    }
+                    p = p.with(key, value.equals("true"));
+                }
                 case "drain_max" -> {
                     if (!t.type().equals("forge_energy") || !value.equals("true") && !value.equals("false")) {
                         return Result.INVALID;

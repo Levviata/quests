@@ -60,7 +60,7 @@ final class TaskRewardScreen extends SettingsScreen {
         switch (type) {
             case "item": return "Item";
             case "custom": return "Custom";
-            case "xp": return "XP Levels";
+            case "xp": return "XP";
             case "dimension": return "Visit Dimension";
             case "stat": return "Stat";
             case "kill": return "Kill Entity";
@@ -189,8 +189,13 @@ final class TaskRewardScreen extends SettingsScreen {
         if (!amount.isEmpty()) {
             number(task != null && (task.type().equals("item") || task.type().equals("kill")) ? "Count" : task != null && task.type().equals("stat") ? "Value"
                     : task != null && task.type().equals("forge_energy") ? "FE / RF"
+                    : task != null && task.type().equals("xp") ? "XP"
                     : task == null && reward.type().equals("item") ? "Count" : "Amount", true, () -> amount,
                     v -> amount = String.valueOf(Math.max(1L, Long.parseLong(v)))).tip("How many are needed (or given).");
+        }
+        if (task != null && task.type().equals("xp")) {
+            flag("Points", "points", List.of("false", "true"), yesNo(p, "points"),
+                    "Off: XP is counted in levels. On: XP is counted in points.");
         }
         if (task != null && task.type().equals("forge_energy")) {
             extra.put("max_input", String.valueOf(task.maxInput()));

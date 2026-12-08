@@ -1594,7 +1594,11 @@ final class QuestBookWidget extends Widget {
                     new MenuItem("Move", "", "lib:down", false, () -> send("move_group", args("id", gid, "by", 1))),
                     new MenuItem("Edit", "", "settings", false, () -> {
                         Chapter parent = group.raw.getString("chapter", "").isEmpty() ? null : ClientQuests.book().chapter(group.raw.getString("chapter", ""));
-                        mc().displayGuiScreen(parent != null ? TextEditScreen.forChapter(parent) : TextEditScreen.forGroup(group));
+                        if (parent != null) {
+                            askText("Chapter", parent.title, 120, name -> send("rename_chapter", args("id", parent.id, "title", name)));
+                        } else {
+                            askText("Chapter Group", group.title, 120, name -> send("rename_group", args("id", gid, "title", name)));
+                        }
                     }),
                     new MenuItem("Quick Edit Properties...", "", "settings", false, () -> openMenu(lastMouseX, lastMouseY,
                             new MenuItem("\"" + RichText.stripCodes(group.title) + "\"", "", "", false, null),
@@ -4833,7 +4837,7 @@ final class QuestBookWidget extends Widget {
             typeItem("Item", "item:diamond", () -> mc().displayGuiScreen(SelectorScreen.items(mc().currentScreen, true,
                     (stack, n) -> add.accept(args("type", "item", "item", itemSpec(stack), "count", n))))),
             typeItem("Custom", "lib:color_hsb", () -> add.accept(args("type", "custom"))),
-            typeItem("XP Levels", "item:experience_bottle", () -> askNumber("XP Levels", 1,
+            typeItem("XP", "item:experience_bottle", () -> askNumber("XP", 1,
                     n -> add.accept(args("type", "xp", "params", args("value", n, "points", false))))),
             typeItem("Visit Dimension", "item:ender_eye", () -> add.accept(args("type", "dimension", "params", args("dimension", "minecraft:the_nether")))),
             typeItem("Stat", "item:iron_sword", () -> add.accept(args("type", "stat", "params", args("stat", "minecraft:mob_kills", "value", 1)))),
@@ -4875,10 +4879,14 @@ final class QuestBookWidget extends Widget {
     }
 
     private static void askText(String title, String initial, java.util.function.Consumer<String> created) {
+        askText(title, initial, 100, created);
+    }
+
+    private static void askText(String title, String initial, int maxLength, java.util.function.Consumer<String> created) {
         ScaledResolution res = new ScaledResolution(mc());
         int px = Mouse.getX() / res.getScaleFactor();
         int py = (mc().displayHeight - Mouse.getY()) / res.getScaleFactor();
-        mc().displayGuiScreen(new NamePrompt(mc().currentScreen, px + 7, py + 12, title, initial, 100, text -> {
+        mc().displayGuiScreen(new NamePrompt(mc().currentScreen, px + 7, py + 12, title, initial, maxLength, text -> {
             if (!text.isBlank()) {
                 created.accept(text.strip());
             }
@@ -5183,7 +5191,7 @@ final class QuestBookWidget extends Widget {
         int ax = x;
         ax = inlineButton(fr, ax, y, "+ Check", false, () -> send("add_task", args("id", quest.id, "type", "checkmark")));
         ax = inlineButton(fr, ax, y, "+ Held item", false, () -> send("add_task", args("id", quest.id, "type", "item")));
-        inlineButton(fr, ax, y, "+ XP level", false, () -> send("add_task", args("id", quest.id, "type", "xp", "params", args("value", 5, "points", false))));
+        inlineButton(fr, ax, y, "+ XP", false, () -> send("add_task", args("id", quest.id, "type", "xp", "params", args("value", 5, "points", false))));
         y += 18;
 
         fr.drawStringWithShadow("Rewards", x, y, 0xFFFFFF);

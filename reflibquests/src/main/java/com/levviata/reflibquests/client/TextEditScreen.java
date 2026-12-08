@@ -20,14 +20,13 @@ import com.levviata.reflib.gui.ReflibScreen;
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflib.gui.Widget;
 import com.levviata.reflib.gui.Widgets;
-import com.levviata.reflibquests.model.Definitions.Chapter;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.net.QuestNet;
 
 @SideOnly(Side.CLIENT)
 final class TextEditScreen extends ReflibScreen {
 
-    private enum Kind { QUEST, CHAPTER_RENAME, CHAPTER_NEW, GROUP_NEW, GROUP_RENAME }
+    private enum Kind { QUEST, CHAPTER_NEW, GROUP_NEW }
 
     private final Kind kind;
     private final String id;
@@ -50,14 +49,6 @@ final class TextEditScreen extends ReflibScreen {
                 new String[] {"Title", "Subtitle", "Description (\\n = new line)"},
                 new String[] {q.title, q.subtitle, String.join("\\n", q.description)},
                 new int[] {120, 120, 2000});
-    }
-
-    static TextEditScreen forChapter(Chapter c) {
-        return new TextEditScreen(Kind.CHAPTER_RENAME, c.id, new String[] {"Chapter name"}, new String[] {c.title}, new int[] {120});
-    }
-
-    static TextEditScreen forGroup(com.levviata.reflibquests.model.Definitions.ChapterGroup g) {
-        return new TextEditScreen(Kind.GROUP_RENAME, g.id, new String[] {"Group name"}, new String[] {g.title}, new int[] {120});
     }
 
     static TextEditScreen newGroup() {
@@ -112,12 +103,6 @@ final class TextEditScreen extends ReflibScreen {
                         .with("subtitle", fields.get(1).text().trim()).with("desc", new DataNode.Lst(lines)));
                 break;
             }
-            case CHAPTER_RENAME:
-                TableEdits.send("rename_chapter", DataNode.Compound.empty().with("id", id).with("title", first));
-                break;
-            case GROUP_RENAME:
-                TableEdits.send("rename_group", DataNode.Compound.empty().with("id", id).with("title", first));
-                break;
             case GROUP_NEW:
                 TableEdits.send("create_group", DataNode.Compound.empty().with("title", first).with("id", RewardTablesScreen.newId()));
                 break;
