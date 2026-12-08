@@ -72,14 +72,14 @@ final class QuestPropertiesScreen extends SettingsScreen {
         initial.putAll(values);
 
         section("Quest");
-        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Name of the quest. Color codes like &6 work.");
+        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title");
         text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("A short line shown under the sections of the quest window.");
         IconPicker.decorate(choice("Icon", ChapterPropertiesScreen.ICON_CHOICES, () -> values.get("icon"), v -> values.put("icon", v))
-                .tip("Icon of the quest. None uses the first task's or reward's icon.")
+                .tip("Custom icon")
                 .defaults("None"), quest.icon);
-        text("Tags", () -> values.get("tags"), v -> values.put("tags", v)).tip("Tags separated by commas, e.g. for styles.").defaults("");
+        text("Tags", () -> values.get("tags"), v -> values.put("tags", v)).defaults("");
         bool("Disable Completion Toast", () -> Boolean.parseBoolean(values.get("disable_toast")), v -> values.put("disable_toast", String.valueOf(v)))
-                .tip("No pop-up when this quest is completed.").defaults("False");
+                .defaults("False");
         section("Quest → Appearance");
         number("Icon Scaling", false, () -> values.get("icon_scale"), v -> values.put("icon_scale", String.valueOf(Math.max(0.0625, Math.min(16.0, Double.parseDouble(v))))))
                 .tip("Separate from the quest's own size").defaults("1.00");

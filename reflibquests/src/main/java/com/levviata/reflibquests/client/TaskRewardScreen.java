@@ -179,13 +179,13 @@ final class TaskRewardScreen extends SettingsScreen {
         initialConsume = consume;
         initialAuto = auto;
 
-        text("Title", () -> title, v -> title = v).tip("Custom name instead of the automatic one. Empty keeps automatic.");
+        text("Title", () -> title, v -> title = v).tip("Custom title");
 
         boolean hasIcon = !p.getCompound("icon").entries().isEmpty();
         iconChoice = ChapterPropertiesScreen.ICON_KEEP;
         IconPicker.decorate(choice("Icon", ChapterPropertiesScreen.ICON_CHOICES, () -> iconChoice, v -> iconChoice = v)
-                .tip("Icon. None keeps the automatic one.").defaults("None"), p.getCompound("icon"));
-        text("Tags", () -> tags, v -> tags = v).tip("Tags, separated by commas.");
+                .tip("Custom icon").defaults("None"), p.getCompound("icon"));
+        text("Tags", () -> tags, v -> tags = v);
         if (!amount.isEmpty()) {
             number(task != null && (task.type().equals("item") || task.type().equals("kill")) ? "Count" : task != null && task.type().equals("stat") ? "Value"
                     : task != null && task.type().equals("forge_energy") ? "FE / RF"
@@ -413,9 +413,8 @@ final class TaskRewardScreen extends SettingsScreen {
         }
         if (task != null) {
             choice("Optional Task", List.of("False", "True"), () -> optional, v -> optional = v)
-                    .tip("Quest can be completed without this task.");
-            flag("Disable Completion Toast", "disable_toast", List.of("False", "True"), yesNo(p, "disable_toast"),
-                    "No pop-up when this task is completed.");
+                    .tip("Also adds \"[Optional Task]\"");
+            flag("Disable Completion Toast", "disable_toast", List.of("False", "True"), yesNo(p, "disable_toast"), "");
             if (task.type().equals("item")) {
                 flag("Task Screen Only", "task_screen_only", List.of("False", "True"), yesNo(p, "task_screen_only"),
                         "Only counts when done through the task screen.");
@@ -426,8 +425,7 @@ final class TaskRewardScreen extends SettingsScreen {
                 String match = p.getString("match_components", "default");
                 flag("Match Data Components", "match_components", List.of("Default", "Fuzzy", "Exact"),
                         Character.toUpperCase(match.charAt(0)) + match.substring(1), "Default and Fuzzy ignore item data. Exact needs it to match.");
-                choice("Consume Items", CONSUME_LABELS, () -> consume, v -> consume = v)
-                        .tip("Default follows the book. True takes the items when handed in.");
+                choice("Consume Items", CONSUME_LABELS, () -> consume, v -> consume = v);
             }
         } else {
             String rt = reward.type();

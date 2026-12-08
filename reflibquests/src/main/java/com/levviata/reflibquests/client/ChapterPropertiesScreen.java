@@ -60,12 +60,12 @@ final class ChapterPropertiesScreen extends SettingsScreen {
         initial.putAll(values);
 
         section("Chapter");
-        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Name of the chapter. Color codes like &6 work.");
+        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title");
         IconPicker.decorate(choice("Icon", ICON_CHOICES, () -> values.get("icon"), v -> values.put("icon", v))
-                .tip("Icon of the chapter. None shows the quests' icons instead.").defaults("None"), chapter.icon);
-        text("Tags", () -> values.get("tags"), v -> values.put("tags", v)).tip("Tags for the chapter, separated by commas.");
+                .tip("Custom icon").defaults("None"), chapter.icon);
+        text("Tags", () -> values.get("tags"), v -> values.put("tags", v));
         text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("Goes under the chapter name. \\n makes a new line.");
-        flag("Disable Completion Toast", "disable_toast", "No pop-up when a quest here is completed.");
+        flag("Disable Completion Toast", "disable_toast", "");
 
         section("Chapter → Appearance");
         number("Min Quest Window Width (default)", true, () -> values.get("min_width"),

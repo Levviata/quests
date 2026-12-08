@@ -1563,9 +1563,9 @@ final class RewardTablesScreen extends GuiScreen {
             initialCrate.put("loot_passive", dropPassive);
             final String initialTags = tagsText;
             section("Reward Table");
-            text("Title", () -> title, v -> title = v).tip("Name shown when a quest uses this table.");
-            IconPicker.decorate(choice("Icon", IconPicker.ICON_CHOICES, () -> iconChoice, v -> iconChoice = v).defaults("None"), t.raw.getCompound("icon"));
-            text("Tags", () -> tagsText, v -> tagsText = v).tip("Tags for the table, separated by commas.");
+            text("Title", () -> title, v -> title = v).tip("Custom title");
+            IconPicker.decorate(choice("Icon", IconPicker.ICON_CHOICES, () -> iconChoice, v -> iconChoice = v).tip("Custom icon").defaults("None"), t.raw.getCompound("icon"));
+            text("Tags", () -> tagsText, v -> tagsText = v);
             number("Empty Weight", false, () -> empty, v -> empty = trim(Math.max(0, Float.parseFloat(v))))
                     .tip("Chance of getting nothing, in the same units as the entry weights.");
             choice("Hide Tooltip", List.of("False", "True"), () -> hideTip, v -> hideTip = v).defaults("False");

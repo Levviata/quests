@@ -70,10 +70,10 @@ final class BookSettingsScreen extends SettingsScreen {
         initial.putAll(values);
 
         section("Quest Book");
-        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Name of the book. Color codes like &6 work.");
+        text("Title", () -> values.get("title"), v -> values.put("title", v)).tip("Custom title");
         IconPicker.decorate(choice("Icon", ChapterPropertiesScreen.ICON_CHOICES, () -> values.get("icon"), v -> values.put("icon", v))
-                .tip("Icon of the book.").defaults("None"), book.settings.getCompound("icon"));
-        text("Tags", () -> values.get("tags"), v -> values.put("tags", v)).tip("Tags for the book, separated by commas.");
+                .tip("Custom icon").defaults("None"), book.settings.getCompound("icon"));
+        text("Tags", () -> values.get("tags"), v -> values.put("tags", v));
         unusedBool("Disable GUI", "disable_gui", "Only players who can edit can open the book.");
         unusedBool("Drop Book on Death", "drop_book_on_death", "Off: the Quest Book stays with the player on death and comes back on respawn. On: it drops like any item.");
         number("Emergency Items Cooldown", true, () -> values.get("emergency_items_cooldown"),
@@ -108,7 +108,7 @@ final class BookSettingsScreen extends SettingsScreen {
                 .tip("Nothing gets claimed automatically, and \"Claim All\" on the reward screen is blocked too\n"
                         + "Handy while building a pack so testers actually read the quests");
         bool("Disable Completion Toast", () -> Boolean.parseBoolean(values.get("disable_toast")),
-                v -> values.put("disable_toast", String.valueOf(v))).tip("No pop-up when any quest is completed.");
+                v -> values.put("disable_toast", String.valueOf(v)));
 
         section("Quest Book \u2192 Theme");
         List<Themes.Entry> themes = Themes.choices(true);

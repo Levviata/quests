@@ -72,7 +72,7 @@ final class ImagePropertiesScreen extends SettingsScreen {
                 .formatted(v -> {
                     int n = v.isBlank() ? 0 : v.split(",").length;
                     return "[ " + n + " item" + (n == 1 ? "" : "s") + " ]";
-                }).plainText().tip("Tags separated by commas.").defaults("[ 0 items ]");
+                }).plainText().defaults("[ 0 items ]");
         List<String> actions = new java.util.ArrayList<>(ACTIONS);
         if (!ACTION_IDS.contains(values.get("click_type"))) {
             actions.add(values.get("click_type"));
