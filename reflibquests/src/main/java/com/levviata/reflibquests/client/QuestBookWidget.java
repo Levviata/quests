@@ -1094,7 +1094,7 @@ final class QuestBookWidget extends Widget {
         if (!box.contains(mouseX, mouseY)) {
             return List.of();
         }
-        int y = box.y() + 2;
+        int y = box.y() + MENU_TOP;
         for (MenuItem m : menu) {
             y += m.separator() ? 6 : 0;
             if (mouseY >= y && mouseY < y + MENU_ROW) {
@@ -1294,18 +1294,16 @@ final class QuestBookWidget extends Widget {
         buildRows(book, p);
         Rect win = searchWindow();
         Gui.drawRect(bounds.x(), bounds.y(), bounds.x() + bounds.width(), bounds.y() + bounds.height(), 0x99000000);
-        Ui.box(win, Theme.chrome(0xF0252932));
+        Ui.window(win, 20);
         fr.drawStringWithShadow("Select Quest Object", win.x() + 7, win.y() + 7, 0xFFFFFF);
-        Rect close = new Rect(win.x() + win.width() - 16, win.y() + 6, 10, 10);
-        if (!Ui.questsGui("close", close.x(), close.y(), 10, 10, 0xFFFFFFFF)) {
-            fr.drawStringWithShadow("x", close.x() + 2, close.y() + 1, 0xFF5555);
-        }
+        Rect close = new Rect(win.x() + win.width() - 3 - Ui.CLOSE_SIZE, win.y() + 2, Ui.CLOSE_SIZE, Ui.CLOSE_SIZE);
+        Ui.closeButton(close, close.contains(mouseX, mouseY));
         hits.add(new Hit(close, () -> searching = false, "Close"));
         Rect field = new Rect(win.x() + 6, win.y() + 20, win.width() - 26, 14);
         boolean caret = (System.currentTimeMillis() / 500) % 2 == 0;
         RewardTablesScreen.drawFieldText(fr, field, QUERY);
         Rect list = new Rect(win.x() + 6, win.y() + 38, win.width() - 26 - com.levviata.reflib.gui.Metrics.SCROLL_W, win.height() - 44);
-        Gui.drawRect(list.x(), list.y(), list.x() + list.width(), list.y() + list.height(), Theme.color(Tok.FIELD_FILL));
+        Ui.content(list);
         int visible = list.height() / SEARCH_ROW;
         int maxScroll = Math.max(0, searchRows.size() - visible);
         searchScroll = Math.max(0, Math.min(maxScroll, searchScroll));
@@ -1426,8 +1424,7 @@ final class QuestBookWidget extends Widget {
         if (!Ui.icon(Ui.LIBRARY, "textures/icons/info.png", x + 2, y + 24, 16, 16, 0xFFFFFFFF)) {
             fr.drawStringWithShadow("i", x + 8, y + 28, 0x55AAFF);
         }
-        final QuestBook wikiBook = book;
-        hits.add(new Hit(wiki, () -> onLink(wikiBook, new RichText.Click("open_url", "https://go.ftb.team/docs-quests")), "Open Wiki"));
+        hits.add(new Hit(wiki, () -> { }, "Open Wiki"));
 
         int by = bounds.y() + bounds.height() - 26;
         Rect prefs = new Rect(x, by, 20, 20);
@@ -1449,14 +1446,8 @@ final class QuestBookWidget extends Widget {
                 boolean canRedo = ClientQuests.redoCount() > 0 && !TableEdits.hasPending();
                 Rect redo = new Rect(x, by - 88, 20, 20);
                 Rect undo = new Rect(x, by - 66, 20, 20);
-                Ui.vanillaButton(redo, redo.contains(mouseX, mouseY), canRedo);
-                Ui.vanillaButton(undo, undo.contains(mouseX, mouseY), canUndo);
-                if (!Ui.icon(Ui.LIBRARY, "textures/icons/redo.png", redo.x() + 2, redo.y() + 2, 16, 16, canRedo ? 0xFFFFFFFF : 0x66FFFFFF)) {
-                    fr.drawStringWithShadow(">", redo.x() + 7, redo.y() + 6, canRedo ? 0xFFFFFF : 0x666666);
-                }
-                if (!Ui.icon(Ui.LIBRARY, "textures/icons/undo.png", undo.x() + 2, undo.y() + 2, 16, 16, canUndo ? 0xFFFFFFFF : 0x66FFFFFF)) {
-                    fr.drawStringWithShadow("<", undo.x() + 7, undo.y() + 6, canUndo ? 0xFFFFFF : 0x666666);
-                }
+                Ui.historyButton(redo, redo.contains(mouseX, mouseY), canRedo, true);
+                Ui.historyButton(undo, undo.contains(mouseX, mouseY), canUndo, false);
                 hits.add(new Hit(redo, () -> redoEdit(),
                         canRedo ? String.join("\n", ChangeLog.historyTip(false, "Ctrl + Y", ClientQuests.redoLabel())) : "Nothing to redo"));
                 hits.add(new Hit(undo, () -> undoEdit(),
@@ -1474,7 +1465,7 @@ final class QuestBookWidget extends Widget {
                         new MenuItem("Edit Reward Tables", "", "collect_rewards", false,
                                 () -> mc().displayGuiScreen(new RewardTablesScreen(mc().currentScreen))),
                         new MenuItem("Save Now (to Server)", "", "", false, () -> send("save_now", DataNode.Compound.empty())),
-                        new MenuItem("Open Wiki", "", "", false, () -> onLink(wikiBook, new RichText.Click("open_url", "https://go.ftb.team/docs-quests")))), "Settings"));
+                        new MenuItem("Open Wiki", "", "", false, () -> { })), "Settings"));
             }
         }
     }
@@ -1786,9 +1777,7 @@ final class QuestBookWidget extends Widget {
         }, null, rightClick));
         if (isEditing() && c.quests.isEmpty()) {
             Rect cross = new Rect(row.x() + row.width() - 14 - barRoom - (alert ? 10 : 0), row.y() + 2, 10, 10);
-            if (!Ui.questsGui("close", cross.x(), cross.y(), 10, 10, 0xFFFFFFFF)) {
-                fr.drawStringWithShadow("x", cross.x() + 2, cross.y() + 1, 0xFF5555);
-            }
+            Ui.xIcon(cross.x(), cross.y(), 10);
 
         }
         return y + 14;
@@ -3057,7 +3046,6 @@ final class QuestBookWidget extends Widget {
     }
 
     private static String depPopup = "";
-    private static String choiceFor = "";
 
     private static String dependantsOfQuest = "";
     private static int dependantsVersion = -1;
@@ -3497,17 +3485,13 @@ final class QuestBookWidget extends Widget {
             detailScroll = 0;
             descPage = 0;
             depPopup = "";
-            choiceFor = "";
         }
         final int right = r.x() + r.width();
-        Gui.drawRect(r.x(), r.y(), right, r.y() + r.height(), Theme.color(Tok.WINDOW_BORDER));
-        Gui.drawRect(r.x() + 1, r.y() + 1, right - 1, r.y() + r.height() - 1, Theme.chrome(0xF5202329));
         boolean details = QuestRules.detailsVisible(book, p, q);
         UUID me = mc().player == null ? null : mc().player.getUniqueID();
 
         final int bar = 20;
-        Gui.drawRect(r.x() + 1, r.y() + 1, right - 1, r.y() + bar, Theme.chrome(0xFF2A2D35));
-        Gui.drawRect(r.x() + 1, r.y() + bar, right - 1, r.y() + bar + 1, Theme.color(Tok.WINDOW_BORDER));
+        Ui.window(r, bar);
         drawQuestIcon(q, r.x() + 5, r.y() + 3, 14, p.isCompleted(q.id));
         if (inlineOn("title", q)) {
             drawInlineField(fr, r.x() + 24, r.y() + 4, r.width() - 64);
@@ -3538,9 +3522,7 @@ final class QuestBookWidget extends Widget {
         final String qid = q.id;
         hits.add(new Hit(pinBox, () -> QuestNet.togglePin(qid), pinned ? "Stop tracking" : "Track this quest on screen"));
         Rect closeBox = new Rect(right - 15, r.y() + 5, 10, 10);
-        if (!Ui.questsGui("close", closeBox.x(), closeBox.y(), 10, 10, 0xFFFFFFFF)) {
-            fr.drawStringWithShadow("x", closeBox.x() + 2, closeBox.y() + 1, 0xFF5555);
-        }
+        Ui.xIcon(closeBox.x(), closeBox.y(), 10);
         hits.add(new Hit(closeBox, () -> selectedQuest = "", "Close"));
         if (linkFamily(book, q.id).size() > 1) {
             Chapter home = book.chapterOf(q.id);
@@ -3576,7 +3558,7 @@ final class QuestBookWidget extends Widget {
         int rows = Math.max(1, Math.max(taskRows, rewardRows));
         int secH = 18 + rows * 21 + 4;
         int mid = r.x() + r.width() / 2;
-        Gui.drawRect(r.x() + 1, y, right - 1, y + secH, Theme.chrome(0xFF252932));
+        Ui.content(new Rect(r.x() + 1, y, r.width() - 2, secH));
         Gui.drawRect(mid, y, mid + 1, y + secH, Theme.color(Tok.WINDOW_BORDER));
         Gui.drawRect(r.x() + 1, y + secH, right - 1, y + secH + 1, Theme.color(Tok.WINDOW_BORDER));
         boolean hasDeps = !q.dependencies.isEmpty();
@@ -3788,7 +3770,7 @@ final class QuestBookWidget extends Widget {
             tip += ready && !claimed ? "\n§eClick to claim" : "";
             final Reward target = rw;
             final ItemStack recipeOf = rewardStack;
-            Runnable act = ready ? (rw.type().equals("choice") ? () -> choiceFor = choiceFor.equals(target.id()) ? "" : target.id()
+            Runnable act = ready ? (rw.type().equals("choice") ? () -> openChoice(book, q, target)
                     : () -> QuestNet.claim(target.id(), -1))
                     : recipeOf != null && jeiEnabled(book, q) ? () -> JeiBridge.showRecipes(recipeOf) : () -> { };
             final String rewardId = rw.id();
@@ -3865,23 +3847,8 @@ final class QuestBookWidget extends Widget {
                 drawInlineField(fr, r.x() + 6, y + 2, r.width() - 12);
                 y += 18;
             }
-            if (!choiceFor.isEmpty()) {
-                for (Reward rw : q.rewards) {
-                    if (rw.id().equals(choiceFor) && rw.type().equals("choice")) {
-                        RewardTable table = book.tables().get(QuestText.tableId(rw));
-                        if (table != null) {
-                            fr.drawStringWithShadow("Choose one:", r.x() + 7, y + 2, 0xFFAA00);
-                            y += 14;
-                            final Reward owner = rw;
-                            y = choiceButtons(fr, r.x() + 7, y, table, "", index -> {
-                                QuestNet.claim(owner.id(), index);
-                                choiceFor = "";
-                            });
-                        }
-                    }
-                }
-            }
         }
+
         if (details && !q.guidePage.isEmpty()) {
 
             String readMore = "Read more here...";
@@ -3899,7 +3866,7 @@ final class QuestBookWidget extends Widget {
             if (isEditing()) {
 
                 Rect btn = new Rect(mid - 28, rowY, 56, 14);
-                Ui.box(btn, btn.contains(lastMouseX, lastMouseY) ? Theme.chrome(0xFF3A404B) : Theme.chrome(0xFF2C3138));
+                Ui.vanillaButton(btn, btn.contains(lastMouseX, lastMouseY));
                 Ui.questsGui("settings", btn.x() + 5, btn.y() + 3, 8, 8, 0xFFFFFFFF);
                 fr.drawStringWithShadow("Edit", btn.x() + 15, btn.y() + 3, 0xFFFFFF);
                 fr.drawStringWithShadow("\u25BC", btn.x() + 39, btn.y() + 3, 0xFFFFFF);
@@ -3931,7 +3898,7 @@ final class QuestBookWidget extends Widget {
         }
 
         boolean bare = details && q.subtitle.isEmpty() && !q.optional
-                && (q.description.isEmpty() || !isEditing() && !p.isCompleted(q.id) && textHiddenRule(ClientQuests.book(), q)) && choiceFor.isEmpty()
+                && (q.description.isEmpty() || !isEditing() && !p.isCompleted(q.id) && textHiddenRule(ClientQuests.book(), q)) 
                 && !isEditing() && !inlineOn("line", q);
         detailContentHeight = bare ? y - top + bar + 1 : y + 4 - top + bar + 1;
         clip = null;
@@ -3949,7 +3916,7 @@ final class QuestBookWidget extends Widget {
     }
 
     private void pageArrow(FontRenderer fr, Rect box, String icon, String fallback) {
-        Ui.box(box, box.contains(lastMouseX, lastMouseY) ? Theme.chrome(0xFF2E323B) : Theme.chrome(0xFF1F2128));
+        Ui.vanillaButton(box, box.contains(lastMouseX, lastMouseY));
         if (!Ui.icon(Ui.LIBRARY, "textures/icons/" + icon + ".png", box.x() + 4, box.y() + 1, 12, 12, 0xFFFFFFFF)) {
             fr.drawStringWithShadow(fallback, box.x() + 8, box.y() + 4, 0xFFFFFF);
         }
@@ -4032,12 +3999,12 @@ final class QuestBookWidget extends Widget {
         int y = r.y() + 2;
         popupRect = new Rect(x, y, w, h);
         Ui.shadow(popupRect);
-        Ui.box(popupRect, Theme.color(Tok.POPUP_FILL));
+        Ui.popup(popupRect);
         int ry = y + 2;
         for (LinkEntry e : family) {
             Rect row = new Rect(x + 1, ry, w - 2, MENU_ROW);
             boolean hover = row.contains(lastMouseX, lastMouseY);
-            drawQuestIcon(q, x + 6, ry + 1, 12, false);
+            drawQuestIcon(q, x + 6, ry + 1, Ui.rowIcon(MENU_ROW), false);
             String head = title + ": ";
             fr.drawStringWithShadow(head, x + 22, ry + 4, hover ? 0xFFFF55 : 0xFFFFFF);
             fr.drawStringWithShadow(chapterName(e.chapter()), x + 22 + fr.getStringWidth(head), ry + 4, 0xFFFF55);
@@ -4194,7 +4161,7 @@ final class QuestBookWidget extends Widget {
         int x = depPopup.equals("deps") ? r.x() + 14 : r.x() + r.width() - w - 14;
         int y = r.y() + 44;
         popupRect = new Rect(x, y, w, h);
-        Ui.box(popupRect, Theme.chrome(0xF2202329));
+        Ui.popup(popupRect);
         int ly = y + 4;
         for (Quest d : list) {
             Rect row = new Rect(x + 1, ly - 1, w - 2, 13);
@@ -4221,14 +4188,14 @@ final class QuestBookWidget extends Widget {
     private int pageControls(FontRenderer fr, int x, int y, int pages) {
         String label = "Page " + (descPage + 1) + "/" + pages;
         int bw = 14;
-        rect(x, y, bw, 12, descPage > 0 ? Theme.chrome(0xFF3A3A55) : Theme.chrome(0xFF25252F));
+        Ui.vanillaButton(new Rect(x, y, bw, 12), descPage > 0 && new Rect(x, y, bw, 12).contains(lastMouseX, lastMouseY), descPage > 0);
         fr.drawString("<", x + 4, y + 2, 0xFFFFFF);
         if (descPage > 0) {
             addHit(new Rect(x, y, bw, 12), () -> descPage--, null);
         }
         fr.drawString(label, x + bw + 6, y + 2, 0xAAAAAA);
         int nx = x + bw + 12 + fr.getStringWidth(label);
-        rect(nx, y, bw, 12, descPage < pages - 1 ? Theme.chrome(0xFF3A3A55) : Theme.chrome(0xFF25252F));
+        Ui.vanillaButton(new Rect(nx, y, bw, 12), descPage < pages - 1 && new Rect(nx, y, bw, 12).contains(lastMouseX, lastMouseY), descPage < pages - 1);
         fr.drawString(">", nx + 4, y + 2, 0xFFFFFF);
         if (descPage < pages - 1) {
             addHit(new Rect(nx, y, bw, 12), () -> descPage++, null);
@@ -4928,11 +4895,11 @@ final class QuestBookWidget extends Widget {
     private Rect menuRect(List<MenuItem> items) {
         FontRenderer fr = mc().fontRenderer;
         int w = 40;
-        int h = 4;
+        int h = 2 * MENU_TOP;
         for (MenuItem m : items) {
             int icon = m.icon().isEmpty() && m.action() != null ? 0 : 16;
             int shortcut = m.shortcut().isEmpty() ? 0 : fr.getStringWidth(m.shortcut()) + 10;
-            w = Math.max(w, icon + fr.getStringWidth(m.label()) + shortcut + 16);
+            w = Math.max(w, icon + fr.getStringWidth(m.label()) + shortcut + 16 + 2 * (MENU_SIDE - 1));
             h += MENU_ROW + (m.separator() ? 6 : 0);
         }
         int x = Math.min(menuX, bounds.x() + bounds.width() - w - 2);
@@ -4941,6 +4908,17 @@ final class QuestBookWidget extends Widget {
     }
 
     private static final int MENU_ROW = 13;
+    /** The hotbar frame takes 3 pixels inside the menu; the rows start 3 pixels in from the sides. */
+    private static final int MENU_SIDE = Ui.FRAME;
+    /** The first row starts one pixel below the frame, and the last row ends one pixel above it. */
+    private static final int MENU_TOP = Ui.FRAME + 1;
+
+    /** The random glass pane behind the open menu, rolled each time a menu opens. */
+    private final Glass.Pick menuGlass = new Glass.Pick();
+    private List<MenuItem> menuGlassFor = List.of();
+
+    /** The glass pane under the keyboard-highlighted row of the open menu. */
+    private final Glass.Pick menuPane = new Glass.Pick();
 
     private void drawMenu(FontRenderer fr, int mouseX, int mouseY) {
         if (menu.isEmpty()) {
@@ -4948,21 +4926,27 @@ final class QuestBookWidget extends Widget {
         }
         Rect box = menuRect(menu);
         Ui.shadow(box);
-        Ui.box(box, Theme.color(Tok.POPUP_FILL));
-        int y = box.y() + 2;
+        if (menuGlassFor != menu) {
+            menuGlassFor = menu;
+            menuGlass.roll();
+        }
+        Ui.glassPanel(box, menuGlass);
+        int y = box.y() + MENU_TOP;
         for (MenuItem m : menu) {
             if (m.separator()) {
-                Gui.drawRect(box.x() + 3, y + 2, box.x() + box.width() - 3, y + 4, 0xFF7C818C);
+                Gui.drawRect(box.x() + MENU_SIDE, y + 2, box.x() + box.width() - MENU_SIDE, y + 4, 0xFF7C818C);
                 y += 6;
             }
-            Rect row = new Rect(box.x() + 1, y, box.width() - 2, MENU_ROW);
+            Rect row = new Rect(box.x() + MENU_SIDE, y, box.width() - 2 * MENU_SIDE, MENU_ROW);
             boolean off = m.icon().endsWith("@off");
             boolean keyed = menuCursorFor == menu && menu.indexOf(m) == menuCursor;
             boolean hover = m.action() != null && !off && (row.contains(mouseX, mouseY) || keyed);
-            if (hover) {
+            if (keyed && hover) {
+                Ui.keyHighlight(row, menuPane, menu.indexOf(m), 1);
+            } else if (hover) {
                 com.levviata.reflib.gui.Draw.hoverOverlay(row);
             }
-            int tx = box.x() + 6;
+            int tx = row.x() + 5;
             if (m.action() == null) {
                 tx += 16;
             } else if (!m.icon().isEmpty()) {
@@ -4978,31 +4962,31 @@ final class QuestBookWidget extends Widget {
                 if (iconName.startsWith("item:")) {
                     net.minecraft.item.Item menuItem = net.minecraft.item.Item.getByNameOrId(iconName.substring(5));
                     if (menuItem != null) {
-                        drawItem(new ItemStack(menuItem), tx, y + 1, 0.75f);
+                        drawItem(new ItemStack(menuItem), tx, y + 1, 0.6875f);
                     }
                 } else if (iconName.equals("sprite:energy")) {
-                    QuestArt.fluid(QuestText.ENERGY_ICON.getStill(), tx + 1, y + 3, 10, iconColor);
+                    QuestArt.fluid(QuestText.ENERGY_ICON.getStill(), tx + 1, y + 2, 9, iconColor);
                 } else if (iconName.startsWith("task:")) {
                     if (iconName.equals("task:tank")) {
-                        QuestArt.fluid(net.minecraftforge.fluids.FluidRegistry.WATER.getStill(), tx + 1, y + 3, 10, iconColor);
+                        QuestArt.fluid(net.minecraftforge.fluids.FluidRegistry.WATER.getStill(), tx + 1, y + 2, 9, iconColor);
                     }
-                    if (!Ui.icon(Ui.QUESTS, "textures/tasks/" + iconName.substring(5) + ".png", tx, y + 2, 12, 12, iconColor)) {
-                        drawItem(new ItemStack(net.minecraft.init.Items.BUCKET), tx, y + 1, 0.75f);
+                    if (!Ui.icon(Ui.QUESTS, "textures/tasks/" + iconName.substring(5) + ".png", tx, y + 1, Ui.rowIcon(MENU_ROW), Ui.rowIcon(MENU_ROW), iconColor)) {
+                        drawItem(new ItemStack(net.minecraft.init.Items.BUCKET), tx, y + 1, 0.6875f);
                     }
                 } else if (iconName.startsWith("gui:")) {
-                    Ui.icon(Ui.LIBRARY, "textures/gui/" + iconName.substring(4) + ".png", tx, y + 2, 12, 12, iconColor);
+                    Ui.icon(Ui.LIBRARY, "textures/gui/" + iconName.substring(4) + ".png", tx, y + 1, Ui.rowIcon(MENU_ROW), Ui.rowIcon(MENU_ROW), iconColor);
                 } else if (iconName.startsWith("paste:")) {
-                    Ui.plus(iconName.substring(6), tx, y + 2, 12);
+                    Ui.plus(iconName.substring(6), tx, y + 1, Ui.rowIcon(MENU_ROW));
                 } else if (iconName.startsWith("lib:")) {
-                    Ui.icon(Ui.LIBRARY, "textures/icons/" + iconName.substring(4) + ".png", tx, y + 2, 12, 12, iconColor);
+                    Ui.icon(Ui.LIBRARY, "textures/icons/" + iconName.substring(4) + ".png", tx, y + 1, Ui.rowIcon(MENU_ROW), Ui.rowIcon(MENU_ROW), iconColor);
                 } else {
-                    Ui.questsGui(iconName, tx, y + 2, 12, 12, iconColor);
+                    Ui.questsGui(iconName, tx, y + 1, Ui.rowIcon(MENU_ROW), Ui.rowIcon(MENU_ROW), iconColor);
                 }
                 tx += 16;
             }
             fr.drawStringWithShadow(m.label(), tx, y + 4, off ? 0x8A8D96 : hover ? Ui.HOVER_TEXT : 0xFFFFFF);
             if (!m.shortcut().isEmpty()) {
-                fr.drawString(m.shortcut(), box.x() + box.width() - fr.getStringWidth(m.shortcut()) - 5, y + 4, 0x6F7384);
+                fr.drawString(m.shortcut(), row.x() + row.width() - fr.getStringWidth(m.shortcut()) - 5, y + 4, 0x6F7384);
             }
             y += MENU_ROW;
         }
@@ -5108,7 +5092,15 @@ final class QuestBookWidget extends Widget {
         int w = fr.getStringWidth(label) + 8;
         Rect r = new Rect(x, y, w, 12);
         boolean hover = r.contains(lastMouseX, lastMouseY);
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), hover ? 0xFF6B6B8F : on ? 0xFF3C7A46 : Theme.chrome(0xFF4A4A68));
+        if ("x".equals(label)) {
+            Ui.closeButton(r, hover);
+            addHit(r, action, null);
+            return x + w + 3;
+        }
+        Ui.vanillaButton(r, hover);
+        if (on) {
+            Gui.drawRect(r.x() + 1, r.y() + 1, r.x() + r.width() - 1, r.y() + r.height() - 1, 0x663C7A46);
+        }
         fr.drawStringWithShadow(label, x + 4, y + 2, 0xFFFFFF);
         addHit(r, action, null);
         return x + w + 3;
@@ -5121,8 +5113,7 @@ final class QuestBookWidget extends Widget {
             propsScroll = 0;
         }
         Rect r = propsRect();
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Theme.chrome(0xF2101018));
-        Gui.drawRect(r.x(), r.y(), r.x() + 1, r.y() + r.height(), 0xFFB07020);
+        Ui.window(r, 0);
         clip = r;
         int x = r.x() + 8;
         int w = r.width() - 16;
@@ -5234,6 +5225,24 @@ final class QuestBookWidget extends Widget {
     }
 
     /** The buttons of a choice reward, by weight group and then the groupless entries. Returns where they end. */
+    /** Opens the window that offers the entries of a choice reward: one is selected and then claimed. */
+    private void openChoice(QuestBook book, Quest q, Reward rw) {
+        RewardTable table = book.tables().get(QuestText.tableId(rw));
+        if (table == null || table.entries.isEmpty()) {
+            return;
+        }
+        List<ItemStack> icons = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (WeightedReward wr : table.entries) {
+            ItemStack icon = RewardsScreen.rewardIcon(wr.reward());
+            icons.add(icon == null || icon.isEmpty() ? new ItemStack(net.minecraft.init.Blocks.CHEST) : icon);
+            labels.add(QuestText.reward(wr.reward()));
+        }
+        final String owner = rw.id();
+        mc().displayGuiScreen(ValidItemsScreen.forChoosing(mc().currentScreen, QuestText.title(q), icons, labels,
+                index -> QuestNet.claim(owner, index)));
+    }
+
     private int choiceButtons(FontRenderer fr, int x, int y, RewardTable table, String prefix, java.util.function.IntConsumer claim) {
         boolean grouped = false;
         for (WeightGroup g : table.groups) {
@@ -5274,7 +5283,7 @@ final class QuestBookWidget extends Widget {
         int w = fr.getStringWidth(label) + 10;
         Rect r = new Rect(x, y, w, 12);
         boolean hover = r.contains(lastMouseX, lastMouseY);
-        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), hover ? 0xFF6B6B8F : Theme.chrome(0xFF4A4A68));
+        Ui.vanillaButton(r, hover);
         fr.drawStringWithShadow(label, x + 5, y + 2, 0xFFFFFF);
         addHit(r, action, null);
         return y + 15;
@@ -5439,7 +5448,7 @@ final class QuestBookWidget extends Widget {
             menu = List.of();
             Rect box = menuRect(open);
             if (box.contains(mouseX, mouseY) && button == 0) {
-                int y = box.y() + 2;
+                int y = box.y() + MENU_TOP;
                 for (MenuItem m : open) {
                     y += m.separator() ? 6 : 0;
                     if (mouseY >= y && mouseY < y + MENU_ROW) {

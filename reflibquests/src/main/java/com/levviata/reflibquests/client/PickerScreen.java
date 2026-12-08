@@ -69,6 +69,7 @@ abstract class PickerScreen<T> extends GuiScreen {
 
     /** The row the keyboard has highlighted, or -1 while only the mouse is in use. */
     private int cursor = -1;
+    private final Glass.Pick cursorPane = new Glass.Pick();
 
     @Override
     public boolean doesGuiPauseGame() {
@@ -106,9 +107,7 @@ abstract class PickerScreen<T> extends GuiScreen {
         Rect field = new Rect(win.x() + Metrics.PAD, win.y() + 20, win.width() - 34, 14);
         Ui.field(field, search, true, null);
         Rect close = new Rect(win.x() + win.width() - 22, win.y() + 18, 16, 16);
-        if (!Ui.questsGui("close", close.x() + 2, close.y() + 2, 12, 12, 0xFFFFFFFF)) {
-            fontRenderer.drawStringWithShadow("x", close.x() + 5, close.y() + 4, 0xFFFF5555);
-        }
+        Ui.closeButton(close, close.contains(mouseX, mouseY));
         hits.add(new Object[] {close, (Runnable) () -> mc.displayGuiScreen(parent)});
 
         String needle = search.text().toLowerCase(Locale.ROOT).strip();
@@ -126,12 +125,10 @@ abstract class PickerScreen<T> extends GuiScreen {
                 continue;
             }
             Rect row = new Rect(list.x(), y, rowWidth, rowH);
-            if (row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY)) {
-                Draw.hoverOverlay(row);
-            }
             if (i == cursor) {
+                Ui.keyHighlight(row, cursorPane, i, 1);
+            } else if (row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY)) {
                 Draw.hoverOverlay(row);
-                Draw.selectionRim(row, Ui.palette().focus(), 1);
             }
             drawRow(row, entry);
             hits.add(new Object[] {RewardTablesScreen.clip(row, list), (Runnable) () -> {

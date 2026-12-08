@@ -93,4 +93,13 @@ class ThemeFileTest {
             assertEquals(!t.ftb, Tok.isOurs(t.key), t.key);
         }
     }
+
+    @Test
+    void glassPanesStartAtPlainGlassAndTheSinglePaneIsEmpty() {
+        assertEquals("minecraft:textures/blocks/glass.png", Tok.GLASS_0.fallback);
+        assertEquals("minecraft:textures/blocks/glass_black.png", Tok.GLASS_15.fallback);
+        assertEquals("", Tok.GLASS_SINGLE.fallback);
+        assertEquals("1", Tok.GLASS_RANGE_MIN.fallback);
+        assertEquals("15", Tok.GLASS_RANGE_MAX.fallback);
+    }
 }

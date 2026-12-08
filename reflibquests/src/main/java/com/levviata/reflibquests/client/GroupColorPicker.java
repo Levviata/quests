@@ -64,7 +64,7 @@ final class GroupColorPicker extends GuiScreen {
         net.minecraft.client.renderer.GlStateManager.pushMatrix();
         net.minecraft.client.renderer.GlStateManager.translate(0, 0, 300);
         Ui.shadow(b);
-        Ui.box(b, Theme.color(Tok.POPUP_FILL));
+        Ui.popup(b);
         for (int i = 0; i < COLORS.length; i++) {
             Rect c = cell(b, i);
             if (c.contains(mouseX, mouseY)) {

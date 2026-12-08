@@ -381,8 +381,15 @@ final class Ui {
         net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
         int v = 46 + (!enabled ? 0 : hover ? 2 : 1) * 20;
         int half = r.width() / 2;
-        GUI.drawTexturedModalRect(r.x(), r.y(), 0, v, half, r.height());
-        GUI.drawTexturedModalRect(r.x() + half, r.y(), 200 - (r.width() - half), v, r.width() - half, r.height());
+        int rest = r.width() - half;
+        // Shorter than the sprite: its top rows, then its bottom three rows (the shadow edge), so the edge is never cut off.
+        int top = r.height() >= 20 ? r.height() : Math.max(1, r.height() - 3);
+        GUI.drawTexturedModalRect(r.x(), r.y(), 0, v, half, top);
+        GUI.drawTexturedModalRect(r.x() + half, r.y(), 200 - rest, v, rest, top);
+        if (r.height() < 20 && r.height() > 3) {
+            GUI.drawTexturedModalRect(r.x(), r.y() + top, 0, v + 17, half, 3);
+            GUI.drawTexturedModalRect(r.x() + half, r.y() + top, 200 - rest, v + 17, rest, 3);
+        }
     }
 
     /** The shared controls' palette, filled from the theme so a theme that recolours buttons or text recolours every screen. */
@@ -481,6 +488,10 @@ final class Ui {
         com.levviata.reflib.gui.Draw.scrollbar(inner, offset, view, content, palette(), dragging);
         return com.levviata.reflib.gui.Metrics.thumbHeight(view, content, inner.height());
     }
+
+    /** The size of the Accept and Cancel buttons of every window. */
+    static final int DIALOG_W = 65;
+    static final int DIALOG_H = 20;
 
     /** The text colour of a hovered menu entry or dialog button label, the same everywhere. */
     static final int HOVER_TEXT = 0xFFFFFF55;
@@ -749,6 +760,102 @@ final class Ui {
 
     private static int tileSize() {
         return 32;
+    }
+
+    /** The undo or redo button every window uses: a 20 pixel themed button holding the arrow icon, or a character when it is missing. */
+    static void historyButton(Rect r, boolean hover, boolean enabled, boolean redo) {
+        vanillaButton(r, hover, enabled);
+        int tint = enabled ? 0xFFFFFFFF : 0x66FFFFFF;
+        if (!icon(LIBRARY, "textures/icons/" + (redo ? "redo" : "undo") + ".png", r.x() + 2, r.y() + 2, 16, 16, tint)) {
+            net.minecraft.client.Minecraft.getMinecraft().fontRenderer.drawStringWithShadow(redo ? ">" : "<", r.x() + 7, r.y() + 6,
+                    enabled ? 0xFFFFFF : 0x777777);
+        }
+    }
+
+    /**
+     * One inventory slot, as a vanilla inventory draws it: the slot of the chest screen's texture (an 18 pixel square cut out of
+     * it), or the whole of another texture the theme names, or a flat bevelled slot when the theme names none.
+     */
+    static void slot(Rect r) {
+        ResourceLocation tex = Theme.texture(Tok.SLOT_TEXTURE);
+        if (tex == null) {
+            Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), 0xFF8B8B8B);
+            bevel(r, 0xFF373737, 0xFFFFFFFF);
+            return;
+        }
+        boolean chest = "textures/gui/container/generic_54.png".equals(tex.getPath()) && "minecraft".equals(tex.getNamespace());
+        double u0 = chest ? 7 / 256.0 : 0;
+        double v0 = chest ? 17 / 256.0 : 0;
+        double u1 = chest ? 25 / 256.0 : 1;
+        double v1 = chest ? 35 / 256.0 : 1;
+        net.minecraft.client.Minecraft.getMinecraft().getTextureManager().bindTexture(tex);
+        net.minecraft.client.renderer.GlStateManager.enableTexture2D();
+        net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
+        slice(r.x(), r.y(), r.width(), r.height(), u0, v0, u1, v1);
+    }
+
+    /** The highlight of the slot under the mouse, as a vanilla inventory draws it: the 16 pixels inside the slot go translucent white. */
+    static void slotHover(Rect r) {
+        Gui.drawRect(r.x() + 1, r.y() + 1, r.x() + r.width() - 1, r.y() + r.height() - 1, 0x80FFFFFF);
+    }
+
+    /** The 16 pixel square every closing control is: the themed button with the close icon in it. */
+    static final int CLOSE_SIZE = 16;
+
+    /**
+     * The X every closing or removing control uses, as a button in the theme's button style with the close icon centred in it.
+     * Where the jar has no close icon the icon is an "x" character.
+     */
+    static void closeButton(Rect r, boolean hover) {
+        vanillaButton(r, hover);
+        int s = Math.max(6, Math.min(12, Math.min(r.width(), r.height()) - 4));
+        xIcon(r.x() + (r.width() - s) / 2, r.y() + (r.height() - s) / 2, s);
+    }
+
+    /** The close icon alone, {@code size} pixels, or an "x" character in its place. */
+    static void xIcon(int x, int y, int size) {
+        if (!questsGui("close", x, y, size, size, 0xFFFFFFFF)) {
+            net.minecraft.client.gui.FontRenderer fr = net.minecraft.client.Minecraft.getMinecraft().fontRenderer;
+            fr.drawStringWithShadow("x", x + (size - fr.getStringWidth("x")) / 2f, y + (size - 8) / 2f, 0xFFFF5555);
+        }
+    }
+
+    /** The mark on the keyboard-highlighted cell or row: a glass pane that is rolled again when the highlight moves, and the themed rim. */
+    static void keyHighlight(Rect r, Glass.Pick pick, int index, int rim) {
+        Glass.fill(r, pick.forIndex(index), com.levviata.reflib.gui.Palette.HOVER_OVERLAY);
+        com.levviata.reflib.gui.Draw.selectionRim(r, Theme.color(Tok.SELECTION_RIM), rim);
+    }
+
+    /** A frame drawn on the inside edge of {@code r}, for a panel that sits inside a window and has no room outside it. */
+    static boolean frameInside(Rect r) {
+        if (r.width() <= 2 * FRAME || r.height() <= 2 * FRAME) {
+            return false;
+        }
+        return frame(new Rect(r.x() + FRAME, r.y() + FRAME, r.width() - 2 * FRAME, r.height() - 2 * FRAME));
+    }
+
+    /** A panel inside a window: a glass pane for its background and the hotbar frame on its inside edge. */
+    static void glassPanel(Rect r, Glass.Pick pick) {
+        Glass.fill(r, pick.pane(), Theme.color(Tok.PANEL_FILL));
+        if (!frameInside(r)) {
+            outline(r, Theme.color(Tok.WINDOW_BORDER));
+        }
+    }
+
+    /** The box of a menu or popup in the theme's look: the window texture with the box border, or the theme's popup fill. */
+    static void popup(Rect r) {
+        ResourceLocation body = Theme.texture(Tok.WINDOW_TEXTURE);
+        if (body == null) {
+            box(r, Theme.color(Tok.POPUP_FILL));
+            return;
+        }
+        QuestArt.tile(body, r.x(), r.y(), r.width(), r.height(), tileSize(), Theme.color(Tok.WINDOW_TINT));
+        outline(r, Theme.color(Tok.BOX_BORDER));
+    }
+
+    /** The side of an icon in a menu row of {@code rowHeight}: one pixel of the row stays free above and below it. */
+    static int rowIcon(int rowHeight) {
+        return rowHeight - 2;
     }
 
     static void shadow(Rect r) {

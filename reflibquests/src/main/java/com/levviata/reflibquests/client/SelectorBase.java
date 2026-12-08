@@ -55,28 +55,35 @@ abstract class SelectorBase<C> extends GuiScreen {
     /** What the frame holds: the cells on the left, the scroll bar on the right. */
     static final Rect GRID0 = new Rect(FRAME0.x() + 1, FRAME0.y() + 1, 165, FRAME0.height() - 2);
     static final Rect TRACK0 = new Rect(GRID0.x() + GRID0.width(), FRAME0.y() + 1, com.levviata.reflib.gui.Metrics.SCROLL_W, FRAME0.height() - 2);
-    static final Rect ACCEPT0 = new Rect(50, FRAME0.y() + FRAME0.height() + GAP, 62, 20);
-    static final Rect CANCEL0 = new Rect(117, FRAME0.y() + FRAME0.height() + GAP, 62, 20);
+    static final Rect ACCEPT0 = new Rect(44, FRAME0.y() + FRAME0.height() + GAP, Ui.DIALOG_W, Ui.DIALOG_H);
+    static final Rect CANCEL0 = new Rect(114, FRAME0.y() + FRAME0.height() + GAP, Ui.DIALOG_W, Ui.DIALOG_H);
 
     static int text() {
         return Theme.color(Tok.TEXT);
     }
 
-    static int bg() {
-        return Theme.chrome(0xFF3B4252);
-    }
-
+    /** The fill behind a cell or the showcase where the theme has no glass: the theme's panel fill. */
     static int panel() {
-        return Theme.chrome(0xFF2E3440);
+        return Theme.color(Tok.PANEL_FILL);
     }
 
+    /** The shadow edge of a bevel: the theme's box border. */
     static int dark() {
-        return Theme.chrome(0xFF1C1F27);
+        return Theme.color(Tok.BOX_BORDER);
     }
 
+    /** The lit edge of a bevel: the panel fill lifted towards white. */
     static int light() {
-        return Theme.chrome(0xFF495366);
+        int c = Theme.color(Tok.PANEL_FILL);
+        return 0xFF000000 | lift(c >> 16 & 255) << 16 | lift(c >> 8 & 255) << 8 | lift(c & 255);
     }
+
+    private static int lift(int channel) {
+        return channel + (255 - channel) * 3 / 10;
+    }
+
+    /** The glass pane under the keyboard-highlighted cell, rolled again whenever the highlight moves. */
+    private final Glass.Pick cursorPane = new Glass.Pick();
 
     protected final GuiScreen parent;
     protected final TextEditor search = new TextEditor("", 60);
@@ -447,7 +454,8 @@ abstract class SelectorBase<C> extends GuiScreen {
 
         if (showPreview()) {
             Rect p = at(win, PREVIEW);
-            box(p.x(), p.y(), p.width(), p.height(), panel(), dark(), light());
+            Glass.fill(p, Glass.pane(Glass.PLAIN), panel());
+            Ui.bevel(p, light(), dark());
             drawPreview(p);
         }
 
@@ -475,13 +483,15 @@ abstract class SelectorBase<C> extends GuiScreen {
                 C cell = list.get(index);
                 int cx = wx + 5 + c * CELL;
                 int cy = view.y() + 1 + r * CELL - scroll;
-                box(cx, cy, CELL, CELL, panel(), dark(), light());
-                drawCell(cell, cx, cy);
+                Rect cellBox = new Rect(cx, cy, CELL, CELL);
+                boolean over = view.contains(mouseX, mouseY) && cellBox.contains(mouseX, mouseY);
+                Ui.slot(cellBox);
                 if (index == cursor) {
-                    com.levviata.reflib.gui.Draw.selectionRim(new Rect(cx, cy, CELL, CELL), Ui.palette().focus(), 2);
+                    Ui.keyHighlight(cellBox, cursorPane, index, 2);
                 }
-                if (view.contains(mouseX, mouseY) && mouseX >= cx && mouseX < cx + CELL && mouseY >= cy && mouseY < cy + CELL) {
-                    Gui.drawRect(cx + 1, cy + 1, cx + CELL - 1, cy + CELL - 1, 0x40FFFFFF);
+                drawCell(cell, cx, cy);
+                if (over) {
+                    Ui.slotHover(cellBox);
                     hovered = cell;
                 }
             }

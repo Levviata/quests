@@ -25,7 +25,7 @@ import com.levviata.reflibquests.net.QuestNet;
 final class ValidItemsScreen extends GuiScreen {
 
     private static final int CELL = 36;
-    private static final int COLUMNS = 4;
+    private static final int MAX_COLUMNS = 5;
     private static final int PAD = 5;
     private static final int TITLE = 21;
     private static final int BUTTON_H = 20;
@@ -37,24 +37,37 @@ final class ValidItemsScreen extends GuiScreen {
     private final boolean canSubmit;
 
     private final java.util.function.IntConsumer picker;
+    /** The text of each entry's tooltip when the window is choosing a reward, null otherwise. */
+    private final List<String> labels;
+    /** The entry picked in a choosing window, or -1: it is only claimed once the person confirms. */
+    private int selected = -1;
+    private final Glass.Pick selectedPane = new Glass.Pick();
     private int scroll;
     private int maxScrollNow;
     private final DragScroll gridDrag = new DragScroll();
     private int pendingIndex = -1;
     /** The item the keyboard has highlighted, or -1 while only the mouse is in use. */
     private int cursor = -1;
+    private final Glass.Pick cursorPane = new Glass.Pick();
     private boolean barDragging;
 
     ValidItemsScreen(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit) {
-        this(parent, title, stacks, taskId, canSubmit, null);
+        this(parent, title, stacks, taskId, canSubmit, null, null);
+    }
+
+    /** The window that offers the entries of a choice reward: one is selected, then confirmed. {@code picker} gets its index. */
+    static ValidItemsScreen forChoosing(GuiScreen parent, String title, List<ItemStack> stacks, List<String> labels,
+            java.util.function.IntConsumer picker) {
+        return new ValidItemsScreen(parent, title, stacks, "", false, picker, labels);
     }
 
     static ValidItemsScreen forCopying(GuiScreen parent, String title, List<ItemStack> stacks, java.util.function.IntConsumer picker) {
-        return new ValidItemsScreen(parent, title, stacks, "", false, picker);
+        return new ValidItemsScreen(parent, title, stacks, "", false, picker, null);
     }
 
     private ValidItemsScreen(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit,
-            java.util.function.IntConsumer picker) {
+            java.util.function.IntConsumer picker, List<String> labels) {
+        this.labels = labels;
         this.parent = parent;
         this.title = title;
         this.stacks = stacks;
@@ -63,8 +76,28 @@ final class ValidItemsScreen extends GuiScreen {
         this.picker = picker;
     }
 
+    private boolean choosing() {
+        return labels != null;
+    }
+
+    /** Whether Back is the only button: the copying window has no Submit. */
+    private boolean single() {
+        return picker != null && !choosing();
+    }
+
+    /** The columns the grid shows: one per item up to five, so a short list gets a narrow window. */
+    private int columns() {
+        return Math.max(1, Math.min(MAX_COLUMNS, stacks.size()));
+    }
+
+    /** The widest label of the buttons under the grid, plus room around it. */
+    private int buttonMin() {
+        return Math.max(Ui.width(fontRenderer, "Back"), Ui.width(fontRenderer, "Submit")) + 16;
+    }
+
     private Rect window() {
-        int w = COLUMNS * CELL + 2 * PAD + 2 + com.levviata.reflib.gui.Metrics.SCROLL_W;
+        int buttons = single() ? buttonMin() + 2 * PAD : 2 * buttonMin() + 4 + 2 * PAD;
+        int w = Math.max(buttons, columns() * CELL + 2 * PAD + 2 + com.levviata.reflib.gui.Metrics.SCROLL_W);
         int h = Math.min(height - 20, 213);
         return new Rect((width - w) / 2, (height - h) / 2, w, h);
     }
@@ -74,7 +107,7 @@ final class ValidItemsScreen extends GuiScreen {
     }
 
     private Rect back(Rect win) {
-        int bw = picker != null ? win.width() - 2 * PAD : (win.width() - 2 * PAD - 4) / 2;
+        int bw = single() ? win.width() - 2 * PAD : (win.width() - 2 * PAD - 4) / 2;
         return new Rect(win.x() + PAD, win.y() + win.height() - PAD - BUTTON_H, bw, BUTTON_H);
     }
 
@@ -84,7 +117,7 @@ final class ValidItemsScreen extends GuiScreen {
     }
 
     private int cellX(Rect grid, int col) {
-        return grid.x() + (grid.width() - com.levviata.reflib.gui.Metrics.SCROLL_W - COLUMNS * CELL) / 2 + col * CELL;
+        return grid.x() + (grid.width() - com.levviata.reflib.gui.Metrics.SCROLL_W - columns() * CELL) / 2 + col * CELL;
     }
 
     @Override
@@ -100,31 +133,35 @@ final class ValidItemsScreen extends GuiScreen {
         drawDefaultBackground();
         Rect win = window();
         Ui.window(win, TITLE);
-        String head = picker != null ? "Copy which item? " + title : "Items that work for " + title;
+        String head = choosing() ? "Choose one: " + title : picker != null ? "Copy which item? " + title : "Items that work for " + title;
         int headWidth = Math.min(Ui.width(fontRenderer, head), win.width() - 10);
         Ui.drawText(fontRenderer, head, win.x() + win.width() / 2 - headWidth / 2, win.y() + 7, 0xFFFFFFFF, win.width() - 10);
         Rect grid = grid(win);
         Ui.content(grid);
-        int rows = (stacks.size() + COLUMNS - 1) / COLUMNS;
+        int rows = (stacks.size() + columns() - 1) / columns();
         int maxScroll = Math.max(0, rows * CELL - grid.height());
         scroll = Math.max(0, Math.min(maxScroll, scroll));
         maxScrollNow = maxScroll;
         ItemStack hovered = ItemStack.EMPTY;
+        int hoveredIndex = -1;
         ScaledScissor.on(grid);
         RenderHelper.enableGUIStandardItemLighting();
         for (int i = 0; i < stacks.size(); i++) {
-            int x = cellX(grid, i % COLUMNS);
-            int y = grid.y() + (i / COLUMNS) * CELL - scroll;
+            int x = cellX(grid, i % columns());
+            int y = grid.y() + (i / columns()) * CELL - scroll;
             if (y + CELL < grid.y() || y > grid.y() + grid.height()) {
                 continue;
             }
             boolean over = mouseX >= x && mouseX < x + CELL && mouseY >= y && mouseY < y + CELL && grid.contains(mouseX, mouseY);
-            if (i == cursor) {
-                com.levviata.reflib.gui.Draw.selectionRim(new Rect(x + 1, y + 1, CELL - 2, CELL - 2), Ui.palette().focus(), 2);
+            if (i == selected) {
+                Ui.keyHighlight(new Rect(x + 1, y + 1, CELL - 2, CELL - 2), selectedPane, i, 2);
+            } else if (i == cursor) {
+                Ui.keyHighlight(new Rect(x + 1, y + 1, CELL - 2, CELL - 2), cursorPane, i, 2);
             }
             if (over) {
                 com.levviata.reflib.gui.Draw.hoverOverlay(new Rect(x + 1, y + 1, CELL - 2, CELL - 2));
                 hovered = stacks.get(i);
+                hoveredIndex = i;
             }
 
             GlStateManager.pushMatrix();
@@ -145,11 +182,15 @@ final class ValidItemsScreen extends GuiScreen {
         Rect back = back(win);
         Rect submit = submit(win);
         Ui.button(back, "Back", back.contains(mouseX, mouseY));
-        if (picker == null) {
+        if (choosing()) {
+            Ui.button(submit, "Claim", submit.contains(mouseX, mouseY), selected >= 0, false);
+        } else if (picker == null) {
             Ui.button(submit, "Submit", submit.contains(mouseX, mouseY), canSubmit, false);
         }
         GlStateManager.color(1f, 1f, 1f, 1f);
-        if (!hovered.isEmpty()) {
+        if (hoveredIndex >= 0 && choosing()) {
+            drawHoveringText(labels.get(hoveredIndex), mouseX, mouseY);
+        } else if (!hovered.isEmpty()) {
             renderToolTip(hovered, mouseX, mouseY);
         } else if (picker == null && !canSubmit && submit.contains(mouseX, mouseY)) {
             drawHoveringText("Items are detected automatically", mouseX, mouseY);
@@ -168,14 +209,16 @@ final class ValidItemsScreen extends GuiScreen {
             dragBarTo(mouseY);
         } else if (back(win).contains(mouseX, mouseY)) {
             mc.displayGuiScreen(parent);
+        } else if (choosing() && submit(win).contains(mouseX, mouseY)) {
+            confirm();
         } else if (picker == null && submit(win).contains(mouseX, mouseY) && canSubmit) {
             QuestNet.submit(taskId);
             mc.displayGuiScreen(parent);
         } else if (grid.contains(mouseX, mouseY)) {
             int col = (mouseX - cellX(grid, 0)) / CELL;
             int row = (mouseY - grid.y() + scroll) / CELL;
-            int index = row * COLUMNS + col;
-            boolean valid = col >= 0 && col < COLUMNS && index >= 0 && index < stacks.size();
+            int index = row * columns() + col;
+            boolean valid = col >= 0 && col < columns() && index >= 0 && index < stacks.size();
             if (maxScrollNow > 0) {
                 // Dragging the grid scrolls it; the item is only used if the button comes up without a drag.
                 gridDrag.press(mouseY);
@@ -199,8 +242,18 @@ final class ValidItemsScreen extends GuiScreen {
         scroll = com.levviata.reflib.gui.Metrics.offsetForThumb(mouseY - bar.y() - thumb / 2, maxScrollNow, bar.height(), thumb);
     }
 
+    /** Claims the selected entry, if there is one. */
+    private void confirm() {
+        if (selected >= 0 && selected < stacks.size()) {
+            mc.displayGuiScreen(parent);
+            picker.accept(selected);
+        }
+    }
+
     private void activate(int index) {
-        if (picker != null) {
+        if (choosing()) {
+            selected = index;
+        } else if (picker != null) {
             mc.displayGuiScreen(parent);
             picker.accept(index);
         } else {
@@ -240,15 +293,17 @@ final class ValidItemsScreen extends GuiScreen {
         } else if (stacks.isEmpty()) {
             return;
         } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER || keyCode == Keyboard.KEY_SPACE) {
-            if (cursor >= 0 && cursor < stacks.size()) {
+            if (choosing() && cursor == selected && selected >= 0) {
+                confirm();
+            } else if (cursor >= 0 && cursor < stacks.size()) {
                 activate(cursor);
             }
         } else {
-            int step = keyCode == Keyboard.KEY_UP ? -COLUMNS : keyCode == Keyboard.KEY_DOWN ? COLUMNS
+            int step = keyCode == Keyboard.KEY_UP ? -columns() : keyCode == Keyboard.KEY_DOWN ? columns()
                     : keyCode == Keyboard.KEY_LEFT ? -1 : keyCode == Keyboard.KEY_RIGHT ? 1 : 0;
             if (step != 0) {
                 cursor = cursor < 0 ? 0 : Math.max(0, Math.min(stacks.size() - 1, cursor + step));
-                int top = cursor / COLUMNS * CELL;
+                int top = cursor / columns() * CELL;
                 int view = grid(window()).height();
                 scroll = Math.max(Math.min(scroll, top), top + CELL - view);
                 scroll = Math.max(0, Math.min(maxScrollNow, scroll));

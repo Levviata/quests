@@ -83,7 +83,7 @@ final class NamePrompt extends GuiScreen {
         drawDefaultBackground();
         Rect b = box();
         Ui.shadow(b);
-        Ui.box(b, Theme.color(Tok.POPUP_FILL));
+        Ui.popup(b);
         if (title.isEmpty()) {
             RewardTablesScreen.drawFieldText(fontRenderer, new Rect(b.x() + 3, b.y() + 3, b.width() - 6, 12), edit);
         } else {

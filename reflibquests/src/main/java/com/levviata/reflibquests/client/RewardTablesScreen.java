@@ -445,8 +445,8 @@ final class RewardTablesScreen extends GuiScreen {
         }
         scroller.draw();
 
-        Rect cancel = new Rect(win.x() + win.width() - 6 - 90, win.y() + win.height() - 26, 90, 20);
-        Rect accept = new Rect(cancel.x() - 4 - 90, cancel.y(), 90, 20);
+        Rect cancel = new Rect(win.x() + win.width() - 6 - Ui.DIALOG_W, win.y() + win.height() - 26, Ui.DIALOG_W, Ui.DIALOG_H);
+        Rect accept = new Rect(cancel.x() - 4 - Ui.DIALOG_W, cancel.y(), Ui.DIALOG_W, Ui.DIALOG_H);
         boolean overAccept = accept.contains(mouseX, mouseY);
         boolean overCancel = cancel.contains(mouseX, mouseY);
         Ui.dialogButton(accept, true, overAccept);
@@ -457,9 +457,9 @@ final class RewardTablesScreen extends GuiScreen {
         Rect redo = new Rect(undo.x() + 24, accept.y(), 20, 20);
         List<String> historyTip = historyButtons(fr, undo, redo, mouseX, mouseY, hits);
         if (overAccept) {
-            pendingTip = List.of("[⇧ + Enter]");
+            pendingTip = List.of("§7[⇧ + Enter]");
         } else if (overCancel) {
-            pendingTip = List.of("[ESC]");
+            pendingTip = List.of("§7[ESC]");
         } else if (historyTip != null) {
             pendingTip = historyTip;
         }
@@ -484,14 +484,8 @@ final class RewardTablesScreen extends GuiScreen {
     static List<String> historyButtons(FontRenderer fr, Rect undo, Rect redo, int mouseX, int mouseY, List<Object[]> hits) {
         boolean canUndo = TableEdits.canUndoLocal();
         boolean canRedo = TableEdits.canRedoLocal();
-        Ui.vanillaButton(undo, undo.contains(mouseX, mouseY), canUndo);
-        Ui.vanillaButton(redo, redo.contains(mouseX, mouseY), canRedo);
-        if (!Ui.icon(Ui.LIBRARY, "textures/icons/undo.png", undo.x() + 2, undo.y() + 2, 16, 16, canUndo ? 0xFFFFFFFF : 0x66FFFFFF)) {
-            fr.drawStringWithShadow("<", undo.x() + 7, undo.y() + 6, canUndo ? 0xFFFFFF : 0x777777);
-        }
-        if (!Ui.icon(Ui.LIBRARY, "textures/icons/redo.png", redo.x() + 2, redo.y() + 2, 16, 16, canRedo ? 0xFFFFFFFF : 0x66FFFFFF)) {
-            fr.drawStringWithShadow(">", redo.x() + 7, redo.y() + 6, canRedo ? 0xFFFFFF : 0x777777);
-        }
+        Ui.historyButton(undo, undo.contains(mouseX, mouseY), canUndo, false);
+        Ui.historyButton(redo, redo.contains(mouseX, mouseY), canRedo, true);
         hits.add(new Object[] {undo, (Runnable) TableEdits::undoLocal});
         hits.add(new Object[] {redo, (Runnable) TableEdits::redoLocal});
         if (undo.contains(mouseX, mouseY)) {
@@ -981,9 +975,9 @@ final class RewardTablesScreen extends GuiScreen {
             Ui.content(list);
             drawRows(fr, table, list, mouseX, mouseY);
             scroller.draw();
-            Rect back = new Rect(win.x() + win.width() - 6 - 90, win.y() + win.height() - 26, 90, 20);
+            Rect back = new Rect(win.x() + win.width() - 6 - Ui.DIALOG_W, win.y() + win.height() - 26, Ui.DIALOG_W, Ui.DIALOG_H);
             Ui.vanillaButton(back, back.contains(mouseX, mouseY));
-            fr.drawStringWithShadow("Back", back.x() + 45 - fr.getStringWidth("Back") / 2, back.y() + 6, 0xFFFFFF);
+            fr.drawStringWithShadow("Back", back.x() + (back.width() - fr.getStringWidth("Back")) / 2, back.y() + (back.height() - 8) / 2, 0xFFFFFF);
             hits.add(new Object[] {back, (Runnable) () -> mc.displayGuiScreen(parent)});
             hits.add(new Object[] {cog, (Runnable) () -> mc.displayGuiScreen(new TableProperties(this, table()))});
             hits.add(new Object[] {plus, (Runnable) () -> menuOpen = !menuOpen});
@@ -1084,7 +1078,10 @@ final class RewardTablesScreen extends GuiScreen {
         private void drawHeader(FontRenderer fr, WeightGroup g, Rect row, Rect list, boolean target, int mouseX, int mouseY) {
             lines.add(new Line(clip(row, list), g.id(), ""));
             boolean over = row.contains(mouseX, mouseY) && list.contains(mouseX, mouseY) && !scroller.dragging;
-            Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), over || target ? Theme.chrome(0xFF454C5C) : Theme.chrome(0xFF333946));
+            Ui.separator(row);
+            if (over || target) {
+                com.levviata.reflib.gui.Draw.hoverOverlay(row);
+            }
             if (target) {
                 Ui.outline(row, 0xFFFFFFFF);
             }
@@ -1101,10 +1098,7 @@ final class RewardTablesScreen extends GuiScreen {
             if (!Ui.icon(Ui.LIBRARY, "textures/icons/color_rgb.png", palette.x() + 1, palette.y() + 1, 11, 11, 0xFFFFFFFF)) {
                 Gui.drawRect(palette.x() + 3, palette.y() + 3, palette.x() + 10, palette.y() + 10, 0xFF000000 | GroupColorPicker.COLORS[g.color() & 15]);
             }
-            iconButton(fr, remove, mouseX, mouseY, list);
-            if (!Ui.icon(Ui.LIBRARY, "textures/icons/cancel.png", remove.x() + 1, remove.y() + 1, 11, 11, 0xFFFFFFFF)) {
-                fr.drawString("x", remove.x() + 4, remove.y() + 3, 0xFF5555);
-            }
+            Ui.closeButton(remove, remove.contains(mouseX, mouseY) && list.contains(mouseX, mouseY));
 
             String label = "Weight ";
             String value = trim(g.weight());
@@ -1174,13 +1168,17 @@ final class RewardTablesScreen extends GuiScreen {
             }
             Rect del = new Rect(row.x() + row.width() - 4 - 13, row.y() + 6, 13, 13);
             Rect chance = new Rect(del.x() - 4 - 42, row.y() + 5, 42, 15);
-            small(fr, del, "x", mouseX, mouseY, list);
+            Ui.closeButton(del, del.contains(mouseX, mouseY) && list.contains(mouseX, mouseY));
             if (field == Field.ENTRY_WEIGHT && editing.equals(rid)) {
                 drawField(fr, chance, edit);
                 fieldRect = clip(chance, list);
             } else {
                 boolean hover = chance.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
-                Ui.box(chance, hover ? Theme.color(Tok.BUTTON_HOVER) : Theme.color(Tok.FIELD_FILL));
+                Glass.stretch(chance, Glass.pane(Glass.PLAIN), Theme.color(Tok.FIELD_FILL));
+                Ui.outline(chance, Theme.color(Tok.BOX_BORDER));
+                if (hover) {
+                    com.levviata.reflib.gui.Draw.hoverOverlay(chance);
+                }
                 String text = Math.round(10 * WeightGroups.chance(table, w.weight())) / 10.0 + "%";
                 fr.drawString(text, chance.x() + chance.width() / 2 - fr.getStringWidth(text) / 2, chance.y() + 4, 0xFFFFFF);
             }

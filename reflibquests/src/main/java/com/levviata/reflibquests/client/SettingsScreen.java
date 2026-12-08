@@ -526,14 +526,14 @@ abstract class SettingsScreen extends GuiScreen {
             }});
         }
 
-        Rect accept = new Rect(win.x() + win.width() - 5 - 62 - 5 - 62, win.y() + win.height() - 24, 62, 20);
-        Rect cancel = new Rect(win.x() + win.width() - 5 - 62, win.y() + win.height() - 24, 62, 20);
+        Rect accept = new Rect(win.x() + win.width() - 5 - Ui.DIALOG_W - 5 - Ui.DIALOG_W, win.y() + win.height() - 24, Ui.DIALOG_W, Ui.DIALOG_H);
+        Rect cancel = new Rect(win.x() + win.width() - 5 - Ui.DIALOG_W, win.y() + win.height() - 24, Ui.DIALOG_W, Ui.DIALOG_H);
         Ui.dialogButton(accept, true, accept.contains(mouseX, mouseY));
         Ui.dialogButton(cancel, false, cancel.contains(mouseX, mouseY));
-        Rect undo = new Rect(win.x() + 8, win.y() + win.height() - 24, 54, 20);
-        Rect redo = new Rect(win.x() + 66, win.y() + win.height() - 24, 54, 20);
-        Ui.button(undo, "Undo", undo.contains(mouseX, mouseY), !undoStack.isEmpty(), false);
-        Ui.button(redo, "Redo", redo.contains(mouseX, mouseY), !redoStack.isEmpty(), false);
+        Rect undo = new Rect(win.x() + 8, win.y() + win.height() - 24, 20, 20);
+        Rect redo = new Rect(undo.x() + 24, undo.y(), 20, 20);
+        Ui.historyButton(undo, undo.contains(mouseX, mouseY), !undoStack.isEmpty(), false);
+        Ui.historyButton(redo, redo.contains(mouseX, mouseY), !redoStack.isEmpty(), true);
         hit.add(new Object[] {undo, (Runnable) this::undo});
         hit.add(new Object[] {redo, (Runnable) this::redo});
         hit.add(new Object[] {accept, (Runnable) this::accept});

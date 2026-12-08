@@ -74,7 +74,7 @@ final class QuickNbtScreen extends GuiScreen {
         }
         Rect b = box();
         Ui.shadow(b);
-        Ui.box(b, Theme.color(Tok.POPUP_FILL));
+        Ui.popup(b);
         Rect line = new Rect(b.x() + 4, b.y() + 5, b.width() - 28, 12);
         RewardTablesScreen.drawFieldText(fontRenderer, line, edit);
         if (!error.isEmpty()) {

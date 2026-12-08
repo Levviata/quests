@@ -19,7 +19,6 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import org.lwjgl.input.Keyboard;
 
 import com.levviata.reflib.gui.Rect;
-import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
 final class PopupMenu extends GuiScreen {
@@ -34,6 +33,7 @@ final class PopupMenu extends GuiScreen {
     private final List<Item> items;
     /** The row the keyboard has highlighted, or -1 while only the mouse is in use. */
     private int cursor = -1;
+    private final Glass.Pick pane = new Glass.Pick();
 
     PopupMenu(GuiScreen parent, int x, int y, List<Item> items) {
         this.parent = parent;
@@ -63,12 +63,14 @@ final class PopupMenu extends GuiScreen {
         }
         Rect b = box();
         Ui.shadow(b);
-        Ui.box(b, Theme.color(Tok.POPUP_FILL));
+        Ui.popup(b);
         int y = b.y() + 2;
         for (Item item : items) {
             Rect row = new Rect(b.x() + 1, y, b.width() - 2, ROW);
             boolean hover = row.contains(mouseX, mouseY) || items.indexOf(item) == cursor;
-            if (hover) {
+            if (items.indexOf(item) == cursor) {
+                Ui.keyHighlight(row, pane, cursor, 1);
+            } else if (hover) {
                 com.levviata.reflib.gui.Draw.hoverOverlay(row);
             }
             int tx = b.x() + 6;
@@ -78,7 +80,7 @@ final class PopupMenu extends GuiScreen {
                 if (it != null) {
                     GlStateManager.pushMatrix();
                     GlStateManager.translate(tx, y + 1, 0);
-                    GlStateManager.scale(0.75f, 0.75f, 1f);
+                    GlStateManager.scale(0.6875f, 0.6875f, 1f);
                     RenderHelper.enableGUIStandardItemLighting();
                     itemRender.renderItemAndEffectIntoGUI(new ItemStack(it), 0, 0);
                     RenderHelper.disableStandardItemLighting();
@@ -86,9 +88,9 @@ final class PopupMenu extends GuiScreen {
                     GlStateManager.disableLighting();
                 }
             } else if (icon.startsWith("lib:")) {
-                Ui.icon(Ui.LIBRARY, "textures/icons/" + icon.substring(4) + ".png", tx, y + 1, 12, 12, 0xFFFFFFFF);
+                Ui.icon(Ui.LIBRARY, "textures/icons/" + icon.substring(4) + ".png", tx, y + 1, Ui.rowIcon(ROW), Ui.rowIcon(ROW), 0xFFFFFFFF);
             } else if (icon.startsWith("quests:")) {
-                Ui.questsGui(icon.substring(7), tx, y + 1, 12, 12, 0xFFFFFFFF);
+                Ui.questsGui(icon.substring(7), tx, y + 1, Ui.rowIcon(ROW), Ui.rowIcon(ROW), 0xFFFFFFFF);
             }
             fontRenderer.drawStringWithShadow(item.label(), tx + 16, y + 3, hover ? Ui.HOVER_TEXT : 0xFFFFFFFF);
             y += ROW;

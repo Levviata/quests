@@ -139,17 +139,10 @@ final class KeyReferenceScreen extends GuiScreen {
         drawDefaultBackground();
         Rect win = window();
         fontRenderer.drawStringWithShadow("Key Reference", win.x() + win.width() / 2 - fontRenderer.getStringWidth("Key Reference") / 2, win.y() - 11, 0x55FFFF);
-        Gui.drawRect(win.x() - 1, win.y() - 1, win.x() + win.width() + 1, win.y() + win.height() + 1, Theme.chrome(0xFF0F1016));
-        Gui.drawRect(win.x(), win.y(), win.x() + win.width(), win.y() + win.height(), Theme.chrome(0xFF4B5365));
-        Gui.drawRect(win.x() + 1, win.y() + 1, win.x() + win.width() - 1, win.y() + win.height() - 1, Theme.chrome(0xFF2D343F));
+        Ui.window(win, 0);
 
         Rect close = closeBox(win);
-        Gui.drawRect(close.x(), close.y(), close.x() + close.width(), close.y() + close.height(), 0xFF000000);
-        Gui.drawRect(close.x() + 1, close.y() + 1, close.x() + close.width() - 1, close.y() + close.height() - 1,
-                close.contains(mouseX, mouseY) ? Theme.chrome(0xFF4A5164) : Theme.chrome(0xFF3B4252));
-        if (!Ui.questsGui("close", close.x() + 3, close.y() + 3, 12, 12, 0xFFFFFFFF)) {
-            fontRenderer.drawStringWithShadow("x", close.x() + 6, close.y() + 5, 0xFF5555);
-        }
+        Ui.closeButton(close, close.contains(mouseX, mouseY));
 
         Rect list = list(win);
         String[][] rows = lines();
