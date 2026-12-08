@@ -1940,7 +1940,7 @@ public final class BookEditor {
                     }
                     p = value.equals("default") ? p.without("consume_items") : p.with("consume_items", value.equals("true"));
                 }
-                case "disable_toast", "task_screen_only" -> {
+                case "disable_toast" -> {
                     if (!value.equals("true") && !value.equals("false")) {
                         return Result.INVALID;
                     }

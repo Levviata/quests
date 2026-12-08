@@ -422,10 +422,6 @@ final class TaskRewardScreen extends SettingsScreen {
                     .tip("Also adds \"[Optional Task]\"");
             flag("Disable Completion Toast", "disable_toast", List.of("false", "true"), yesNo(p, "disable_toast"), "");
             if (task.type().equals("item")) {
-                flag("Task Screen Only", "task_screen_only", List.of("false", "true"), yesNo(p, "task_screen_only"),
-                        "Only counts when done through the task screen.");
-            }
-            if (task.type().equals("item")) {
                 String crafting = !p.has("only_from_crafting") ? "default" : p.getBool("only_from_crafting", false) ? "true" : "false";
                 flag("Only Detect From Crafting", "only_from_crafting", CONSUME_LABELS, crafting, "Only crafted items count.");
                 nbtMode(p, "Ignore: the item's data is not checked. Match: it must be exactly the task's data (no data when the task has none). Contain: it must contain the task's data.");

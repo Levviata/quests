@@ -3710,9 +3710,6 @@ final class QuestBookWidget extends Widget {
             if (t.optionalTask()) {
                 tip.append("\n§7[Optional Task]");
             }
-            if (t.type().equals("item") && t.params().getBool("task_screen_only", false)) {
-                tip.append("\n\n§e§nThe only way to hand in items is a Task Screen!");
-            }
             if (t.type().equals("observation") && t.maxProgress() > 1) {
                 tip.append("\n§d").append(Math.min(p.taskProgress(t.id()), t.maxProgress())).append(" / ").append(t.maxProgress());
             } else if (t.maxProgress() > 1 && !t.type().equals("item") && !t.type().equals("fluid") && !t.type().equals("xp") && !t.type().equals("forge_energy")) {
@@ -4571,9 +4568,6 @@ final class QuestBookWidget extends Widget {
         if (t.type().equals("item")) {
             items.add(quickList("Consume Items", "set_task_prop", t.id(), "consume_items", TRI_LABELS, TRI_VALUES, triOf(t, "consume_items")));
             items.add(quickList("Only Detect From Crafting", "set_task_prop", t.id(), "only_from_crafting", TRI_LABELS, TRI_VALUES, triOf(t, "only_from_crafting")));
-            boolean taskScreen = t.params().getBool("task_screen_only", false);
-            items.add(new MenuItem("Task Screen Only", "", taskScreen ? "lib:check" : "lib:check@dim", false,
-                    () -> send("set_task_prop", args("id", t.id(), "key", "task_screen_only", "value", String.valueOf(!taskScreen)))));
         }
         menu = items;
         menuX = lastMouseX;
