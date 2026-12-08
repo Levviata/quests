@@ -703,6 +703,23 @@ class BookEditorTest {
     }
 
     @Test
+    void propertiesAreNbtOnObservationAndInteractionTasks() {
+        Quest q = ed.createQuest(chapter.id, 0, 0);
+        for (String type : new String[] {"observation", "interaction"}) {
+            String id = ed.addTask(q.id, type, DataNode.Compound.empty());
+            assertEquals(OK, ed.setTaskProp(id, "properties", "{CustomName:\"test\"}"));
+            assertEquals("{CustomName:\"test\"}", book.task(id).params().getString("properties", ""));
+            assertEquals(INVALID, ed.setTaskProp(id, "properties", "CustomName"));
+            assertEquals(INVALID, ed.setTaskProp(id, "properties", "{a:1} extra"));
+            assertEquals(OK, ed.setTaskProp(id, "properties", "{}"));
+            assertFalse(book.task(id).params().has("properties"), "an empty filter isn't stored");
+            assertEquals(OK, ed.setTaskProp(id, "nbt_mode", "contain"));
+        }
+        String check = ed.addTask(q.id, "checkmark", DataNode.Compound.empty());
+        assertEquals(INVALID, ed.setTaskProp(check, "properties", "{a:1}"));
+    }
+
+    @Test
     void tasksAddRemoveAndSetValue() {
         Quest q = ed.createQuest(chapter.id, 0, 0);
         DataNode.Compound item = DataNode.Compound.empty().with("item", DataNode.Compound.empty().with("id", "minecraft:dirt")).with("count", 3);

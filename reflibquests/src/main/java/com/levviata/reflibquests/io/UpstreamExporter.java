@@ -179,7 +179,8 @@ public final class UpstreamExporter {
         return o.with("tasks", flatten(tasks)).with("rewards", flatten(rewards));
     }
 
-    private static final java.util.Set<String> OURS_ONLY = java.util.Set.of("match_components", "nbt_mode", "ignore_metadata", "ignore_damage", "task_screen_only");
+    private static final java.util.Set<String> OURS_ONLY = java.util.Set.of(
+            "match_components", "nbt_mode", "ignore_metadata", "ignore_damage", "task_screen_only", "properties");
 
     private static DataNode.Compound withoutOurs(DataNode.Compound params) {
         DataNode.Compound out = params;

@@ -4566,7 +4566,7 @@ final class QuestBookWidget extends Widget {
         boolean optional = t.optionalTask();
         items.add(new MenuItem("Optional Task", "", optional ? "lib:check" : "lib:check@dim", false,
                 () -> send("set_task_prop", args("id", t.id(), "key", "optional_task", "value", String.valueOf(!optional)))));
-        if (t.type().equals("item") || t.type().equals("fluid") || t.type().equals("kill")) {
+        if (List.of("item", "fluid", "kill", "observation", "interaction").contains(t.type())) {
             items.add(quickList("NBT Mode", "set_task_prop", t.id(), com.levviata.reflibquests.game.NbtMode.KEY,
                     List.of("Ignore", "Match", "Contain"), List.of("ignore", "match", "contain"),
                     com.levviata.reflibquests.game.NbtMode.of(t.params()).value()));

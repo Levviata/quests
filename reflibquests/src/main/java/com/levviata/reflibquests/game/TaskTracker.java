@@ -92,6 +92,7 @@ public final class TaskTracker {
             }
             boolean looking = !seen.id().isEmpty() && (lookEntity ? seen.id().equals(quests.idMap().entity(wantedLook))
                     : BlockSpec.matches(seen.id(), seen.meta(), wantedLook, t.params().getBool(MatchRules.IGNORE_METADATA, false)));
+            looking = looking && propertiesPass(t, seen.data());
             int pending = pendingLook.getOrDefault(key, 0) + (looking ? 1 : 0);
             long have = team.taskProgress(t.id());
             boolean reached = have + pending >= t.maxProgress();
@@ -435,7 +436,8 @@ public final class TaskTracker {
             }
             net.minecraft.block.state.IBlockState state = player.world.getBlockState(hit.getBlockPos());
             net.minecraft.util.ResourceLocation seen = state.getBlock().getRegistryName();
-            return seen == null ? Look.NONE : new Look(seen.toString(), state.getBlock().getMetaFromState(state));
+            return seen == null ? Look.NONE
+                    : new Look(seen.toString(), state.getBlock().getMetaFromState(state), () -> blockEntityData(player.world, hit.getBlockPos()));
         }
         net.minecraft.util.math.Vec3d eye = player.getPositionEyes(1.0f);
         net.minecraft.util.math.Vec3d look = player.getLook(1.0f);
@@ -456,15 +458,30 @@ public final class TaskTracker {
             }
         }
         ResourceLocation key = best == null ? null : EntityList.getKey(best);
-        return key == null ? Look.NONE : new Look(key.toString(), 0);
+        if (key == null) {
+            return Look.NONE;
+        }
+        net.minecraft.entity.Entity found = best;
+        return new Look(key.toString(), 0, () -> found.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
     }
 
-    private record Look(String id, int meta) {
+    private record Look(String id, int meta, java.util.function.Supplier<net.minecraft.nbt.NBTTagCompound> data) {
 
-        static final Look NONE = new Look("", 0);
+        static final Look NONE = new Look("", 0, () -> null);
     }
 
-    public void onInteract(EntityPlayerMP player, boolean entity, String name, int meta) {
+    /** The saved data of the block entity at a position, or null when the block has none. */
+    public static net.minecraft.nbt.NBTTagCompound blockEntityData(net.minecraft.world.World world, net.minecraft.util.math.BlockPos pos) {
+        net.minecraft.tileentity.TileEntity tile = world.getTileEntity(pos);
+        return tile == null ? null : tile.writeToNBT(new net.minecraft.nbt.NBTTagCompound());
+    }
+
+    private static boolean propertiesPass(Task t, java.util.function.Supplier<net.minecraft.nbt.NBTTagCompound> data) {
+        return NbtMode.of(t.params()).testProperties(t.params().getString(NbtMode.PROPERTIES, ""), data);
+    }
+
+    public void onInteract(EntityPlayerMP player, boolean entity, String name, int meta,
+            java.util.function.Supplier<net.minecraft.nbt.NBTTagCompound> data) {
         TeamProgress team = quests.progressOf(player);
         for (Entry e : new ArrayList<>(entries)) {
             if (!e.task().type().equals("interaction") || !open(team, e)) {
@@ -481,7 +498,7 @@ public final class TaskTracker {
             boolean ignoreMeta = e.task().params().getBool(MatchRules.IGNORE_METADATA, false);
             boolean hit = entity ? quests.idMap().entity(wanted).equals(name)
                     : BlockSpec.idOf(wanted).equals("minecraft:air") || BlockSpec.matches(name, meta, wanted, ignoreMeta);
-            if (hit) {
+            if (hit && propertiesPass(e.task(), data)) {
                 quests.setTaskProgress(player, e.task(), 1);
             }
         }

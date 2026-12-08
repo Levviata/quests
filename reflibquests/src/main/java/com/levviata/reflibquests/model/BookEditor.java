@@ -1910,6 +1910,20 @@ public final class BookEditor {
                     }
                     p = v.isEmpty() ? p.without(key) : p.with(key, v);
                 }
+                case "properties" -> {
+                    if (!List.of("observation", "interaction").contains(t.type()) || value.length() > 4000) {
+                        return Result.INVALID;
+                    }
+                    String v = value.strip();
+                    if (!v.isEmpty()) {
+                        try {
+                            net.minecraft.nbt.JsonToNBT.getTagFromJson(v);
+                        } catch (net.minecraft.nbt.NBTException ex) {
+                            return Result.INVALID;
+                        }
+                    }
+                    p = v.isEmpty() || v.equals("{}") ? p.without(key) : p.with(key, v);
+                }
                 case "max_input" -> {
                     long rate;
                     try {
@@ -1953,7 +1967,8 @@ public final class BookEditor {
                     p = value.equals("true") ? p.with(key, true) : p.without(key);
                 }
                 case "nbt_mode" -> {
-                    if (!List.of("item", "fluid", "kill").contains(t.type()) || !List.of("ignore", "match", "contain").contains(value)) {
+                    if (!List.of("item", "fluid", "kill", "observation", "interaction").contains(t.type())
+                            || !List.of("ignore", "match", "contain").contains(value)) {
                         return Result.INVALID;
                     }
                     p = value.equals("ignore") ? p.without(key) : p.with(key, value);

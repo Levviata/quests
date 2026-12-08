@@ -356,6 +356,7 @@ final class TaskRewardScreen extends SettingsScreen {
                                 matchRow.pendingAux = type;
                                 done.accept(id);
                             }));
+            propertiesRows(p);
         }
         if (task != null && task.type().equals("advancement")) {
             extra.put("criterion", com.levviata.reflibquests.model.Criteria.join(com.levviata.reflibquests.model.Criteria.of(p)));
@@ -381,6 +382,7 @@ final class TaskRewardScreen extends SettingsScreen {
                                 observeRow.pendingAux = type.equals("entity_type") ? "entity" : "block";
                                 done.accept(id);
                             }));
+            propertiesRows(p);
         }
         if (task != null && task.type().equals("location")) {
             extra.put("dimension", p.getString("dimension", "minecraft:overworld"));
@@ -589,6 +591,22 @@ final class TaskRewardScreen extends SettingsScreen {
         String mode = com.levviata.reflibquests.game.NbtMode.of(p).value();
         flag("NBT Mode", com.levviata.reflibquests.game.NbtMode.KEY, List.of("Ignore", "Match", "Contain"),
                 Character.toUpperCase(mode.charAt(0)) + mode.substring(1), tip);
+    }
+
+    /** The Properties filter and its NBT Mode, for Observation and Interaction tasks. */
+    private void propertiesRows(com.levviata.reflib.api.data.DataNode.Compound p) {
+        String key = com.levviata.reflibquests.game.NbtMode.PROPERTIES;
+        extra.put(key, p.getString(key, ""));
+        initialExtra.put(key, extra.get(key));
+        Entry row = text("Properties", () -> extra.get(key), v -> extra.put(key, v))
+                .tip("Only targets whose NBT data matches count, written as {...}. Empty accepts any.");
+        row.plain = true;
+        row.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
+                new QuickNbtScreen(net.minecraft.client.Minecraft.getMinecraft().currentScreen,
+                        extra.get(key).isEmpty() ? "{}" : extra.get(key),
+                        tag -> done.accept(tag.isEmpty() ? "" : tag.toString())));
+        nbtMode(p, "Ignore: Properties is not checked. Match: each tag named in Properties must be exactly equal. "
+                + "Contain: the target's data must contain Properties.");
     }
 
     private static String yesNo(com.levviata.reflib.api.data.DataNode.Compound p, String key) {

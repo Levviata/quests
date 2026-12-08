@@ -194,7 +194,8 @@ public class ReflibQuestsMod {
             net.minecraft.block.state.IBlockState state = event.getWorld().getBlockState(event.getPos());
             net.minecraft.util.ResourceLocation key = state.getBlock().getRegistryName();
             if (key != null) {
-                qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), false, key.toString(), state.getBlock().getMetaFromState(state));
+                qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), false, key.toString(), state.getBlock().getMetaFromState(state),
+                        () -> com.levviata.reflibquests.game.TaskTracker.blockEntityData(event.getWorld(), event.getPos()));
             }
         }
     }
@@ -205,7 +206,8 @@ public class ReflibQuestsMod {
         if (qs != null && event.getHand() == net.minecraft.util.EnumHand.MAIN_HAND && event.getEntityPlayer() instanceof EntityPlayerMP) {
             net.minecraft.util.ResourceLocation key = net.minecraft.entity.EntityList.getKey(event.getTarget());
             if (key != null) {
-                qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), true, key.toString(), 0);
+                qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), true, key.toString(), 0,
+                        () -> event.getTarget().writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
             }
         }
     }
