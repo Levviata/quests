@@ -47,7 +47,7 @@ abstract class SelectorBase<C> extends GuiScreen {
     static final int CELL = 18;
     static final Rect PREVIEW = new Rect(7, TITLE + GAP, 32, 32);
     static final Rect MODE = new Rect(7, 61, 20, 20);
-    static final Rect SEARCH = new Rect(29, 63, 100, 16);
+    static final Rect SEARCH = new Rect(29, 63, 102, 16);
     static final Rect SORT = new Rect(133, 61, 20, 20);
     static final Rect SORT_MOD = new Rect(155, 61, 20, 20);
     /** The one 1 pixel frame around the grid and its scroll bar. */
@@ -385,11 +385,13 @@ abstract class SelectorBase<C> extends GuiScreen {
         GlStateManager.disableLighting();
     }
 
-    /** An item at double size filling the preview box. */
+    /** An item scaled up to fill the inside of the preview box, touching its sides without covering the border. */
     protected final void renderItemBig(Rect p, ItemStack stack) {
+        final int inset = 2;
+        float scale = (p.width() - 2 * inset) / 16f;
         GlStateManager.pushMatrix();
-        GlStateManager.translate(p.x() + 0, p.y() + 0, 0);
-        GlStateManager.scale(2, 2, 1);
+        GlStateManager.translate(p.x() + inset, p.y() + inset, 0);
+        GlStateManager.scale(scale, scale, 1);
         RenderHelper.enableGUIStandardItemLighting();
         itemRender.renderItemAndEffectIntoGUI(stack, 0, 0);
         RenderHelper.disableStandardItemLighting();
