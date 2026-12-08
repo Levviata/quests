@@ -3520,7 +3520,7 @@ final class QuestBookWidget extends Widget {
             fr.drawStringWithShadow("P", pinBox.x() + 2, pinBox.y() + 1, pinned ? 0xF8BD1C : 0xDBDBDB);
         }
         final String qid = q.id;
-        hits.add(new Hit(pinBox, () -> QuestNet.togglePin(qid), pinned ? "Stop tracking" : "Track this quest on screen"));
+        hits.add(new Hit(pinBox, () -> QuestNet.togglePin(qid), pinned ? "Unpin" : "Pin"));
         Rect closeBox = new Rect(right - 15, r.y() + 5, 10, 10);
         Ui.xIcon(closeBox.x(), closeBox.y(), 10);
         hits.add(new Hit(closeBox, () -> selectedQuest = "", "Close"));
@@ -3680,7 +3680,7 @@ final class QuestBookWidget extends Widget {
                 String fname = com.levviata.reflibquests.game.TaskTrackerNames.fluidLabel(t.params());
                 long got = Math.min(p.taskProgress(t.id()), mb);
                 tip.append("§f").append(amount).append(" of ").append(fname);
-                tip.append("\n§2").append(got).append(" mB / ").append(amount).append(" [").append(mb == 0 ? 0 : got * 100 / mb).append("%]");
+                tip.append("\n§2").append(got).append(" mB / ").append(amount).append(" §7[").append(mb == 0 ? 0 : got * 100 / mb).append("%]");
                 if (!done && canWork) {
                     tip.append("\n\n§e§nClick to hand in");
                     act = () -> QuestNet.submit(t.id());
@@ -3688,8 +3688,8 @@ final class QuestBookWidget extends Widget {
             } else if (t.type().equals("forge_energy")) {
                 long feGot = Math.min(p.taskProgress(t.id()), t.maxProgress());
                 tip.append("§f").append(QuestText.energy(t.maxProgress())).append(" FE");
-                tip.append("\n§a").append(QuestText.energy(feGot)).append(" / ").append(QuestText.energy(t.maxProgress()))
-                        .append(" [").append(t.maxProgress() == 0 ? 0 : feGot * 100 / t.maxProgress()).append("%]");
+                tip.append("\n§2").append(QuestText.energy(feGot)).append(" / ").append(QuestText.energy(t.maxProgress()))
+                        .append(" §7[").append(t.maxProgress() == 0 ? 0 : feGot * 100 / t.maxProgress()).append("%]");
                 if (!done && canWork) {
                     tip.append("\n\n§e§nClick to hand in");
                     act = () -> QuestNet.submit(t.id());
@@ -3699,12 +3699,11 @@ final class QuestBookWidget extends Widget {
             } else {
                 tip.append(QuestText.task(t));
                 if (!done && canWork && t.type().equals("checkmark")) {
-                    tip.append("\n§eClick to confirm");
                     act = () -> QuestNet.check(t.id());
                 }
             }
             if (t.optionalTask()) {
-                tip.append("\n§7Optional Task");
+                tip.append("\n§7[Optional Task]");
             }
             if (t.type().equals("item") && t.params().getBool("task_screen_only", false)) {
                 tip.append("\n\n§e§nThe only way to hand in items is a Task Screen!");
@@ -4284,7 +4283,7 @@ final class QuestBookWidget extends Widget {
             fr.drawStringWithShadow(pinned ? "Unpin" : "Pin", r.x() + 4, r.y() + 4, 0xFFFFFF);
         }
         final String id = q.id;
-        hits.add(new Hit(r, () -> QuestNet.togglePin(id), pinned ? "Stop tracking" : "Track this quest on screen"));
+        hits.add(new Hit(r, () -> QuestNet.togglePin(id), pinned ? "Unpin" : "Pin"));
     }
 
     private static boolean isEditing() {
@@ -4557,7 +4556,7 @@ final class QuestBookWidget extends Widget {
                 () -> send("set_task_prop", args("id", t.id(), "key", "optional_task", "value", String.valueOf(!optional)))));
         if (t.type().equals("item")) {
             items.add(quickList("Consume Items", "set_task_prop", t.id(), "consume_items", TRI_LABELS, TRI_VALUES, triOf(t, "consume_items")));
-            items.add(quickList("Only Count Crafted Items", "set_task_prop", t.id(), "only_from_crafting", TRI_LABELS, TRI_VALUES, triOf(t, "only_from_crafting")));
+            items.add(quickList("Only Detect From Crafting", "set_task_prop", t.id(), "only_from_crafting", TRI_LABELS, TRI_VALUES, triOf(t, "only_from_crafting")));
             String match = t.params().getString("match_components", "default");
             items.add(quickList("Match Data Components", "set_task_prop", t.id(), "match_components",
                     List.of("Default", "Fuzzy", "Exact"), List.of("default", "fuzzy", "exact"), match));

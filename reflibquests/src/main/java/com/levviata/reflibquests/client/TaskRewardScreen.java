@@ -188,7 +188,8 @@ final class TaskRewardScreen extends SettingsScreen {
         text("Tags", () -> tags, v -> tags = v).tip("Tags, separated by commas.");
         if (!amount.isEmpty()) {
             number(task != null && (task.type().equals("item") || task.type().equals("kill")) ? "Count" : task != null && task.type().equals("stat") ? "Value"
-                    : task != null && task.type().equals("forge_energy") ? "FE / RF" : "Amount", true, () -> amount,
+                    : task != null && task.type().equals("forge_energy") ? "FE / RF"
+                    : task == null && reward.type().equals("item") ? "Count" : "Amount", true, () -> amount,
                     v -> amount = String.valueOf(Math.max(1L, Long.parseLong(v)))).tip("How many are needed (or given).");
         }
         if (task != null && task.type().equals("forge_energy")) {
@@ -421,7 +422,7 @@ final class TaskRewardScreen extends SettingsScreen {
             }
             if (task.type().equals("item")) {
                 String crafting = !p.has("only_from_crafting") ? "Default" : p.getBool("only_from_crafting", false) ? "True" : "False";
-                flag("Only Count Crafted Items", "only_from_crafting", CONSUME_LABELS, crafting, "Only crafted items count.");
+                flag("Only Detect From Crafting", "only_from_crafting", CONSUME_LABELS, crafting, "Only crafted items count.");
                 String match = p.getString("match_components", "default");
                 flag("Match Data Components", "match_components", List.of("Default", "Fuzzy", "Exact"),
                         Character.toUpperCase(match.charAt(0)) + match.substring(1), "Default and Fuzzy ignore item data. Exact needs it to match.");
