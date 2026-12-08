@@ -104,7 +104,7 @@ final class QuestToast implements IToast {
             fr.drawStringWithShadow(lines.get(i), 30, ty, alpha << 24 | rgb);
             ty += 10;
         }
-        if (fluid != null && QuestArt.fluid(fluid.getStill(), 8, (h - 16) / 2, 16, fluid.getColor())) {
+        if (QuestArt.taskFluid(fluid, 8, (h - 16) / 2, 16)) {
             GlStateManager.disableBlend();
         } else if (icon != null && !icon.isEmpty()) {
             RenderHelper.enableGUIStandardItemLighting();

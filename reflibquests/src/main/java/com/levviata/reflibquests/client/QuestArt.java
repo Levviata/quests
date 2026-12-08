@@ -144,6 +144,20 @@ final class QuestArt {
         GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
+    static boolean taskFluid(net.minecraftforge.fluids.Fluid fluid, double x, double y, double size) {
+        if (fluid == null || !fluid(fluid.getStill(), x, y, size, fluid.getColor())) {
+            return false;
+        }
+        if (fluid != QuestText.ENERGY_ICON) {
+            tank(x, y, size);
+        }
+        return true;
+    }
+
+    static boolean tank(double x, double y, double size) {
+        return Ui.icon(Ui.QUESTS, "textures/tasks/tank.png", x, y, size, size, 0xFFFFFFFF);
+    }
+
     static boolean fluid(ResourceLocation still, double x, double y, double size, int argb) {
         if (still == null) {
             return false;

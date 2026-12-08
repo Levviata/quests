@@ -1317,7 +1317,7 @@ final class QuestBookWidget extends Widget {
             net.minecraftforge.fluids.Fluid rowFluid = shown instanceof net.minecraftforge.fluids.Fluid f ? f : null;
             ItemStack icon = shown instanceof ItemStack s ? s : null;
             int tx = rr.x() + 3;
-            if (rowFluid != null && QuestArt.fluid(rowFluid.getStill(), tx, rr.y() + 3, 8, rowFluid.getColor())) {
+            if (QuestArt.taskFluid(rowFluid, tx, rr.y() + 3, 8)) {
                 tx += 12;
             } else if (icon != null && !icon.isEmpty()) {
                 drawItem(icon, tx, rr.y() + 3, 0.5f);
@@ -3085,7 +3085,7 @@ final class QuestBookWidget extends Widget {
         Task first = q.tasks.get((int) ((System.currentTimeMillis() / 2000) % q.tasks.size()));
         ItemStack named = QuestText.taskIcon(first);
         net.minecraftforge.fluids.Fluid fluid = QuestText.flatIconOf(first);
-        if (fluid != null && QuestArt.fluid(fluid.getStill(), x, y, size, fluid.getColor())) {
+        if (QuestArt.taskFluid(fluid, x, y, size)) {
             return;
         }
         if (named != null && (!first.type().equals("item") || SlotIcons.own(first.params()) != null)) {
@@ -3189,8 +3189,11 @@ final class QuestBookWidget extends Widget {
         ItemStack own = SlotIcons.own(t.params());
         ItemStack named = own != null ? own : (t.type().equals("item") || t.type().equals("checkmark") ? null : QuestText.taskIcon(t));
         if (fluidStill != null) {
-            if (!QuestArt.fluid(fluidStill, x + 1, y + 1, 16, fluid.getColor())) {
+            if (!QuestArt.taskFluid(fluid, x + 1, y + 1, 16)) {
                 ImageCatalog.draw(mc(), fluidStill.getNamespace() + ":textures/" + fluidStill.getPath() + ".png", x + 1, y + 1, 16, fluid.getColor());
+                if (fluid != QuestText.ENERGY_ICON) {
+                    QuestArt.tank(x + 1, y + 1, 16);
+                }
             }
             if (t.type().equals("forge_energy")) {
                 countText(fr, QuestText.energy(t.maxProgress()), x + 1, y + 1);
