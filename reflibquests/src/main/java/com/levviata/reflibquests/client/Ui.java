@@ -842,6 +842,14 @@ final class Ui {
         }
     }
 
+    /** A right-click menu background: one glass pane stretched over the whole menu, with the same edge as a glass panel. */
+    static void glassMenu(Rect r, Glass.Pick pick) {
+        Glass.stretch(r, pick.pane(), Theme.color(Tok.PANEL_FILL));
+        if (!frameInside(r)) {
+            outline(r, Theme.color(Tok.WINDOW_BORDER));
+        }
+    }
+
     /** The box of a menu or popup in the theme's look: the window texture with the box border, or the theme's popup fill. */
     static void popup(Rect r) {
         ResourceLocation body = Theme.texture(Tok.WINDOW_TEXTURE);

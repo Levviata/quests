@@ -34,6 +34,7 @@ final class PopupMenu extends GuiScreen {
     /** The row the keyboard has highlighted, or -1 while only the mouse is in use. */
     private int cursor = -1;
     private final Glass.Pick pane = new Glass.Pick();
+    private final Glass.Pick background = new Glass.Pick();
 
     PopupMenu(GuiScreen parent, int x, int y, List<Item> items) {
         this.parent = parent;
@@ -63,7 +64,11 @@ final class PopupMenu extends GuiScreen {
         }
         Rect b = box();
         Ui.shadow(b);
-        Ui.popup(b);
+        if (background.pane() == null) {
+            Ui.popup(b);
+        } else {
+            Ui.glassMenu(b, background);
+        }
         int y = b.y() + 2;
         for (Item item : items) {
             Rect row = new Rect(b.x() + 1, y, b.width() - 2, ROW);

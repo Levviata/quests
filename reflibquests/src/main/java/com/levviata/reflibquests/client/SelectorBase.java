@@ -158,6 +158,11 @@ abstract class SelectorBase<C> extends GuiScreen {
         return true;
     }
 
+    /** True when the preview box holds an item, so it is drawn as an inventory slot like the grid cells. */
+    protected boolean previewIsSlot() {
+        return false;
+    }
+
     /** False for a selector that never has a preview: the controls move up and the grid grows into the space. */
     protected boolean previewSpace() {
         return true;
@@ -454,8 +459,12 @@ abstract class SelectorBase<C> extends GuiScreen {
 
         if (showPreview()) {
             Rect p = at(win, PREVIEW);
-            Glass.fill(p, Glass.pane(Glass.PLAIN), panel());
-            Ui.bevel(p, light(), dark());
+            if (previewIsSlot()) {
+                Ui.slot(p);
+            } else {
+                Glass.fill(p, Glass.pane(Glass.PLAIN), panel());
+                Ui.bevel(p, light(), dark());
+            }
             drawPreview(p);
         }
 

@@ -3207,6 +3207,8 @@ final class QuestBookWidget extends Widget {
                 countText(fr, mb % 1000 == 0 ? mb / 1000 + " B" : mb + " mB", x + 1, y + 1);
             } else if (t.type().equals("forge_energy")) {
                 countText(fr, QuestText.energy(t.maxProgress()), x + 1, y + 1);
+            } else if (t.type().equals("xp")) {
+                countText(fr, String.valueOf(t.maxProgress()), x + 1, y + 1);
             } else if (t.type().equals("item") && t.maxProgress() > 1) {
                 countText(fr, String.valueOf(t.maxProgress()), x + 1, y + 1);
             }
@@ -4933,7 +4935,7 @@ final class QuestBookWidget extends Widget {
             menuGlassFor = menu;
             menuGlass.roll();
         }
-        Ui.glassPanel(box, menuGlass);
+        Ui.glassMenu(box, menuGlass);
         int y = box.y() + MENU_TOP;
         for (MenuItem m : menu) {
             if (m.separator()) {
