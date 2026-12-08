@@ -44,8 +44,6 @@ final class QuestEdits {
                 return fail(ed.setChapterProp(a.getString("id", ""), a.getString("key", ""), a.getString("value", "")));
             case "delete_chapter":
                 return fail(ed.deleteChapter(a.getString("id", "")));
-            case "create_group":
-                return ed.createGroup(a.getString("title", ""), a.getString("id", "")) != null ? null : "That group name won't work.";
             case "rename_group":
                 return fail(ed.renameGroup(a.getString("id", ""), a.getString("title", "")));
             case "delete_group":

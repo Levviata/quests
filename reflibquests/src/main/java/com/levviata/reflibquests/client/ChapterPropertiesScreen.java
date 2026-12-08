@@ -41,6 +41,7 @@ final class ChapterPropertiesScreen extends SettingsScreen {
         values.put("icon", ICON_KEEP);
         values.put("tags", String.join(", ", c.tags));
         values.put("subtitle", String.join("\\n", c.subtitle));
+        values.put("group", c.groupId);
         values.put("disable_toast", String.valueOf(c.disableToast));
         values.put("min_width", String.valueOf(c.minWindowWidth));
         values.put("shape", SHAPE_LABELS.get(Math.max(0, SHAPE_NAMES.indexOf(c.defaultQuestShape.equals("default") ? "" : c.defaultQuestShape))));
@@ -65,6 +66,7 @@ final class ChapterPropertiesScreen extends SettingsScreen {
                 .tip("Custom icon").defaults("None"), chapter.icon);
         text("Tags", () -> values.get("tags"), v -> values.put("tags", v));
         text("Subtitle", () -> values.get("subtitle"), v -> values.put("subtitle", v)).tip("Goes under the chapter name. \\n makes a new line.");
+        groupRow();
         flag("Disable Completion Toast", "disable_toast", "");
 
         section("Chapter → Appearance");
@@ -107,6 +109,22 @@ final class ChapterPropertiesScreen extends SettingsScreen {
         flag("Sequential Task Completion", "sequential", "Tasks must be done in order.");
     }
 
+    /** Picks among the groups the book already has; the stored value is the group's id, empty for none. */
+    private void groupRow() {
+        java.util.Map<String, String> titles = new LinkedHashMap<>();
+        titles.put("", "None");
+        com.levviata.reflibquests.model.QuestBook book = ClientQuests.book();
+        if (book != null) {
+            for (com.levviata.reflibquests.model.Definitions.ChapterGroup g : book.groups()) {
+                titles.put(g.id, RichText.stripCodes(g.title.isEmpty() ? g.id : g.title));
+            }
+        }
+        titles.putIfAbsent(values.get("group"), values.get("group"));
+        choice("Group", java.util.List.copyOf(titles.keySet()), () -> values.get("group"), v -> values.put("group", v))
+                .formatted(id -> titles.getOrDefault(id, id))
+                .tip("Chapter group this chapter is listed under.").defaults("None");
+    }
+
     private void flag(String label, String key, String tip) {
         bool(label, () -> Boolean.parseBoolean(values.get(key)), v -> values.put(key, String.valueOf(v))).tip(tip).defaults("False");
     }
@@ -127,6 +145,10 @@ final class ChapterPropertiesScreen extends SettingsScreen {
                 if (iconEdit != null) {
                     TableEdits.send("set_icon", iconEdit);
                 }
+                continue;
+            }
+            if (key.equals("group")) {
+                TableEdits.send("set_chapter_group", DataNode.Compound.empty().with("id", chapter.id).with("group", e.getValue()));
                 continue;
             }
             String v = e.getValue();

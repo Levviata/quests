@@ -367,8 +367,6 @@ final class ChangeLog {
                 return new Desc("Update", "Chapter", chapter(book, id));
             case "delete_chapter":
                 return new Desc("Delete", "Chapter", chapter(book, id));
-            case "create_group":
-                return new Desc("Create", "Chapter Group", RichText.stripCodes(a.getString("title", "")));
             case "rename_group":
                 return new Desc("Update Translation", "Chapter Group title", RichText.stripCodes(a.getString("title", "")));
             case "delete_group":

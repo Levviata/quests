@@ -37,7 +37,7 @@ final class TableEdits {
             "move_quest", "delete_quest", "move_quests", "delete_quests", "move_items", "delete_items", "set_bezier", "delete_chapter", "rename_chapter", "set_chapter_prop", "set_text", "set_title", "set_subtitle",
             "set_prop", "set_flag", "set_shape", "toggle_dep", "task_value", "remove_task", "remove_reward", "move_image", "delete_image", "set_image_props", "delete_link",
             "set_task_prop", "set_reward_prop", "set_book_prop", "move_task", "move_reward",
-            "create_group", "rename_group", "delete_group", "set_chapter_group", "move_chapter", "move_group", "set_group_chapter");
+            "rename_group", "delete_group", "set_chapter_group", "move_chapter", "move_group", "set_group_chapter");
 
     private static final List<Op> PENDING = new ArrayList<>();
     private static boolean fileChecked;
@@ -133,7 +133,6 @@ final class TableEdits {
             case "delete_image" -> ed.deleteImage(a.getString("id", ""));
             case "set_image_props" -> ed.setImageProps(a.getString("id", ""), a.getCompound("props"));
             case "delete_link" -> ed.deleteLink(a.getString("id", ""));
-            case "create_group" -> ed.createGroup(a.getString("title", ""), a.getString("id", ""));
             case "rename_group" -> ed.renameGroup(a.getString("id", ""), a.getString("title", ""));
             case "delete_group" -> ed.deleteGroup(a.getString("id", ""));
             case "set_chapter_group" -> ed.setChapterGroup(a.getString("id", ""), a.getString("group", ""));
