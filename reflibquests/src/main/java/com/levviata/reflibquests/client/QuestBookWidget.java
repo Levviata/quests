@@ -4382,7 +4382,7 @@ final class QuestBookWidget extends Widget {
 
     private static final List<String> SHAPE_LABELS_Q = List.of("Default", "Circle", "Square", "Diamond", "Rounded Square", "Pentagon", "Hexagon", "Octagon", "Heart", "Gear", "<None>");
     private static final List<String> SHAPE_VALUES_Q = List.of("", "circle", "square", "diamond", "rsquare", "pentagon", "hexagon", "octagon", "heart", "gear", "none");
-    private static final List<String> TRI_LABELS = List.of("Default", "True", "False");
+    private static final List<String> TRI_LABELS = List.of("default", "true", "false");
     private static final List<String> TRI_VALUES = List.of("default", "true", "false");
 
     private MenuItem quickSwitch(Quest q, String label, String key, boolean on) {

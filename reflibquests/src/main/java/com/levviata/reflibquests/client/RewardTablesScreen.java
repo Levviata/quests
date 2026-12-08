@@ -1534,8 +1534,8 @@ final class RewardTablesScreen extends GuiScreen {
             this.initialTitle = title;
             this.initialEmpty = empty;
             this.initialLoot = loot;
-            this.hideTip = t.raw.getBool("hide_tooltip", false) ? "True" : "False";
-            this.useTitle = t.raw.getBool("use_title", false) ? "True" : "False";
+            this.hideTip = t.raw.getBool("hide_tooltip", false) ? "true" : "false";
+            this.useTitle = t.raw.getBool("use_title", false) ? "true" : "false";
             this.initialHideTip = hideTip;
             this.initialUseTitle = useTitle;
             StringBuilder tg = new StringBuilder();
@@ -1548,7 +1548,7 @@ final class RewardTablesScreen extends GuiScreen {
             DataNode.Compound crate = t.raw.getCompound("loot_crate");
             DataNode.Compound drops = crate.getCompound("drops");
             this.crateColor = String.format("#%06X", crate.getInt("color", 0xFFFFFF) & 0xFFFFFF);
-            this.crateGlow = crate.getBool("glow", false) ? "True" : "False";
+            this.crateGlow = crate.getBool("glow", false) ? "true" : "false";
             this.crateId = crate.getString("string_id", t.id);
             this.crateName = crate.getString("item_name", "");
             this.dropBoss = String.valueOf(drops.getInt("boss", 0));
@@ -1568,14 +1568,14 @@ final class RewardTablesScreen extends GuiScreen {
             text("Tags", () -> tagsText, v -> tagsText = v);
             number("Empty Weight", false, () -> empty, v -> empty = trim(Math.max(0, Float.parseFloat(v))))
                     .tip("Chance of getting nothing, in the same units as the entry weights.");
-            choice("Hide Tooltip", List.of("False", "True"), () -> hideTip, v -> hideTip = v).defaults("False");
+            choice("Hide Tooltip", List.of("false", "true"), () -> hideTip, v -> hideTip = v).defaults("false");
             number("Loot Size", true, () -> loot, v -> loot = String.valueOf(Math.max(0, Math.min(100, Integer.parseInt(v)))))
                     .tip("How many things a crate from this table gives.");
-            choice("Use Title", List.of("False", "True"), () -> useTitle, v -> useTitle = v).defaults("False");
+            choice("Use Title", List.of("false", "true"), () -> useTitle, v -> useTitle = v).defaults("false");
             section("Reward Table \u2192 Loot Crate");
             text("Color", () -> crateColor, v -> crateColor = v.startsWith("#") ? v.toUpperCase(Locale.ROOT) : "#" + v.toUpperCase(Locale.ROOT)).plainText().withSwatch()
                     .tip("Crate color.").defaults("#FFFFFF");
-            choice("Glow", List.of("False", "True"), () -> crateGlow, v -> crateGlow = v).tip("Crate glows.").defaults("False");
+            choice("Glow", List.of("false", "true"), () -> crateGlow, v -> crateGlow = v).tip("Crate glows.").defaults("false");
             text("ID", () -> crateId, v -> crateId = v).tip("Crate ID.");
             text("Item Name", () -> crateName, v -> crateName = v).tip("Crate item name. Empty uses the table's title.").defaults("");
             section("Reward Table \u2192 Loot Crate \u2192 Entity Drops");

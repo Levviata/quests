@@ -60,7 +60,7 @@ final class BookSettingsScreen extends SettingsScreen {
         DataNode.Compound byType = s.getCompound("default_reward_team_by_type");
         for (String[] t : TEAM_TYPES) {
             String k = "ftbquests:" + t[0];
-            values.put("reward_team_" + t[0], !byType.has(k) ? "Default" : byType.getBool(k, false) ? "True" : "False");
+            values.put("reward_team_" + t[0], !byType.has(k) ? "default" : byType.getBool(k, false) ? "true" : "false");
         }
         DataNode.Compound loot = s.getCompound("loot_crate_no_drop");
         values.put("reflib_theme", Themes.labelOf(s.getString("reflib_theme", "")));
@@ -136,7 +136,7 @@ final class BookSettingsScreen extends SettingsScreen {
         for (String[] t : TEAM_TYPES) {
             choice(t[1], TEAM_LABELS, () -> values.get("reward_team_" + t[0]), v -> values.put("reward_team_" + t[0], v))
                     .tip("One shared reward for the whole team, and only the player who claims it gets it. Default follows 'Reward Team Reward'.")
-                    .defaults("Default");
+                    .defaults("default");
         }
 
         section("Quest Book \u2192 Entity Loot Crate Drop Empty Weight");
@@ -149,7 +149,7 @@ final class BookSettingsScreen extends SettingsScreen {
         {"advancement", "Advancement"}, {"all_table", "All Table Reward"}, {"choice", "Choice Reward"}, {"command", "Command"},
         {"custom", "Custom"}, {"item", "Item"}, {"loot", "Loot Reward"}, {"random", "Random Reward"}, {"gamestage", "Stage"},
         {"toast", "Toast"}, {"xp", "XP"}, {"xp_levels", "XP Levels"}};
-    private static final List<String> TEAM_LABELS = List.of("Default", "False", "True");
+    private static final List<String> TEAM_LABELS = List.of("default", "false", "true");
 
     private static void exportChosenTheme(String label, List<Themes.Entry> themes) {
         String ref = themes.stream().filter(t -> t.label().equals(label)).map(Themes.Entry::ref).findFirst().orElse("");
@@ -164,7 +164,7 @@ final class BookSettingsScreen extends SettingsScreen {
     }
 
     private void unusedBool(String label, String key, String tip) {
-        bool(label, () -> Boolean.parseBoolean(values.get(key)), v -> values.put(key, String.valueOf(v))).tip(tip).defaults("False");
+        bool(label, () -> Boolean.parseBoolean(values.get(key)), v -> values.put(key, String.valueOf(v))).tip(tip).defaults("false");
     }
 
     private static String tagsOf(DataNode.Compound s) {

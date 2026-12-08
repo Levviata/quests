@@ -20,7 +20,7 @@ import com.levviata.reflibquests.model.Definitions.Task;
 @SideOnly(Side.CLIENT)
 final class TaskRewardScreen extends SettingsScreen {
 
-    private static final List<String> CONSUME_LABELS = List.of("Default", "True", "False");
+    private static final List<String> CONSUME_LABELS = List.of("default", "true", "false");
     private static final List<String> AUTO_LABELS = List.of("Default", "Disabled", "Enabled", "Enabled, No Toast", "Enabled, Invisible");
     private static final List<String> AUTO_VALUES = List.of("default", "disabled", "enabled", "no_toast", "invisible");
 
@@ -32,18 +32,18 @@ final class TaskRewardScreen extends SettingsScreen {
     private String tags = "";
     private String initialTags = "";
     private String amount = "";
-    private String optional = "False";
-    private String consume = "Default";
+    private String optional = "false";
+    private String consume = "default";
     private String auto = "Default";
 
     private final java.util.Map<String, String> flags = new java.util.LinkedHashMap<>();
     private final java.util.Map<String, String> initialFlags = new java.util.HashMap<>();
-    private String team = "Default";
-    private String exclude = "False";
-    private String ignoreBlocking = "False";
-    private String initialTeam = "Default";
-    private String initialExclude = "False";
-    private String initialIgnore = "False";
+    private String team = "default";
+    private String exclude = "false";
+    private String ignoreBlocking = "false";
+    private String initialTeam = "default";
+    private String initialExclude = "false";
+    private String initialIgnore = "false";
     private final String initialTitle;
     private final String initialAmount;
     private final String initialOptional;
@@ -155,8 +155,8 @@ final class TaskRewardScreen extends SettingsScreen {
             if (task.type().equals("item") || List.of("xp", "kill", "stat", "energy", "forge_energy").contains(task.type())) {
                 amount = String.valueOf(task.maxProgress());
             }
-            optional = task.optionalTask() ? "True" : "False";
-            consume = !p.has("consume_items") ? "Default" : p.getBool("consume_items", false) ? "True" : "False";
+            optional = task.optionalTask() ? "true" : "false";
+            consume = !p.has("consume_items") ? "default" : p.getBool("consume_items", false) ? "true" : "false";
         } else {
             String key = reward.type().equals("item") ? "count" : reward.type();
             if (reward.type().equals("item") || reward.type().equals("xp") || reward.type().equals("xp_levels")) {
@@ -165,9 +165,9 @@ final class TaskRewardScreen extends SettingsScreen {
             int at = AUTO_VALUES.indexOf(p.getString("auto", "default"));
             auto = AUTO_LABELS.get(Math.max(0, at));
             if (reward != null) {
-                team = !p.has("team_reward") ? "Default" : p.getBool("team_reward", false) ? "True" : "False";
-                exclude = p.getBool("exclude_from_claim_all", false) ? "True" : "False";
-                ignoreBlocking = p.getBool("ignore_reward_blocking", false) ? "True" : "False";
+                team = !p.has("team_reward") ? "default" : p.getBool("team_reward", false) ? "true" : "false";
+                exclude = p.getBool("exclude_from_claim_all", false) ? "true" : "false";
+                ignoreBlocking = p.getBool("ignore_reward_blocking", false) ? "true" : "false";
                 initialTeam = team;
                 initialExclude = exclude;
                 initialIgnore = ignoreBlocking;
@@ -197,7 +197,7 @@ final class TaskRewardScreen extends SettingsScreen {
             initialExtra.put("max_input", extra.get("max_input"));
             number("Max Input Rate", true, () -> extra.get("max_input"), v -> extra.put("max_input", String.valueOf(Math.max(1L, Long.parseLong(v)))))
                     .tip("Most FE taken per hand-in. Ignored when Submit All Energy is on.");
-            flag("Submit All Energy", "drain_max", List.of("False", "True"), yesNo(p, "drain_max"),
+            flag("Submit All Energy", "drain_max", List.of("false", "true"), yesNo(p, "drain_max"),
                     "One hand-in drains as much as the batteries can give (up to what the task still needs), instead of a single Max Input Rate chunk.");
         }
         String tk = task == null ? null : com.levviata.reflibquests.model.BookEditor.targetKey(task.type());
@@ -330,10 +330,10 @@ final class TaskRewardScreen extends SettingsScreen {
         if (task != null && task.type().equals("gamestage")) {
 
             extra.put("stage", p.getString("stage", ""));
-            extra.put("team_stage", p.getBool("team_stage", false) ? "True" : "False");
+            extra.put("team_stage", p.getBool("team_stage", false) ? "true" : "false");
             initialExtra.putAll(extra);
             text("Stage", () -> extra.get("stage"), v -> extra.put("stage", v)).tip("Stage the player needs. Here it's a player tag (/scoreboard players tag <player> add <stage>).");
-            choice("Team Stage", List.of("False", "True"), () -> extra.get("team_stage"), v -> extra.put("team_stage", v))
+            choice("Team Stage", List.of("false", "true"), () -> extra.get("team_stage"), v -> extra.put("team_stage", v))
                     .tip("Only kept for newer files. 1.12.2 checks the player's own tags.");
         }
         if (task != null && task.type().equals("interaction")) {
@@ -381,7 +381,7 @@ final class TaskRewardScreen extends SettingsScreen {
         }
         if (task != null && task.type().equals("location")) {
             extra.put("dimension", p.getString("dimension", "minecraft:overworld"));
-            extra.put("ignore_dimension", p.getBool("ignore_dimension", false) ? "True" : "False");
+            extra.put("ignore_dimension", p.getBool("ignore_dimension", false) ? "true" : "false");
             initialExtra.put("dimension", extra.get("dimension"));
             initialExtra.put("ignore_dimension", extra.get("ignore_dimension"));
             Entry locationDimension = text("Dimension", () -> extra.get("dimension"), v -> extra.put("dimension", v)).tip("Dimension the box is in. Click to choose one from the list.");
@@ -389,7 +389,7 @@ final class TaskRewardScreen extends SettingsScreen {
             locationDimension.formatted(com.levviata.reflibquests.io.Names::dimensionLabel);
             locationDimension.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
                     DimensionSelectorScreen.create(net.minecraft.client.Minecraft.getMinecraft().currentScreen, extra.get("dimension"), done));
-            choice("Ignore Dimension", List.of("False", "True"), () -> extra.get("ignore_dimension"), v -> extra.put("ignore_dimension", v))
+            choice("Ignore Dimension", List.of("false", "true"), () -> extra.get("ignore_dimension"), v -> extra.put("ignore_dimension", v))
                     .tip("Box works in any dimension.");
         }
         if (task != null && task.type().equals("location")) {
@@ -420,15 +420,15 @@ final class TaskRewardScreen extends SettingsScreen {
             }
         }
         if (task != null) {
-            choice("Optional Task", List.of("False", "True"), () -> optional, v -> optional = v)
+            choice("Optional Task", List.of("false", "true"), () -> optional, v -> optional = v)
                     .tip("Also adds \"[Optional Task]\"");
-            flag("Disable Completion Toast", "disable_toast", List.of("False", "True"), yesNo(p, "disable_toast"), "");
+            flag("Disable Completion Toast", "disable_toast", List.of("false", "true"), yesNo(p, "disable_toast"), "");
             if (task.type().equals("item")) {
-                flag("Task Screen Only", "task_screen_only", List.of("False", "True"), yesNo(p, "task_screen_only"),
+                flag("Task Screen Only", "task_screen_only", List.of("false", "true"), yesNo(p, "task_screen_only"),
                         "Only counts when done through the task screen.");
             }
             if (task.type().equals("item")) {
-                String crafting = !p.has("only_from_crafting") ? "Default" : p.getBool("only_from_crafting", false) ? "True" : "False";
+                String crafting = !p.has("only_from_crafting") ? "default" : p.getBool("only_from_crafting", false) ? "true" : "false";
                 flag("Only Detect From Crafting", "only_from_crafting", CONSUME_LABELS, crafting, "Only crafted items count.");
                 String match = p.getString("match_components", "default");
                 flag("Match Data Components", "match_components", List.of("Default", "Fuzzy", "Exact"),
@@ -460,16 +460,16 @@ final class TaskRewardScreen extends SettingsScreen {
                         .tip("Message shown to the player after the command runs.");
                 extra.put("command", p.getString("command", ""));
                 extra.put("permission_level", String.valueOf(Math.max(0, Math.min(4, p.getInt("permission_level", 0)))));
-                extra.put("silent", p.getBool("silent", false) ? "True" : "False");
+                extra.put("silent", p.getBool("silent", false) ? "true" : "false");
                 text("Command", () -> extra.get("command"), v -> extra.put("command", v)).tip("Command to run. @p is the player.");
                 choice("Permission Level to Run With", List.of("0", "1", "2", "3", "4"), () -> extra.get("permission_level"), v -> extra.put("permission_level", v))
                         .tip("0 default, 1, 2 Game Master, 3 Server Admin, 4 Server Owner.");
-                choice("Silent", List.of("False", "True"), () -> extra.get("silent"), v -> extra.put("silent", v));
+                choice("Silent", List.of("false", "true"), () -> extra.get("silent"), v -> extra.put("silent", v));
             } else if (rt.equals("gamestage")) {
 
-                extra.put("remove", p.getBool("remove", false) ? "True" : "False");
+                extra.put("remove", p.getBool("remove", false) ? "true" : "false");
                 extra.put("stage", p.getString("stage", ""));
-                choice("Remove", List.of("False", "True"), () -> extra.get("remove"), v -> extra.put("remove", v))
+                choice("Remove", List.of("false", "true"), () -> extra.get("remove"), v -> extra.put("remove", v))
                         .tip("Remove the stage instead of giving it.");
                 text("Stage", () -> extra.get("stage"), v -> extra.put("stage", v))
                         .tip("A stage here is a player tag (the Stage task checks the same one).");
@@ -489,11 +489,11 @@ final class TaskRewardScreen extends SettingsScreen {
                     .tip("Gives the reward by itself once the quest is complete.");
             choice("Per-Team Reward", CONSUME_LABELS, () -> team, v -> team = v)
                     .tip("One shared reward for the team, only the player who claims it gets it. Off: every online member gets it");
-            Entry excludeRow = choice("Skip on Claim All", List.of("False", "True"), () -> exclude, v -> exclude = v);
+            Entry excludeRow = choice("Skip on Claim All", List.of("false", "true"), () -> exclude, v -> exclude = v);
             if (com.levviata.reflibquests.model.BookEditor.TABLE_REWARD_TYPES.contains(rt)) {
 
-                exclude = "True";
-                initialExclude = "True";
+                exclude = "true";
+                initialExclude = "true";
                 excludeRow.enabled = () -> false;
                 com.levviata.reflibquests.model.QuestBook tableBook = ClientQuests.book();
                 com.levviata.reflibquests.model.Definitions.RewardTable table = tableBook == null ? null : tableBook.tables().get(com.levviata.reflibquests.io.Ids.tableId(p));
@@ -501,11 +501,11 @@ final class TaskRewardScreen extends SettingsScreen {
                 Entry tableRow = text("Reward Table", () -> tableName, v -> { });
                 tableRow.enabled = () -> false;
             }
-            choice("Ignore reward blocking", List.of("False", "True"), () -> ignoreBlocking, v -> ignoreBlocking = v);
-            flag("No Blur on Reward Screen", "disable_reward_screen_blur", List.of("False", "True"), yesNo(p, "disable_reward_screen_blur"),
+            choice("Ignore reward blocking", List.of("false", "true"), () -> ignoreBlocking, v -> ignoreBlocking = v);
+            flag("No Blur on Reward Screen", "disable_reward_screen_blur", List.of("false", "true"), yesNo(p, "disable_reward_screen_blur"),
                     "Reward screen doesn't blur the background.");
             if (rt.equals("item")) {
-                flag("Only One", "only_one", List.of("False", "True"), yesNo(p, "only_one"), "Skipped if the player already has the item. NBT isn't checked.");
+                flag("Only One", "only_one", List.of("false", "true"), yesNo(p, "only_one"), "Skipped if the player already has the item. NBT isn't checked.");
             }
         }
     }
@@ -582,7 +582,7 @@ final class TaskRewardScreen extends SettingsScreen {
     }
 
     private static String yesNo(com.levviata.reflib.api.data.DataNode.Compound p, String key) {
-        return p.getBool(key, false) ? "True" : "False";
+        return p.getBool(key, false) ? "true" : "false";
     }
 
     private static String statLabel(String id) {
@@ -713,7 +713,7 @@ final class TaskRewardScreen extends SettingsScreen {
                 }
             }
             if (!optional.equals(initialOptional)) {
-                change("set_task_prop", task.id(), "optional_task", optional.equals("True") ? "true" : "false");
+                change("set_task_prop", task.id(), "optional_task", optional.equals("true") ? "true" : "false");
             }
             if (!consume.equals(initialConsume)) {
                 change("set_task_prop", task.id(), "consume_items", consume.toLowerCase(java.util.Locale.ROOT));

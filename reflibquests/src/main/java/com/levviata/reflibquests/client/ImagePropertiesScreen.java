@@ -89,9 +89,9 @@ final class ImagePropertiesScreen extends SettingsScreen {
         number("Image Alpha", true, () -> values.get("alpha"), v -> values.put("alpha", String.valueOf(Math.max(0, Math.min(255, Integer.parseInt(v)))))).defaults("255");
         text("Image Tint", () -> values.get("color"), v -> values.put("color", v.strip())).plainText().withSwatch().defaults("#FFFFFF");
         bool("Lock Position", () -> Boolean.parseBoolean(values.get("position_locked")), v -> values.put("position_locked", String.valueOf(v)))
-                .tip("Can't drag the image\nSaves you from moving it by accident when stuff overlaps").defaults("False");
-        bool("Only Show in Editing Mode", () -> Boolean.parseBoolean(values.get("dev")), v -> values.put("dev", String.valueOf(v))).defaults("False");
-        bool("Rotate From Corner", () -> Boolean.parseBoolean(values.get("corner")), v -> values.put("corner", String.valueOf(v))).defaults("False");
+                .tip("Can't drag the image\nSaves you from moving it by accident when stuff overlaps").defaults("false");
+        bool("Only Show in Editing Mode", () -> Boolean.parseBoolean(values.get("dev")), v -> values.put("dev", String.valueOf(v))).defaults("false");
+        bool("Rotate From Corner", () -> Boolean.parseBoolean(values.get("corner")), v -> values.put("corner", String.valueOf(v))).defaults("false");
         number("Rotation", false, () -> values.get("rotation"), v -> values.put("rotation", plain(Double.parseDouble(v)))).defaults("0");
         number("Width", false, () -> values.get("width"), v -> values.put("width", plain(Math.max(0.0625, Math.min(200, Double.parseDouble(v)))))).defaults("1");
         number("X", false, () -> values.get("x"), v -> values.put("x", plain(Double.parseDouble(v)))).defaults("0");
@@ -101,7 +101,7 @@ final class ImagePropertiesScreen extends SettingsScreen {
 
         section("Image → Image Text Properties");
         bool("Put Title on Image", () -> Boolean.parseBoolean(values.get("text_on_image")), v -> values.put("text_on_image", String.valueOf(v)))
-                .tip("On: title goes over the image\nOff: title is only a tooltip").defaults("False");
+                .tip("On: title goes over the image\nOff: title is only a tooltip").defaults("false");
         choice("Text Horizontal Alignment", ALIGN, () -> cap(values.get("text_h_align")), v -> values.put("text_h_align", v.toLowerCase(java.util.Locale.ROOT)))
                 .defaults("Middle").listing().enabledIf(() -> Boolean.parseBoolean(values.get("text_on_image")));
         number("Text Inset", true, () -> values.get("text_inset"), v -> values.put("text_inset", String.valueOf(Math.max(0, Math.min(50, Integer.parseInt(v))))))

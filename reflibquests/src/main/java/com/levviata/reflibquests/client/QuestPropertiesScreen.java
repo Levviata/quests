@@ -29,7 +29,7 @@ final class QuestPropertiesScreen extends SettingsScreen {
     private static final List<String> SHAPE_NAMES = List.of("", "circle", "square", "rsquare", "diamond", "pentagon",
             "hexagon", "octagon", "heart", "gear", "none");
     private static final List<String> MODES = List.of("Default", "Linear", "Flexible");
-    private static final List<String> TRI = List.of("Default", "True", "False");
+    private static final List<String> TRI = List.of("default", "true", "false");
     private static final List<String> REQUIREMENTS = List.of("All Completed", "One Completed", "All Started", "One Started");
 
     private final Quest quest;
@@ -79,7 +79,7 @@ final class QuestPropertiesScreen extends SettingsScreen {
                 .defaults("None"), quest.icon);
         text("Tags", () -> values.get("tags"), v -> values.put("tags", v)).defaults("");
         bool("Disable Completion Toast", () -> Boolean.parseBoolean(values.get("disable_toast")), v -> values.put("disable_toast", String.valueOf(v)))
-                .defaults("False");
+                .defaults("false");
         section("Quest → Appearance");
         number("Icon Scaling", false, () -> values.get("icon_scale"), v -> values.put("icon_scale", String.valueOf(Math.max(0.0625, Math.min(16.0, Double.parseDouble(v))))))
                 .tip("Separate from the quest's own size").defaults("1.00");
@@ -107,9 +107,9 @@ final class QuestPropertiesScreen extends SettingsScreen {
         triState("Hide Text Until Done", "hide_text_until_complete",
                 "You can open the quest, but the description stays blank until it's completed");
         bool("Hide Lock Icon", () -> Boolean.parseBoolean(values.get("hide_lock_icon")), v -> values.put("hide_lock_icon", String.valueOf(v)))
-                .tip("Takes off the padlock shown on quests locked by a dependency").defaults("False");
+                .tip("Takes off the padlock shown on quests locked by a dependency").defaults("false");
         bool("Invisible Until Completed", () -> Boolean.parseBoolean(values.get("invisible")), v -> values.put("invisible", String.valueOf(v)))
-                .tip("Quest doesn't show until it's completed.").defaults("False");
+                .tip("Quest doesn't show until it's completed.").defaults("false");
         number("Invisible Until X Tasks Done", true, () -> values.get("invisible_until_tasks"), v -> values.put("invisible_until_tasks", String.valueOf(Math.max(0, Math.min(20, Integer.parseInt(v))))))
                 .tip("Quest doesn't show until this many of its tasks are done. 0 turns it off.").defaults("0");
         section("Quest → Dependencies");
@@ -123,7 +123,7 @@ final class QuestPropertiesScreen extends SettingsScreen {
                 .tip("Above 0: this many dependencies are enough.").defaults("0");
         section("Quest → Misc");
         bool("Optional Quest", () -> Boolean.parseBoolean(values.get("optional")), v -> values.put("optional", String.valueOf(v)))
-                .tip("Optional quests aren't needed to finish the chapter.").defaults("False");
+                .tip("Optional quests aren't needed to finish the chapter.").defaults("false");
         triState("Repeatable Quest", "repeatable", "Can be done again after its rewards are claimed.");
         triState("Sequential Task Completion", "sequential", "Tasks must be done in order.");
         number("Quest Repeat Cooldown", true, () -> values.get("repeat_cooldown"),
@@ -133,17 +133,17 @@ final class QuestPropertiesScreen extends SettingsScreen {
         triState("Disable JEI Recipe", "disable_jei", "Clicking an item here won't show its recipes.");
         bool("Ignore reward blocking", () -> Boolean.parseBoolean(values.get("ignore_reward_blocking")),
                 v -> values.put("ignore_reward_blocking", String.valueOf(v)))
-                .tip("Give the reward(s) even when '/rquests blockrewards' blocks them for the team").defaults("False");
+                .tip("Give the reward(s) even when '/rquests blockrewards' blocks them for the team").defaults("false");
         choice("Progression Mode", MODES, () -> values.get("progression_mode"), v -> values.put("progression_mode", v))
                 .tip("Default uses the chapter's setting").defaults("Default");
     }
 
     private void triState(String label, String key, String tip) {
-        choice(label, TRI, () -> values.get(key), v -> values.put(key, v)).tip(tip).defaults("Default");
+        choice(label, TRI, () -> values.get(key), v -> values.put(key, v)).tip(tip).defaults("default");
     }
 
     private static String tri(Tristate t) {
-        return t == Tristate.TRUE ? "True" : t == Tristate.FALSE ? "False" : "Default";
+        return t == Tristate.TRUE ? "true" : t == Tristate.FALSE ? "false" : "default";
     }
 
     private void prop(String key, String value) {

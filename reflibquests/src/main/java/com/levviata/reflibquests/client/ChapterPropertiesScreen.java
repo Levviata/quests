@@ -28,7 +28,7 @@ final class ChapterPropertiesScreen extends SettingsScreen {
     static final String ICON_KEEP = "Unchanged";
     static final List<String> ICON_CHOICES = List.of(ICON_KEEP, "Held Item", "Clear");
     private static final List<String> MODES = List.of("Default", "Linear", "Flexible");
-    private static final List<String> TRI = List.of("Default", "True", "False");
+    private static final List<String> TRI = List.of("default", "true", "false");
 
     private final Chapter chapter;
     private final Map<String, String> values = new LinkedHashMap<>();
@@ -103,12 +103,12 @@ final class ChapterPropertiesScreen extends SettingsScreen {
                 .tip("Linear: finish quests before dependants start. Flexible: tasks can progress any time.").defaults("Default");
         flag("Default 'Repeatable Quest'", "repeatable", "Quests here can be repeated unless they say otherwise.");
         choice("Item Tasks Consume Items by Default", TRI, () -> values.get("consume_items"), v -> values.put("consume_items", v))
-                .tip("Whether item tasks here take the items when handed in. Default follows the book.").defaults("Default");
+                .tip("Whether item tasks here take the items when handed in. Default follows the book.").defaults("default");
         flag("Sequential Task Completion", "sequential", "Tasks must be done in order.");
     }
 
     private void flag(String label, String key, String tip) {
-        bool(label, () -> Boolean.parseBoolean(values.get(key)), v -> values.put(key, String.valueOf(v))).tip(tip).defaults("False");
+        bool(label, () -> Boolean.parseBoolean(values.get(key)), v -> values.put(key, String.valueOf(v))).tip(tip).defaults("false");
     }
 
     @Override

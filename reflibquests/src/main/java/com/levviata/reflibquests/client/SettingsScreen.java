@@ -464,11 +464,11 @@ abstract class SettingsScreen extends GuiScreen {
                 shown = e.kind == Kind.TEXT && !e.plain ? "\"" + value + "\"" : e.kind == Kind.NUMBER && !e.integer ? formatDouble(value) : value;
                 color = PURPLE;
             } else if (e.kind == Kind.BOOL) {
-                shown = value.equals("true") ? "True" : "False";
+                shown = value.equals("true") ? "true" : "false";
                 color = value.equals("true") ? GREEN : RED;
             } else if (e.kind == Kind.CHOICE) {
                 shown = value;
-                color = value.equals("True") ? GREEN : value.equals("False") ? RED : BLUE;
+                color = value.equals("true") ? GREEN : value.equals("false") ? RED : BLUE;
             } else if (e.kind == Kind.NUMBER) {
                 shown = e.integer ? value : formatDouble(value);
                 color = 0xFFFFFFFF;
@@ -624,11 +624,11 @@ abstract class SettingsScreen extends GuiScreen {
         }
         switch (e.kind) {
             case BOOL:
-                return "False";
+                return "false";
             case NUMBER:
                 return "0";
             case CHOICE:
-                return e.options.contains("Default") ? "Default" : e.options.contains("False") ? "False" : "";
+                return e.options.contains("default") ? "default" : e.options.contains("Default") ? "Default" : e.options.contains("false") ? "false" : "";
             default:
                 return "";
         }

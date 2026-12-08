@@ -22,13 +22,13 @@ final class PreferencesScreen extends SettingsScreen {
         super(parent, "Player Preferences");
         section("User Interface");
         bool("Backspace Goes Back", () -> ClientPrefs.backspaceHistory, v -> ClientPrefs.backspaceHistory = v)
-                .tip("On: Backspace goes back to the previous quest.\nOff: Backspace closes the quest window, then the book.").defaults("True");
+                .tip("On: Backspace goes back to the previous quest.\nOff: Backspace closes the quest window, then the book.").defaults("true");
         bool("Keep Chapter Panel Open", () -> ClientPrefs.chapterPanelPinned, v -> ClientPrefs.chapterPanelPinned = v)
-                .tip("Chapter panel stays open instead of hiding when the mouse leaves.").defaults("False");
+                .tip("Chapter panel stays open instead of hiding when the mouse leaves.").defaults("false");
         bool("Old Scroll Wheel", () -> ClientPrefs.oldScrollWheel, v -> ClientPrefs.oldScrollWheel = v)
-                .tip("Off: wheel scrolls up and down, Shift pans, Ctrl zooms\nOn: wheel only zooms, like 1.19 and before").defaults("False");
+                .tip("Off: wheel scrolls up and down, Shift pans, Ctrl zooms\nOn: wheel only zooms, like 1.19 and before").defaults("false");
         bool("Show Lock on Locked Quests", () -> ClientPrefs.showLockIcon, v -> ClientPrefs.showLockIcon = v)
-                .tip("Little lock on quests whose dependencies aren't done.").defaults("True");
+                .tip("Little lock on quests whose dependencies aren't done.").defaults("true");
         section("Theme");
         List<Themes.Entry> themes = Themes.choices(false);
         List<String> labels = themes.stream().map(Themes.Entry::label).toList();
@@ -41,14 +41,14 @@ final class PreferencesScreen extends SettingsScreen {
         section("Notifications");
         choice("Completion Notification Style", List.of("Toast", "None"), () -> ClientPrefs.completionNotification, v -> ClientPrefs.completionNotification = v)
                 .tip("How you hear about a finished quest or chapter.").defaults("Toast");
-        bool("Play Completion Sounds", () -> ClientPrefs.completionSounds, v -> ClientPrefs.completionSounds = v).defaults("True");
+        bool("Play Completion Sounds", () -> ClientPrefs.completionSounds, v -> ClientPrefs.completionSounds = v).defaults("true");
         choice("Reward Notification Style", List.of("Toast", "None"), () -> ClientPrefs.rewardNotification, v -> ClientPrefs.rewardNotification = v)
                 .tip("How you hear about a collected reward.").defaults("Toast");
         section("Pinned Quests");
         choice("Auto-pin Follows", List.of("Chapter", "Quest Book"), () -> ClientPrefs.autoPinFollows, v -> ClientPrefs.autoPinFollows = v)
                 .tip("Chapter: only available quests in the last-viewed chapter are shown\nQuest Book: available quests from every chapter are shown").defaults("Chapter");
         bool("Exclude Flexible-Mode Quests", () -> ClientPrefs.excludeFlexible, v -> ClientPrefs.excludeFlexible = v)
-                .tip("If true, quests which are only startable due to flexible mode (so not completable yet) are not shown in the tracker.\nIf false, all startable quests are shown").defaults("True");
+                .tip("If true, quests which are only startable due to flexible mode (so not completable yet) are not shown in the tracker.\nIf false, all startable quests are shown").defaults("true");
         choice("Pinned Panel Position", List.of("Right", "Left"), () -> ClientPrefs.pinnedPosition, v -> ClientPrefs.pinnedPosition = v).defaults("Right");
         number("Pinned Panel Scale", false, () -> String.valueOf(ClientPrefs.pinnedScaling), v -> ClientPrefs.pinnedScaling = Math.max(0.25, Math.min(3.0, Double.parseDouble(v)))).defaults("0.75");
         number("Pinned Panel X Offset", true, () -> String.valueOf(ClientPrefs.pinnedXInset), v -> ClientPrefs.pinnedXInset = Integer.parseInt(v)).defaults("2");
@@ -56,10 +56,10 @@ final class PreferencesScreen extends SettingsScreen {
         choice("Pinned Tracker Visibility", List.of("Quests and Tasks", "Quests only", "Hidden"), () -> ClientPrefs.trackerVisibility, v -> ClientPrefs.trackerVisibility = v).defaults("Quests and Tasks");
         section("Translations");
         text("Fallback Locale", () -> ClientPrefs.fallbackLocale, v -> ClientPrefs.fallbackLocale = v).tip("Not used yet.");
-        bool("Highlight missing translations", () -> ClientPrefs.highlightMissing, v -> ClientPrefs.highlightMissing = v).tip("Not used yet.").defaults("True");
+        bool("Highlight missing translations", () -> ClientPrefs.highlightMissing, v -> ClientPrefs.highlightMissing = v).tip("Not used yet.").defaults("true");
         text("Locale Override", () -> ClientPrefs.localeOverride, v -> ClientPrefs.localeOverride = v).tip("Only changes the language shown in the status line for now.\nQuest text always follows the book's fallback locale.");
         section("Change History Display");
-        bool("Always Show Recent Changes", () -> ClientPrefs.alwaysShowHistory, v -> ClientPrefs.alwaysShowHistory = v).tip("Recent changes stay on the map and don't fade.").defaults("False");
+        bool("Always Show Recent Changes", () -> ClientPrefs.alwaysShowHistory, v -> ClientPrefs.alwaysShowHistory = v).tip("Recent changes stay on the map and don't fade.").defaults("false");
         number("Recent Changes Show Time (seconds)", false, () -> String.valueOf(ClientPrefs.historySeconds), v -> ClientPrefs.historySeconds = Double.parseDouble(v)).defaults("5.00");
         number("Changelog Font Scale", false, () -> String.valueOf(ClientPrefs.changelogScale), v -> ClientPrefs.changelogScale = Double.parseDouble(v)).defaults("0.75");
         number("Max Line Count", true, () -> String.valueOf(ClientPrefs.maxLines), v -> ClientPrefs.maxLines = Integer.parseInt(v)).defaults("10");
