@@ -4,6 +4,12 @@
 
 Difficulty is an estimate from reading the code with comments removed, at commit `90f2251`. Nothing was built or run.
 
+## Status
+
+- Entries 1 to 20 are done. The table lists only what is left.
+- Each entry is removed from the table when it is done. Work goes from the lowest remaining number up to 41, one patch file per entry.
+- Nothing is built or run in the working environment, so every patch needs compiling and testing on the user's side.
+
 ## Order
 
 | # | Type | Entry                                                                       | What to do and what it takes                                                                                                                                                                                                                                                                                      |
@@ -29,9 +35,17 @@ Difficulty is an estimate from reading the code with comments removed, at commit
 | 23 | Tweak | Remove `Match Data Components`; drop on import and export                   | Editors, tracker, validation, importers, exporter, tests. Do together with 38                                                                                                                                                                                                                                     |
 | 22 | Tweak | `true`, `false`, `default` in lower case                                    | Screens compare these exact strings, so display and stored value must be separated                                                                                                                                                                                                                                |
 | 21 | Tweak | `Group` option in chapter properties; side panel `+` creates a chapter      | Group chapters are no longer created: remove the creation path. existing chapter groups stay as is                                                                                                                                                                                                                |
-| 20 | Tweak | Fluid task icon with `ftbquests:textures/tasks/tank.png` over it            | The add-task menu already uses the texture                                                                                                                                                                                                                                                                        |
 
 New options are dropped when exporting to the newer FTB Quests format.
+
+## Session log
+
+Decisions from the session of 2026-12-08, on top of the answers already in this document.
+
+- Work order: start at the lowest remaining entry and go up to 41.
+- Entry 20 is done (patch `entry-20-fluid-tank-icon.patch`). The tank overlay is drawn over fluid task icons everywhere: task slots, quest node icons, search rows (chapter results included) and the quest and chapter toasts. Forge Energy keeps its red tile. The fluid selector screen is unchanged.
+- Entry 34 is built after 41, in its own patch.
+- Exporting to the newer FTB Quests format is unsupported and is not maintained. This is already noted in `original-features.md`.
 
 ## Item List (entries 41 and 34)
 
@@ -45,6 +59,10 @@ Adapted from FTB Quests behavior, not its layout.
 - The task title follows the list contents, for example `[Dark Oak Sapling, Iron Ore]`. A custom title overrides it.
 - The task icon cycles through the list. A custom icon overrides it.
 - Clicking the task opens Valid Items.
+- Imported "any of these" item filters (several items, or an ore dictionary) are replaced by this behavior.
+- The task's progress shows entries completed (tooltip, progress bar, pinned panel).
+- On a consuming task, a Submit takes partial amounts of each entry, and the progress of each entry is remembered until it is full.
+- Min Submitted to Complete defaults to one entry: the task completes as soon as that many entries are full. Once the task is complete, the other entries no longer take items.
 
 ## Prompts (entry 29)
 
