@@ -41,7 +41,7 @@ public final class BookEditor {
      */
     private static final String DIMENSION_VALUE = "[a-z0-9_.-]+:[a-z0-9_./-]+|-?[0-9]+|[A-Za-z0-9_.-]+";
 
-    public static final List<String> INTERACTION_TYPES = List.of("block", "block_state", "entity_type");
+    public static final List<String> INTERACTION_TYPES = MatchKind.interactionTypes();
 
     public static final Set<String> REWARD_TYPES = Set.of("item", "xp", "xp_levels", "command", "toast", "advancement", "custom", "gamestage");
 
@@ -1887,7 +1887,7 @@ public final class BookEditor {
                     p = p.with(key, ticks);
                 }
                 case "observation_type" -> {
-                    if (!t.type().equals("observation") || !List.of("block", "entity").contains(value)) {
+                    if (!t.type().equals("observation") || !MatchKind.observationTypes().contains(value)) {
                         return Result.INVALID;
                     }
                     p = p.with(key, value);

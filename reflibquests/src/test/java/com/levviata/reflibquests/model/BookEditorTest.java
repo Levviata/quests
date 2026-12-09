@@ -674,6 +674,10 @@ class BookEditorTest {
         assertEquals(INVALID, ed.setTaskProp(obs, "timer", "-1"));
         assertEquals(OK, ed.setTaskProp(obs, "observation_type", "entity"));
         assertEquals(INVALID, ed.setTaskProp(obs, "observation_type", "sky"));
+        for (String kind : List.of("block", "block_entity", "block_entity_class", "entity", "entity_class")) {
+            assertEquals(OK, ed.setTaskProp(obs, "observation_type", kind), kind);
+        }
+        assertEquals(INVALID, ed.setTaskProp(obs, "observation_type", "entity_type"), "Interaction's name for an entity ID");
         assertEquals(OK, ed.setTaskProp(obs, "to_observe", "minecraft:cow"));
         assertEquals("minecraft:cow", book.task(obs).params().getString("to_observe", ""));
         assertEquals(INVALID, ed.setTaskProp(obs, "to_observe", " "), "empty target");
@@ -760,6 +764,10 @@ class BookEditorTest {
         assertEquals(OK, ed.setTaskProp(act, "to_interact", "minecraft:chest"));
         assertEquals(OK, ed.setTaskProp(act, "interaction_type", "entity_type"));
         assertEquals(INVALID, ed.setTaskProp(act, "interaction_type", "wall"));
+        for (String kind : List.of("block", "block_entity", "block_entity_class", "entity_type", "entity_class")) {
+            assertEquals(OK, ed.setTaskProp(act, "interaction_type", kind), kind);
+        }
+        assertEquals(INVALID, ed.setTaskProp(act, "interaction_type", "block_state"), "block states are no longer a mode");
         String fe = ed.addTask(q.id, "forge_energy", DataNode.Compound.empty().with("value", 500));
         assertEquals(500, book.task(fe).maxProgress());
         assertEquals(OK, ed.setTaskValue(fe, 750));

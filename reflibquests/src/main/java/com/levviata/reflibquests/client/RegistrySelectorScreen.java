@@ -15,6 +15,7 @@ import net.minecraft.block.Block;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.EntityList;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
@@ -28,32 +29,32 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.model.CellSort;
+import com.levviata.reflibquests.model.MatchKind;
 
 /**
- * Picks a block or an entity type. The List Mode is the kind of thing being picked (block, entity_type), the header
- * shows the chosen one's resource location. Used by the Interaction task's Match row (both modes) and by the Kill
- * task's Entity Type row (entities only).
+ * Picks what a Match value names. The List Mode is the {@link MatchKind}: Block ID, Block Entity ID, Block Entity Class,
+ * Entity ID or Entity Class. The header shows the chosen one's resource location, or its class name. Used by the
+ * Interaction and Observation tasks' Match rows (every mode) and by the Kill task's Entity Type row (Entity ID only).
  */
 @SideOnly(Side.CLIENT)
 final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.Cell> {
 
-    static final int BLOCK = 0;
-    static final int ENTITY = 1;
+    static final int BLOCK = MatchKind.BLOCK.ordinal();
+    static final int ENTITY = MatchKind.ENTITY.ordinal();
 
     /** {@code any} marks the block that means "any block" (air). */
     record Cell(String id, String label, ItemStack icon, boolean any) {}
 
-    /** Called with the interaction type ("block" or "entity_type") and the registry name. */
+    /** Called with the interaction type of the chosen List Mode (see {@link MatchKind#interaction()}) and the name picked. */
     interface Choice {
         void accept(String type, String id);
     }
 
-    private static List<Cell> blocks;
-    private static List<Cell> entities;
+    private static final List<List<Cell>> LISTS = new ArrayList<>(java.util.Collections.nCopies(MatchKind.values().length, null));
 
     private final Choice picked;
     private final boolean locked;
-    private final Cell[] selected = new Cell[2];
+    private final Cell[] selected = new Cell[MatchKind.values().length];
 
     private RegistrySelectorScreen(GuiScreen parent, int startMode, boolean locked, Choice picked) {
         super(parent);
@@ -63,11 +64,12 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
     }
 
     /**
-     * Match selector of the Interaction task. The List Mode starts on the stored interaction type.
+     * Match selector of the Interaction and Observation tasks. The List Mode starts on the stored interaction type
+     * (an Observation task passes its own type through {@link MatchKind#fromObservation}).
      */
     static RegistrySelectorScreen match(GuiScreen parent, String interactionType, String match, Choice picked) {
-        String type = interactionType == null ? "block" : interactionType;
-        RegistrySelectorScreen screen = new RegistrySelectorScreen(parent, type.startsWith("entity") ? ENTITY : BLOCK, false, picked);
+        MatchKind kind = MatchKind.fromInteraction(interactionType);
+        RegistrySelectorScreen screen = new RegistrySelectorScreen(parent, kind == null ? BLOCK : kind.ordinal(), false, picked);
         screen.preselect(screen.mode, match);
         return screen;
     }
@@ -94,34 +96,83 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
     }
 
     private static synchronized List<Cell> list(int which) {
-        if (which == BLOCK) {
-            if (blocks == null) {
-                List<Cell> out = new ArrayList<>();
-                for (Block block : ForgeRegistries.BLOCKS) {
-                    ResourceLocation key = block.getRegistryName();
-                    if (key == null) {
+        List<Cell> cached = LISTS.get(which);
+        if (cached == null) {
+            cached = switch (MatchKind.values()[which]) {
+                case BLOCK -> blockCells();
+                case BLOCK_ENTITY -> blockEntityCells(false);
+                case BLOCK_ENTITY_CLASS -> blockEntityCells(true);
+                case ENTITY -> entityCells(false);
+                case ENTITY_CLASS -> entityCells(true);
+            };
+            LISTS.set(which, cached);
+        }
+        return cached;
+    }
+
+    private static List<Cell> blockCells() {
+        List<Cell> out = new ArrayList<>();
+        for (Block block : ForgeRegistries.BLOCKS) {
+            ResourceLocation key = block.getRegistryName();
+            if (key == null) {
+                continue;
+            }
+            Item item = Item.getItemFromBlock(block);
+            ItemStack icon = item == Items.AIR ? new ItemStack(Blocks.BARRIER) : new ItemStack(item);
+            out.add(new Cell(key.toString(), block.getLocalizedName(), icon, key.toString().equals("minecraft:air")));
+        }
+        return out;
+    }
+
+    /** One cell per block entity type that a block can create, by its ID or by its class name; the cell shows the first block that makes it. */
+    private static List<Cell> blockEntityCells(boolean byClass) {
+        net.minecraft.world.World world = net.minecraft.client.Minecraft.getMinecraft().world;
+        java.util.Map<String, Cell> found = new java.util.LinkedHashMap<>();
+        if (world != null) {
+            for (Block block : ForgeRegistries.BLOCKS) {
+                try {
+                    net.minecraft.block.state.IBlockState state = block.getDefaultState();
+                    if (!block.hasTileEntity(state)) {
+                        continue;
+                    }
+                    TileEntity tile = block.createTileEntity(world, state);
+                    if (tile == null) {
+                        continue;
+                    }
+                    ResourceLocation key = TileEntity.getKey(tile.getClass());
+                    String id = byClass ? tile.getClass().getName() : key == null ? null : key.toString();
+                    if (id == null || found.containsKey(id)) {
                         continue;
                     }
                     Item item = Item.getItemFromBlock(block);
                     ItemStack icon = item == Items.AIR ? new ItemStack(Blocks.BARRIER) : new ItemStack(item);
-                    out.add(new Cell(key.toString(), block.getLocalizedName(), icon, key.toString().equals("minecraft:air")));
-                }
-                blocks = out;
-            }
-            return blocks;
-        }
-        if (entities == null) {
-            List<Cell> out = new ArrayList<>();
-            for (EntityEntry entry : ForgeRegistries.ENTITIES) {
-                ResourceLocation key = entry.getRegistryName();
-                if (key != null) {
-                    out.add(new Cell(key.toString(), I18n.format("entity." + entry.getName() + ".name"), egg(key), false));
+                    found.put(id, new Cell(id, byClass ? tile.getClass().getSimpleName() : block.getLocalizedName(), icon, false));
+                } catch (RuntimeException | LinkageError ex) {
+                    // A block whose entity cannot be made outside its world is left out of the list.
                 }
             }
-            out.sort(Comparator.comparing(c -> c.label().toLowerCase(Locale.ROOT)));
-            entities = out;
         }
-        return entities;
+        List<Cell> out = new ArrayList<>(found.values());
+        out.sort(Comparator.comparing(c -> c.label().toLowerCase(Locale.ROOT)));
+        return out;
+    }
+
+    private static List<Cell> entityCells(boolean byClass) {
+        List<Cell> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (EntityEntry entry : ForgeRegistries.ENTITIES) {
+            ResourceLocation key = entry.getRegistryName();
+            if (key == null) {
+                continue;
+            }
+            if (!byClass) {
+                out.add(new Cell(key.toString(), I18n.format("entity." + entry.getName() + ".name"), egg(key), false));
+            } else if (entry.getEntityClass() != null && seen.add(entry.getEntityClass().getName())) {
+                out.add(new Cell(entry.getEntityClass().getName(), entry.getEntityClass().getSimpleName(), egg(key), false));
+            }
+        }
+        out.sort(Comparator.comparing(c -> c.label().toLowerCase(Locale.ROOT)));
+        return out;
     }
 
     /** The spawn egg of an entity, or a name tag for entities that have none. */
@@ -168,12 +219,12 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
 
     @Override
     protected String modeName() {
-        return mode == BLOCK ? "All Blocks" : "All Entities";
+        return MatchKind.values()[mode].listName();
     }
 
     @Override
     protected int modeCount() {
-        return locked ? 1 : 2;
+        return locked ? 1 : MatchKind.values().length;
     }
 
     @Override
@@ -183,7 +234,14 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
 
     @Override
     protected void drawModeIcon(Rect mb) {
-        renderItem(mode == BLOCK ? new ItemStack(Blocks.GRASS) : egg(new ResourceLocation("minecraft:pig")), mb.x() + 2, mb.y() + 2);
+        ItemStack icon = switch (MatchKind.values()[mode]) {
+            case BLOCK -> new ItemStack(Blocks.GRASS);
+            case BLOCK_ENTITY -> new ItemStack(Blocks.CHEST);
+            case BLOCK_ENTITY_CLASS -> new ItemStack(Blocks.FURNACE);
+            case ENTITY -> egg(new ResourceLocation("minecraft:pig"));
+            case ENTITY_CLASS -> egg(new ResourceLocation("minecraft:zombie"));
+        };
+        renderItem(icon, mb.x() + 2, mb.y() + 2);
     }
 
     @Override
@@ -220,7 +278,7 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
         mc.displayGuiScreen(parent);
         Cell c = selected[mode];
         if (c != null) {
-            picked.accept(mode == BLOCK ? "block" : "entity_type", c.id());
+            picked.accept(MatchKind.values()[mode].interaction(), c.id());
         }
     }
 }

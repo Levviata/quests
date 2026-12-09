@@ -17,6 +17,7 @@ import net.minecraft.util.ResourceLocation;
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.io.Names;
 import com.levviata.reflibquests.model.Criteria;
+import com.levviata.reflibquests.model.MatchKind;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.QuestRules;
@@ -80,7 +81,12 @@ public final class TaskTracker {
                 pendingLook.remove(key);
                 continue;
             }
-            boolean lookEntity = t.params().getString("observation_type", "block").equals("entity");
+            MatchKind kind = MatchKind.fromObservation(t.params().getString("observation_type", "block"));
+            if (kind == null) {
+                pendingLook.remove(key);
+                continue;
+            }
+            boolean lookEntity = kind.entity();
             String wantedLook = t.params().getString("to_observe", "");
             Look seen;
             if (lookEntity) {
@@ -90,8 +96,11 @@ public final class TaskTracker {
                 seenBlock = seenBlock == null ? lookedAt(player, false) : seenBlock;
                 seen = seenBlock;
             }
-            boolean looking = !seen.id().isEmpty() && (lookEntity ? seen.id().equals(quests.idMap().entity(wantedLook))
-                    : BlockSpec.matches(seen.id(), seen.meta(), wantedLook, t.params().getBool(MatchRules.IGNORE_METADATA, false)));
+            boolean looking = !seen.id().isEmpty() && switch (kind) {
+                case BLOCK -> BlockSpec.matches(seen.id(), seen.meta(), wantedLook, t.params().getBool(MatchRules.IGNORE_METADATA, false));
+                case ENTITY -> seen.id().equals(quests.idMap().entity(wantedLook));
+                default -> subjectMatches(kind, wantedLook, seen.subject());
+            };
             looking = looking && propertiesPass(t, seen.data());
             int pending = pendingLook.getOrDefault(key, 0) + (looking ? 1 : 0);
             long have = team.taskProgress(t.id());
@@ -437,7 +446,8 @@ public final class TaskTracker {
             net.minecraft.block.state.IBlockState state = player.world.getBlockState(hit.getBlockPos());
             net.minecraft.util.ResourceLocation seen = state.getBlock().getRegistryName();
             return seen == null ? Look.NONE
-                    : new Look(seen.toString(), state.getBlock().getMetaFromState(state), () -> blockEntityData(player.world, hit.getBlockPos()));
+                    : new Look(seen.toString(), state.getBlock().getMetaFromState(state), () -> blockEntityData(player.world, hit.getBlockPos()),
+                            player.world.getTileEntity(hit.getBlockPos()));
         }
         net.minecraft.util.math.Vec3d eye = player.getPositionEyes(1.0f);
         net.minecraft.util.math.Vec3d look = player.getLook(1.0f);
@@ -462,12 +472,36 @@ public final class TaskTracker {
             return Look.NONE;
         }
         net.minecraft.entity.Entity found = best;
-        return new Look(key.toString(), 0, () -> found.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
+        return new Look(key.toString(), 0, () -> found.writeToNBT(new net.minecraft.nbt.NBTTagCompound()), found);
     }
 
-    private record Look(String id, int meta, java.util.function.Supplier<net.minecraft.nbt.NBTTagCompound> data) {
+    /** What a player is looking at. {@code subject} is the block entity or the entity itself, null when there is none. */
+    private record Look(String id, int meta, java.util.function.Supplier<net.minecraft.nbt.NBTTagCompound> data, Object subject) {
 
-        static final Look NONE = new Look("", 0, () -> null);
+        static final Look NONE = new Look("", 0, () -> null, null);
+    }
+
+    /** Block Entity ID, Block Entity Class and Entity Class: whether the block entity or entity is what the task names. */
+    private static boolean subjectMatches(MatchKind kind, String wanted, Object subject) {
+        String name = wanted.strip();
+        if (kind == MatchKind.BLOCK_ENTITY) {
+            if (!(subject instanceof net.minecraft.tileentity.TileEntity tile)) {
+                return false;
+            }
+            ResourceLocation key = net.minecraft.tileentity.TileEntity.getKey(tile.getClass());
+            return key != null && key.toString().equals(name);
+        }
+        boolean fits = kind == MatchKind.BLOCK_ENTITY_CLASS ? subject instanceof net.minecraft.tileentity.TileEntity
+                : subject instanceof net.minecraft.entity.Entity;
+        if (!fits) {
+            return false;
+        }
+        for (Class<?> c = subject.getClass(); c != null; c = c.getSuperclass()) {
+            if (c.getName().equals(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The saved data of the block entity at a position, or null when the block has none. */
@@ -481,7 +515,7 @@ public final class TaskTracker {
     }
 
     public void onInteract(EntityPlayerMP player, boolean entity, String name, int meta,
-            java.util.function.Supplier<net.minecraft.nbt.NBTTagCompound> data) {
+            java.util.function.Supplier<net.minecraft.nbt.NBTTagCompound> data, Object subject) {
         TeamProgress team = quests.progressOf(player);
         for (Entry e : new ArrayList<>(entries)) {
             if (!e.task().type().equals("interaction") || !open(team, e)) {
@@ -489,15 +523,18 @@ public final class TaskTracker {
             }
             String type = e.task().params().getString("interaction_type", "block");
             String match = e.task().params().getString("to_interact", "");
-            boolean wantsEntity = type.equals("entity_type");
-            if (wantsEntity != entity || !(wantsEntity || type.equals("block") || type.equals("block_state"))) {
+            MatchKind kind = MatchKind.fromInteraction(type);
+            if (kind == null || kind.entity() != entity) {
                 continue;
             }
             int bracket = match.indexOf('[');
             String wanted = bracket >= 0 ? match.substring(0, bracket) : match;
             boolean ignoreMeta = e.task().params().getBool(MatchRules.IGNORE_METADATA, false);
-            boolean hit = entity ? quests.idMap().entity(wanted).equals(name)
-                    : BlockSpec.idOf(wanted).equals("minecraft:air") || BlockSpec.matches(name, meta, wanted, ignoreMeta);
+            boolean hit = switch (kind) {
+                case BLOCK -> BlockSpec.idOf(wanted).equals("minecraft:air") || BlockSpec.matches(name, meta, wanted, ignoreMeta);
+                case ENTITY -> quests.idMap().entity(wanted).equals(name);
+                default -> subjectMatches(kind, match, subject);
+            };
             if (hit && propertiesPass(e.task(), data)) {
                 quests.setTaskProgress(player, e.task(), 1);
             }

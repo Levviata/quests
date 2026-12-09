@@ -195,7 +195,8 @@ public class ReflibQuestsMod {
             net.minecraft.util.ResourceLocation key = state.getBlock().getRegistryName();
             if (key != null) {
                 qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), false, key.toString(), state.getBlock().getMetaFromState(state),
-                        () -> com.levviata.reflibquests.game.TaskTracker.blockEntityData(event.getWorld(), event.getPos()));
+                        () -> com.levviata.reflibquests.game.TaskTracker.blockEntityData(event.getWorld(), event.getPos()),
+                        event.getWorld().getTileEntity(event.getPos()));
             }
         }
     }
@@ -207,7 +208,7 @@ public class ReflibQuestsMod {
             net.minecraft.util.ResourceLocation key = net.minecraft.entity.EntityList.getKey(event.getTarget());
             if (key != null) {
                 qs.tracker().onInteract((EntityPlayerMP) event.getEntityPlayer(), true, key.toString(), 0,
-                        () -> event.getTarget().writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
+                        () -> event.getTarget().writeToNBT(new net.minecraft.nbt.NBTTagCompound()), event.getTarget());
             }
         }
     }

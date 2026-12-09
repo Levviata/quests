@@ -36,6 +36,7 @@ import com.levviata.reflibquests.io.IdMap;
 import com.levviata.reflibquests.io.UpstreamExporter;
 import com.levviata.reflibquests.net.QuestNet;
 import com.levviata.reflibquests.io.UpstreamImporter;
+import com.levviata.reflibquests.model.MatchKind;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Reward;
 import com.levviata.reflibquests.model.Definitions.Task;
@@ -738,10 +739,14 @@ public final class QuestServer {
                     inertTasks.add(q.id + "/" + t.id() + ": biome '" + t.params().getString("biome", "?") + "' does not exist in 1.12.2");
                 } else if (t.type().equals("structure") && !StructureProbe.known(t.params().getString("structure", ""))) {
                     inertTasks.add(q.id + "/" + t.id() + ": structure '" + t.params().getString("structure", "?") + "' is not known in 1.12.2");
-                } else if (t.type().equals("interaction") && registryMissing(t.params().getString("interaction_type", "block").startsWith("entity"),
+                } else if (t.type().equals("interaction") && MatchKind.fromInteraction(t.params().getString("interaction_type", "block")) == null) {
+                    inertTasks.add(q.id + "/" + t.id() + ": match type '" + t.params().getString("interaction_type", "block") + "' is not supported in 1.12.2");
+                } else if (t.type().equals("observation") && MatchKind.fromObservation(t.params().getString("observation_type", "block")) == null) {
+                    inertTasks.add(q.id + "/" + t.id() + ": match type '" + t.params().getString("observation_type", "block") + "' is not supported in 1.12.2");
+                } else if (t.type().equals("interaction") && registryMissing(MatchKind.fromInteraction(t.params().getString("interaction_type", "block")),
                         t.params().getString("to_interact", ""), true)) {
                     inertTasks.add(q.id + "/" + t.id() + ": '" + t.params().getString("to_interact", "?") + "' does not exist in 1.12.2");
-                } else if (t.type().equals("observation") && registryMissing(t.params().getString("observation_type", "block").equals("entity"),
+                } else if (t.type().equals("observation") && registryMissing(MatchKind.fromObservation(t.params().getString("observation_type", "block")),
                         t.params().getString("to_observe", ""), false)) {
                     inertTasks.add(q.id + "/" + t.id() + ": '" + t.params().getString("to_observe", "?") + "' does not exist in 1.12.2");
                 } else if (t.type().equals("item") && ItemSet.isFilter(t.params().get("item"))) {
@@ -760,7 +765,11 @@ public final class QuestServer {
     }
 
     /** True when a block or entity name is not registered; {@code minecraft:air} counts as present for interactions (any block). */
-    private boolean registryMissing(boolean entity, String name, boolean airIsAny) {
+    private boolean registryMissing(MatchKind kind, String name, boolean airIsAny) {
+        if (kind != MatchKind.BLOCK && kind != MatchKind.ENTITY) {
+            return false;
+        }
+        boolean entity = kind == MatchKind.ENTITY;
         int bracket = name.indexOf('[');
         String bare = (bracket < 0 ? name : name.substring(0, bracket)).strip();
         if (!entity) {

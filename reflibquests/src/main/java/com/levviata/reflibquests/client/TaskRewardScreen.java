@@ -345,8 +345,8 @@ final class TaskRewardScreen extends SettingsScreen {
             extra.put("interaction_type", p.getString("interaction_type", "block"));
             initialExtra.putAll(extra);
             Entry matchRow = text("Match", () -> extra.get("to_interact"), v -> extra.put("to_interact", v))
-                    .tip("What gets right-clicked. Click to choose; the List Mode button of the selector switches between blocks and entities. "
-                            + "minecraft:air as a block matches any block.");
+                    .tip("What gets right-clicked. Click to choose; the List Mode button of the selector switches between Block ID, Block Entity ID, "
+                            + "Block Entity Class, Entity ID and Entity Class. A class also matches the classes that extend it. minecraft:air as a Block ID matches any block.");
             matchRow.plain = true;
             matchRow.formatted(v -> interactionLabel(extra.get("interaction_type")) + ": " + v);
             matchRow.companion(() -> extra.get("interaction_type"), v -> extra.put("interaction_type", v));
@@ -372,14 +372,15 @@ final class TaskRewardScreen extends SettingsScreen {
             initialExtra.put("to_observe", extra.get("to_observe"));
             text("Timer", () -> extra.get("timer"), v -> extra.put("timer", v)).tip("Ticks you have to look at it. Looking away keeps the progress. 0 counts a single look.");
             Entry observeRow = text("Match", () -> extra.get("to_observe"), v -> extra.put("to_observe", v))
-                    .tip("What to look at. Click to choose; the List Mode button of the selector switches between blocks and entities.");
+                    .tip("What to look at. Click to choose; the List Mode button of the selector switches between Block ID, Block Entity ID, "
+                            + "Block Entity Class, Entity ID and Entity Class. A class also matches the classes that extend it.");
             observeRow.plain = true;
-            observeRow.formatted(v -> ("entity".equals(extra.get("observation_type")) ? "Entity" : "Block") + ": " + v);
+            observeRow.formatted(v -> observationKind(extra.get("observation_type")).label() + ": " + v);
             observeRow.companion(() -> extra.get("observation_type"), v -> extra.put("observation_type", v));
             observeRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
                     RegistrySelectorScreen.match(net.minecraft.client.Minecraft.getMinecraft().currentScreen,
-                            "entity".equals(extra.get("observation_type")) ? "entity_type" : "block", extra.get("to_observe"), (type, id) -> {
-                                observeRow.pendingAux = type.equals("entity_type") ? "entity" : "block";
+                            observationKind(extra.get("observation_type")).interaction(), extra.get("to_observe"), (type, id) -> {
+                                observeRow.pendingAux = com.levviata.reflibquests.model.MatchKind.fromInteraction(type).observation();
                                 done.accept(id);
                             }));
             propertiesRows(p);
@@ -560,17 +561,13 @@ final class TaskRewardScreen extends SettingsScreen {
     }
 
     private static String interactionLabel(String type) {
-        if (type == null) {
-            return "Block";
-        }
-        switch (type) {
-            case "entity_type":
-                return "Entity";
-            case "block_state":
-                return "Block state";
-            default:
-                return "Block";
-        }
+        com.levviata.reflibquests.model.MatchKind kind = com.levviata.reflibquests.model.MatchKind.fromInteraction(type);
+        return kind == null ? "Block" : kind.label();
+    }
+
+    private static com.levviata.reflibquests.model.MatchKind observationKind(String type) {
+        com.levviata.reflibquests.model.MatchKind kind = com.levviata.reflibquests.model.MatchKind.fromObservation(type);
+        return kind == null ? com.levviata.reflibquests.model.MatchKind.BLOCK : kind;
     }
 
     private static long parseLong(String s, long fallback) {

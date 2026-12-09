@@ -152,6 +152,25 @@ final class QuestText {
         }
     }
 
+    /** The icon of what an Observation or Interaction task names: the block or the entity's egg, a chest for block entities, a name tag for entity classes. */
+    @Nullable
+    private static ItemStack matchIcon(@Nullable com.levviata.reflibquests.model.MatchKind kind, String match) {
+        if (kind == null) {
+            return blockIcon(match);
+        }
+        switch (kind) {
+            case ENTITY:
+                return entityEgg(match);
+            case ENTITY_CLASS:
+                return new ItemStack(net.minecraft.init.Items.NAME_TAG);
+            case BLOCK_ENTITY:
+            case BLOCK_ENTITY_CLASS:
+                return new ItemStack(net.minecraft.init.Blocks.CHEST);
+            default:
+                return blockIcon(match);
+        }
+    }
+
     static String itemName(@Nullable DataNode spec) {
         ItemStack s = stackOf(spec);
         if (s != null) {
@@ -339,9 +358,8 @@ final class QuestText {
             case "advancement":
                 return advancementIcon(t.params().getString("advancement", ""));
             case "observation":
-                return "entity".equals(t.params().getString("observation_type", "block"))
-                        ? entityEgg(t.params().getString("to_observe", ""))
-                        : blockIcon(t.params().getString("to_observe", ""));
+                return matchIcon(com.levviata.reflibquests.model.MatchKind.fromObservation(t.params().getString("observation_type", "block")),
+                        t.params().getString("to_observe", ""));
             case "biome":
                 return SelectorBase.itemOf(com.levviata.reflibquests.io.BiomeIcons.of(t.params().getString("biome", "")));
             case "structure":
@@ -351,17 +369,9 @@ final class QuestText {
             case "gamestage":
                 return null;
             case "interaction": {
-                String match = t.params().getString("to_interact", "");
-                switch (t.params().getString("interaction_type", "block")) {
-                    case "entity_type":
-                        return entityEgg(match);
-                    case "block":
-                    case "block_state":
-                        return blockIcon(match);
-                    default:
-                        // Tags name a whole group, so there is no single thing to show.
-                        return ItemStack.EMPTY;
-                }
+                com.levviata.reflibquests.model.MatchKind kind = com.levviata.reflibquests.model.MatchKind.fromInteraction(t.params().getString("interaction_type", "block"));
+                // A kind this version does not have, such as a tag, names a whole group, so there is no single thing to show.
+                return kind == null ? ItemStack.EMPTY : matchIcon(kind, t.params().getString("to_interact", ""));
             }
             case "forge_energy":
                 return new ItemStack(net.minecraft.init.Blocks.REDSTONE_BLOCK);
