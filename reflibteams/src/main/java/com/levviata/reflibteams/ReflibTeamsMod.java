@@ -28,12 +28,12 @@ import com.levviata.reflib.api.data.DataFiles;
 import com.levviata.reflib.api.project.ReflibProjects;
 import com.levviata.reflib.api.team.Teams;
 
-@Mod(modid = ReflibTeamsMod.ID, name = "Reflib Teams", version = ReflibTeamsMod.VERSION,
+@Mod(modid = ReflibTeamsMod.ID, name = "Referred Teams", version = ReflibTeamsMod.VERSION,
         dependencies = "required-after:reflib", acceptableRemoteVersions = "*")
 public class ReflibTeamsMod {
 
     public static final String ID = "reflibteams";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.9.0";
     public static final Logger LOGGER = LogManager.getLogger("reflibteams");
 
     private int ticks;

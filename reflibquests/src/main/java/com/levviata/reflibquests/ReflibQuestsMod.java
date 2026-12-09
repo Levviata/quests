@@ -25,12 +25,12 @@ import com.levviata.reflib.api.project.ReflibProjects;
 import com.levviata.reflibquests.game.QuestCommand;
 import com.levviata.reflibquests.game.QuestServer;
 
-@Mod(modid = ReflibQuestsMod.ID, name = "Reflib Quests", version = ReflibQuestsMod.VERSION,
+@Mod(modid = ReflibQuestsMod.ID, name = "Referred Quests", version = ReflibQuestsMod.VERSION,
         dependencies = "required-after:reflib")
 public class ReflibQuestsMod {
 
     public static final String ID = "reflibquests";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.9.0";
     public static final Logger LOGGER = LogManager.getLogger("reflibquests");
 
     public static final net.minecraft.item.Item QUEST_BOOK = new QuestBookItem();
