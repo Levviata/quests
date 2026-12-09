@@ -59,6 +59,8 @@ abstract class SettingsScreen extends GuiScreen {
 
         Supplier<Boolean> enabled = () -> true;
 
+        Supplier<Boolean> invalid;
+
         boolean valueLine;
         String min = "";
         String max = "";
@@ -152,6 +154,12 @@ abstract class SettingsScreen extends GuiScreen {
             this.imagePicker = true;
             return this;
         }
+
+        /** Draws the value in red while {@code bad} is true. */
+        Entry invalidIf(Supplier<Boolean> bad) {
+            this.invalid = bad;
+            return this;
+        }
     }
 
     protected final GuiScreen parent;
@@ -185,6 +193,25 @@ abstract class SettingsScreen extends GuiScreen {
     private record Change(Entry entry, String before, String after, String auxBefore, String auxAfter) {}
     private final java.util.ArrayDeque<Change> undoStack = new java.util.ArrayDeque<>();
     private final java.util.ArrayDeque<Change> redoStack = new java.util.ArrayDeque<>();
+
+    /** A red line at the bottom left of the panel, above the buttons; empty for none. */
+    protected String footerMessage() {
+        return "";
+    }
+
+    /** The widest message the panel can show, so the room for it is kept even while there is none; empty for none. */
+    protected String footerReserve() {
+        return "";
+    }
+
+    private int footExtra() {
+        return footerMessage().isEmpty() && footerReserve().isEmpty() ? 0 : 12;
+    }
+
+    /** The title shown in the title bar; a screen whose title follows one of its values overrides this. */
+    protected String titleText() {
+        return title;
+    }
 
     SettingsScreen(GuiScreen parent, String title) {
         this.parent = parent;
@@ -330,7 +357,7 @@ abstract class SettingsScreen extends GuiScreen {
             }
         }
         int cap = Math.min(vh() - 20, (int) (vh() * 0.866));
-        int chrome = TITLE + SIDE + FOOT;
+        int chrome = TITLE + SIDE + FOOT + footExtra();
         int h = Math.min(chrome - 3 + ROW * (rowCount + 2), cap);
         // Whether the list can scroll with every section open, so the room kept for the bar does not change as sections collapse.
         int fullH = Math.min(chrome - 3 + ROW * (fullRows + 2), cap);
@@ -338,7 +365,8 @@ abstract class SettingsScreen extends GuiScreen {
         int pad = 2 * SIDE;
         int valueNeed = valueOffset() + valueWidest() + (showDefault() ? 52 : 6) + pad + bar;
         int sectionNeed = sectionWidest() + 15 + 6 + pad + bar;
-        int titleNeed = fontRenderer.getStringWidth(title) + 8 + 8 + 36;
+        int titleNeed = Math.max(fontRenderer.getStringWidth(titleText()) + 8 + 8 + 36,
+                Math.max(fontRenderer.getStringWidth(footerMessage()), fontRenderer.getStringWidth(footerReserve())) + 2 * SIDE + 4);
         int w = Math.max(Math.max(valueOffset() + 86, 262), Math.max(valueNeed, Math.max(sectionNeed, titleNeed)));
         w = Math.min(w, vw() - 20);
         return new Rect((vw() - w) / 2, (vh() - h) / 2, w, h);
@@ -377,7 +405,8 @@ abstract class SettingsScreen extends GuiScreen {
         Rect win = window();
         Ui.window(win, 24);
 
-        fr.drawString(title.startsWith("§l") ? title : "§n" + title, win.x() + 8, win.y() + 8, Theme.color(Tok.TEXT));
+        String shownTitle = titleText();
+        fr.drawString(shownTitle.startsWith("§l") ? shownTitle : "§n" + shownTitle, win.x() + 8, win.y() + 8, Theme.color(Tok.TEXT));
         // Collapsing and expanding mean nothing with fewer than two categories, so the arrows only show for two or more.
         if (sectionCount() >= 2) {
             Rect collapse = new Rect(win.x() + win.width() - 34, win.y() + 4, 14, 14);
@@ -392,7 +421,7 @@ abstract class SettingsScreen extends GuiScreen {
             hit.add(new Object[] {collapse, (Runnable) () -> entries.stream().filter(e -> e.kind == Kind.SECTION).forEach(e -> e.open = false)});
             hit.add(new Object[] {expand, (Runnable) () -> entries.stream().filter(e -> e.kind == Kind.SECTION).forEach(e -> e.open = true)});
         }
-        Rect list = new Rect(win.x() + SIDE, win.y() + TITLE + SIDE, win.width() - 2 * SIDE, win.height() - TITLE - SIDE - FOOT);
+        Rect list = new Rect(win.x() + SIDE, win.y() + TITLE + SIDE, win.width() - 2 * SIDE, win.height() - TITLE - SIDE - FOOT - footExtra());
         Ui.content(list);
         int contentHeight = 0;
         boolean open = true;
@@ -482,6 +511,9 @@ abstract class SettingsScreen extends GuiScreen {
             if (e.swatch && e != editing) {
                 color = 0xFFAAAAAA;
             }
+            if (e.invalid != null && e != editing && e.invalid.get()) {
+                color = 0xFFFF5555;
+            }
             if (!live) {
                 color = (color >> 1 & 0x7F7F7F) | 0xFF000000;
             }
@@ -529,6 +561,10 @@ abstract class SettingsScreen extends GuiScreen {
             }});
         }
 
+        String footer = footerMessage();
+        if (!footer.isEmpty()) {
+            fr.drawStringWithShadow(fr.trimStringToWidth(footer, win.width() - 2 * SIDE), win.x() + SIDE, win.y() + win.height() - 24 - 11, 0xFFFF5555);
+        }
         Rect accept = new Rect(win.x() + win.width() - 5 - Ui.DIALOG_W - 5 - Ui.DIALOG_W, win.y() + win.height() - 24, Ui.DIALOG_W, Ui.DIALOG_H);
         Rect cancel = new Rect(win.x() + win.width() - 5 - Ui.DIALOG_W, win.y() + win.height() - 24, Ui.DIALOG_W, Ui.DIALOG_H);
         Ui.dialogButton(accept, true, accept.contains(mouseX, mouseY));

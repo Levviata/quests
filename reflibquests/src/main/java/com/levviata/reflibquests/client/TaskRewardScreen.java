@@ -578,6 +578,15 @@ final class TaskRewardScreen extends SettingsScreen {
         }
     }
 
+    /** An XP task's title follows its Points option: "XP: n" in points, "XP Levels: n" in levels, unless the task has a title of its own. */
+    @Override
+    protected String titleText() {
+        if (task != null && task.type().equals("xp") && task.params().getString("title", "").isEmpty()) {
+            return "§n" + ("true".equals(flags.get("points")) ? "XP: " : "XP Levels: ") + amount + "§r §9[Task]";
+        }
+        return super.titleText();
+    }
+
     private void flag(String label, String key, List<String> options, String current, String tip) {
         flags.put(key, current);
         initialFlags.put(key, current);

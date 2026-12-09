@@ -5,6 +5,7 @@
 
 package com.levviata.reflibquests.client;
 
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -27,6 +28,12 @@ final class Ui {
 
     static final String QUESTS = "ftbquests";
     static final String LIBRARY = "ftblibrary";
+
+    /**
+     * The separator line of a menu: the bottom line of the hotbar's selection frame, the same line that underlines the chapter
+     * panel's header, drawn across {@code width} pixels from {@code x} in the 6 pixel gap whose top is {@code y}.
+     */
+    private static final ResourceLocation HOTBAR_SHEET = new ResourceLocation("textures/gui/widgets.png");
 
     private static final Map<String, Boolean> EXISTS = new HashMap<>();
 
@@ -386,7 +393,7 @@ final class Ui {
     }
 
     private static final Gui GUI = new Gui();
-    private static final ResourceLocation WIDGETS = new ResourceLocation("textures/gui/widgets.png");
+    private static final ResourceLocation WIDGETS = HOTBAR_SHEET;
 
     static void vanillaButton(Rect r, boolean hover) {
         vanillaButton(r, hover, true);
@@ -881,6 +888,46 @@ final class Ui {
         if (!frameInside(r)) {
             outline(r, Theme.color(Tok.WINDOW_BORDER));
         }
+    }
+
+    /**
+     * A right-click menu background. {@code bands} are the vertical bands of the rows (a row's band also holds the separator above
+     * it). A header row ({@code header[i]}) gets a pane of its own stretched over its band; the rows below a header, up to the next
+     * one, share one pane tiled at its original size, the way the whole menu used to look. A menu with no header is one tiled
+     * pane. The first and last band reach the top and bottom of {@code box}. The edge is the same as {@link #glassMenu}.
+     */
+    static void glassMenuRows(Rect box, List<int[]> bands, boolean[] header, List<Glass.Pick> picks) {
+        int n = bands.size();
+        int i = 0;
+        while (i < n) {
+            int j = i;
+            if (!header[i]) {
+                while (j + 1 < n && !header[j + 1]) {
+                    j++;
+                }
+            }
+            int top = i == 0 ? box.y() : bands.get(i)[0];
+            int bottom = j == n - 1 ? box.y() + box.height() : bands.get(j)[1];
+            Rect band = new Rect(box.x(), top, box.width(), bottom - top);
+            if (header[i]) {
+                Glass.stretch(band, picks.get(i).pane(), Theme.color(Tok.PANEL_FILL));
+            } else {
+                Glass.fill(band, picks.get(i).pane(), Theme.color(Tok.PANEL_FILL));
+            }
+            i = j + 1;
+        }
+        if (!frameInside(box)) {
+            outline(box, Theme.color(Tok.WINDOW_BORDER));
+        }
+    }
+
+    static void hotbarLine(int x, int y, int width, float alpha) {
+        int c = 3;
+        net.minecraft.client.Minecraft.getMinecraft().getTextureManager().bindTexture(new ResourceLocation("textures/gui/widgets.png"));
+        net.minecraft.client.renderer.GlStateManager.enableBlend();
+        net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, alpha);
+        Gui.drawScaledCustomSizeModalRect(x, y + 1, c, 22 + 24 - c, 24 - 2 * c, c, width, c, 256, 256);
+        net.minecraft.client.renderer.GlStateManager.color(1f, 1f, 1f, 1f);
     }
 
     /** The box of a menu or popup in the theme's look: the window texture with the box border, or the theme's popup fill. */

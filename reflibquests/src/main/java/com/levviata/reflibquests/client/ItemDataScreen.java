@@ -31,7 +31,12 @@ final class ItemDataScreen extends GuiScreen {
     private final List<String> plain = new ArrayList<>();
     private final List<String> shown = new ArrayList<>();
     private List<String> wrapped = List.of();
+    /** For each wrapped line, the number of the row it belongs to, so a click on any line of a row copies that row. */
+    private List<Integer> wrappedRow = List.of();
     private int wrappedWidth = -1;
+    /** When the last copy happened, for the small message at the top right; zero before any copy. */
+    private long copiedAt;
+    private static final long MESSAGE_MS = 1500;
 
     ItemDataScreen(GuiScreen parent, ItemStack stack, long count) {
         this.parent = parent;
@@ -59,10 +64,15 @@ final class ItemDataScreen extends GuiScreen {
     private List<String> lines(int inner) {
         if (wrappedWidth != inner) {
             List<String> out = new ArrayList<>();
-            for (String s : shown) {
-                out.addAll(fontRenderer.listFormattedStringToWidth(s, inner));
+            List<Integer> rows = new ArrayList<>();
+            for (int i = 0; i < shown.size(); i++) {
+                for (String part : fontRenderer.listFormattedStringToWidth(shown.get(i), inner)) {
+                    out.add(part);
+                    rows.add(i);
+                }
             }
             wrapped = out;
+            wrappedRow = rows;
             wrappedWidth = inner;
         }
         return wrapped;
@@ -74,12 +84,31 @@ final class ItemDataScreen extends GuiScreen {
         return new Rect((width - w) / 2, (height - h) / 2, w, h);
     }
 
-    private Rect copyR(Rect win) {
+    private Rect closeR(Rect win) {
         return new Rect(win.x() + PAD, win.y() + win.height() - PAD - Ui.DIALOG_H, Ui.DIALOG_W, Ui.DIALOG_H);
     }
 
-    private Rect closeR(Rect win) {
+    private Rect copyR(Rect win) {
         return new Rect(win.x() + win.width() - PAD - Ui.DIALOG_W, win.y() + win.height() - PAD - Ui.DIALOG_H, Ui.DIALOG_W, Ui.DIALOG_H);
+    }
+
+    /** The row number of the wrapped line under the mouse, or -1. */
+    private int rowAt(Rect win, int mouseX, int mouseY) {
+        if (mouseX < win.x() + PAD || mouseX >= win.x() + win.width() - PAD) {
+            return -1;
+        }
+        int top = win.y() + SelectorBase.TITLE + PAD;
+        int line = (mouseY - top) / 10;
+        List<String> ls = lines(win.width() - 2 * PAD);
+        if (mouseY < top || line < 0 || line >= ls.size() || top + (line + 1) * 10 > win.y() + win.height() - PAD - Ui.DIALOG_H) {
+            return -1;
+        }
+        return wrappedRow.get(line);
+    }
+
+    private void copied(String text) {
+        setClipboardString(text);
+        copiedAt = System.currentTimeMillis();
     }
 
     @Override
@@ -89,17 +118,26 @@ final class ItemDataScreen extends GuiScreen {
         Ui.shadow(win);
         Ui.window(win, SelectorBase.TITLE);
         fontRenderer.drawString("Item Data", win.x() + 7, win.y() + 6, SelectorBase.text());
+        if (System.currentTimeMillis() - copiedAt < MESSAGE_MS) {
+            String msg = "Copied to clipboard";
+            fontRenderer.drawStringWithShadow(msg, win.x() + win.width() - 7 - fontRenderer.getStringWidth(msg), win.y() + 6, 0xFF55FF55);
+        }
+        int hoverRow = rowAt(win, mouseX, mouseY);
         int y = win.y() + SelectorBase.TITLE + PAD;
-        for (String line : lines(win.width() - 2 * PAD)) {
+        List<String> ls = lines(win.width() - 2 * PAD);
+        for (int i = 0; i < ls.size(); i++) {
             if (y + 10 > win.y() + win.height() - PAD - Ui.DIALOG_H) {
                 break;
             }
-            fontRenderer.drawString(line, win.x() + PAD, y, SelectorBase.text());
+            if (wrappedRow.get(i) == hoverRow) {
+                com.levviata.reflib.gui.Draw.hoverOverlay(new Rect(win.x() + PAD - 1, y - 1, win.width() - 2 * PAD + 2, 10));
+            }
+            fontRenderer.drawString(ls.get(i), win.x() + PAD, y, SelectorBase.text());
             y += 10;
         }
         for (Rect r : new Rect[] {copyR(win), closeR(win)}) {
             Ui.vanillaButton(r, r.contains(mouseX, mouseY));
-            String label = r == copyR(win) ? "Copy" : "Close";
+            String label = r.equals(copyR(win)) ? "Copy" : "Close";
             fontRenderer.drawStringWithShadow(label, r.x() + (r.width() - fontRenderer.getStringWidth(label)) / 2f,
                     r.y() + (r.height() - 8) / 2f, 0xFFFFFF);
         }
@@ -111,8 +149,11 @@ final class ItemDataScreen extends GuiScreen {
         if (button != 0) {
             return;
         }
+        int row = rowAt(win, mouseX, mouseY);
         if (copyR(win).contains(mouseX, mouseY)) {
-            setClipboardString(String.join("\n", plain));
+            copied(String.join("\n", plain));
+        } else if (row >= 0) {
+            copied(plain.get(row));
         } else if (closeR(win).contains(mouseX, mouseY) || !win.contains(mouseX, mouseY)) {
             mc.displayGuiScreen(parent);
         }

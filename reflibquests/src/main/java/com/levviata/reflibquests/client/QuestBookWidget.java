@@ -3114,27 +3114,31 @@ final class QuestBookWidget extends Widget {
         String name = colon < 0 ? spec : spec.substring(colon + 1);
         // Items in the GUI are drawn at about z = 200 (drawItem sets zLevel 100), so flat sprites go to 300 to stay on
         // top of them; the done, claimed and alert marks sit at 400.
+        // The badge sits where the done, claimed and alert marks sit on the right: its top 3 pixels above the slot, its left edge
+        // 1 pixel outside the slot, the mirror of the marks' right edge.
+        final int bx = x - 1;
+        final int by = y - 3;
         GlStateManager.pushMatrix();
         switch (kind) {
             case "lib":
                 GlStateManager.translate(0, 0, 300);
-                Ui.icon(Ui.LIBRARY, "textures/icons/" + name + ".png", x + 1, y + 1, 8, 8, 0xFFFFFFFF);
+                Ui.icon(Ui.LIBRARY, "textures/icons/" + name + ".png", bx, by, 8, 8, 0xFFFFFFFF);
                 break;
             case "task":
                 GlStateManager.translate(0, 0, 300);
-                Ui.icon(Ui.QUESTS, "textures/tasks/" + name + ".png", x + 1, y + 1, 8, 8, 0xFFFFFFFF);
+                Ui.icon(Ui.QUESTS, "textures/tasks/" + name + ".png", bx, by, 8, 8, 0xFFFFFFFF);
                 break;
             case "shape":
                 if (name.equals("equals")) {
                     GlStateManager.translate(0, 0, 300);
-                    drawEqualsBadge(x + 1, y + 1);
+                    drawEqualsBadge(bx, by);
                 }
                 break;
             case "item": {
                 net.minecraft.item.Item item = net.minecraft.item.Item.getByNameOrId(name);
                 if (item != null) {
                     GlStateManager.translate(0, 0, 150);
-                    drawItem(new ItemStack(item), x + 1, y + 1, 0.5f);
+                    drawItem(new ItemStack(item), bx, by, 0.5f);
                 }
                 break;
             }
@@ -3165,7 +3169,8 @@ final class QuestBookWidget extends Widget {
         ItemStack own = SlotIcons.own(t.params());
         ItemStack named = own != null ? own : (t.type().equals("item") || t.type().equals("checkmark") ? null : QuestText.taskIcon(t));
         if (fluidStill != null) {
-            if (!QuestArt.taskFluid(fluid, x + 1, y + 1, 16)) {
+            boolean energyIcon = fluid == QuestText.ENERGY_ICON && QuestArt.energy(x + 1, y + 1, 16, 0xFFFFFFFF);
+            if (!energyIcon && !QuestArt.taskFluid(fluid, x + 1, y + 1, 16)) {
                 ImageCatalog.draw(mc(), fluidStill.getNamespace() + ":textures/" + fluidStill.getPath() + ".png", x + 1, y + 1, 16, fluid.getColor());
                 if (fluid != QuestText.ENERGY_ICON) {
                     QuestArt.tank(x + 1, y + 1, 16);
@@ -4927,7 +4932,7 @@ final class QuestBookWidget extends Widget {
     private static final int MENU_TOP = Ui.FRAME + 1;
 
     /** The random glass pane behind the open menu, rolled each time a menu opens. */
-    private final Glass.Pick menuGlass = new Glass.Pick();
+    private final List<Glass.Pick> menuGlass = new ArrayList<>();
     private List<MenuItem> menuGlassFor = List.of();
 
     /** The glass pane under the keyboard-highlighted row of the open menu. */
@@ -4941,13 +4946,28 @@ final class QuestBookWidget extends Widget {
         Ui.shadow(box);
         if (menuGlassFor != menu) {
             menuGlassFor = menu;
-            menuGlass.roll();
+            menuGlass.clear();
+            for (int i = 0; i < menu.size(); i++) {
+                Glass.Pick pick = new Glass.Pick();
+                pick.roll();
+                menuGlass.add(pick);
+            }
         }
-        Ui.glassMenu(box, menuGlass);
+        List<int[]> bands = new ArrayList<>();
+        boolean[] headers = new boolean[menu.size()];
+        int by = box.y() + MENU_TOP;
+        for (int i = 0; i < menu.size(); i++) {
+            MenuItem m = menu.get(i);
+            int top = by;
+            by += MENU_ROW + (m.separator() ? 6 : 0);
+            bands.add(new int[] {top, by});
+            headers[i] = m.action() == null;
+        }
+        Ui.glassMenuRows(box, bands, headers, menuGlass);
         int y = box.y() + MENU_TOP;
         for (MenuItem m : menu) {
             if (m.separator()) {
-                Gui.drawRect(box.x() + MENU_SIDE, y + 2, box.x() + box.width() - MENU_SIDE, y + 4, 0xFF7C818C);
+                Ui.hotbarLine(box.x() + MENU_SIDE, y, box.width() - 2 * MENU_SIDE, 0.55f);
                 y += 6;
             }
             Rect row = new Rect(box.x() + MENU_SIDE, y, box.width() - 2 * MENU_SIDE, MENU_ROW);
@@ -4978,12 +4998,18 @@ final class QuestBookWidget extends Widget {
                         drawItem(new ItemStack(menuItem), tx, y + 1, 0.6875f);
                     }
                 } else if (iconName.equals("sprite:energy")) {
-                    QuestArt.fluid(QuestText.ENERGY_ICON.getStill(), tx + 1, y + 2, 9, iconColor);
+                    if (!QuestArt.energy(tx, y + 1, Ui.rowIcon(MENU_ROW), iconColor)) {
+                        QuestArt.fluid(QuestText.ENERGY_ICON.getStill(), tx + 1, y + 2, 9, iconColor);
+                    }
                 } else if (iconName.startsWith("task:")) {
                     if (iconName.equals("task:tank")) {
-                        QuestArt.fluid(net.minecraftforge.fluids.FluidRegistry.WATER.getStill(), tx + 1, y + 2, 9, iconColor);
-                    }
-                    if (!Ui.icon(Ui.QUESTS, "textures/tasks/" + iconName.substring(5) + ".png", tx, y + 1, Ui.rowIcon(MENU_ROW), Ui.rowIcon(MENU_ROW), iconColor)) {
+                        // The tank texture is a frame with a clear inside: the water fills the whole icon box under it. With no
+                        // FTB Quests assets supplied there is no tank, and nothing is drawn.
+                        if (Ui.has(Ui.QUESTS, "textures/tasks/tank.png")) {
+                            QuestArt.fluid(net.minecraftforge.fluids.FluidRegistry.WATER.getStill(), tx, y + 1, Ui.rowIcon(MENU_ROW), iconColor);
+                            QuestArt.tank(tx, y + 1, Ui.rowIcon(MENU_ROW));
+                        }
+                    } else if (!Ui.icon(Ui.QUESTS, "textures/tasks/" + iconName.substring(5) + ".png", tx, y + 1, Ui.rowIcon(MENU_ROW), Ui.rowIcon(MENU_ROW), iconColor)) {
                         drawItem(new ItemStack(net.minecraft.init.Items.BUCKET), tx, y + 1, 0.6875f);
                     }
                 } else if (iconName.startsWith("gui:")) {

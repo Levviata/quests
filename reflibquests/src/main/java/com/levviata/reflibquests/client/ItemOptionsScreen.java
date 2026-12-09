@@ -12,6 +12,8 @@ import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -32,11 +34,15 @@ final class ItemOptionsScreen extends SettingsScreen {
         super(parent, "Item Options");
         this.stack = stack.copy();
         this.applied = applied;
+        values.put("id", String.valueOf(stack.getItem().getRegistryName()));
         values.put("meta", String.valueOf(stack.getMetadata()));
         values.put("name", stack.hasDisplayName() ? stack.getDisplayName() : "");
         NBTTagCompound caps = capsOf(stack);
         values.put("caps", caps == null ? "" : caps.toString());
 
+        text("ID", () -> values.get("id"), this::setId).plainText()
+                .tip("The item's registry name, like minecraft:stone. Changing it resets the metadata, display name and capabilities.")
+                .defaults(String.valueOf(stack.getItem().getRegistryName())).invalidIf(() -> !idFound(values.get("id")));
         number("Metadata", true, () -> values.get("meta"), v -> values.put("meta", String.valueOf(Math.max(0, Math.min(32766, Integer.parseInt(v.strip()))))))
                 .tip("The item's metadata value, also called its damage. Blank is 0.").defaults("0").range("0", "32766");
         text("Display Name", () -> values.get("name"), v -> values.put("name", v))
@@ -58,6 +64,39 @@ final class ItemOptionsScreen extends SettingsScreen {
                         tag -> done.accept(tag.isEmpty() ? "" : tag.toString())));
     }
 
+    private static final String ID_NOT_FOUND = "Registry name (ID) not found, old ID will be saved instead";
+
+    /** True when {@code id} names a registered item. */
+    private static boolean idFound(String id) {
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        ResourceLocation rl = new ResourceLocation(id.strip());
+        return ForgeRegistries.ITEMS.containsKey(rl);
+    }
+
+    /** A new valid id starts the item over: the metadata, display name and capabilities go back to their defaults. */
+    private void setId(String raw) {
+        String id = raw.strip();
+        String before = values.get("id");
+        values.put("id", id);
+        if (idFound(id) && !id.equals(before)) {
+            values.put("meta", "0");
+            values.put("name", "");
+            values.put("caps", "");
+        }
+    }
+
+    @Override
+    protected String footerMessage() {
+        return idFound(values.get("id")) ? "" : ID_NOT_FOUND;
+    }
+
+    @Override
+    protected String footerReserve() {
+        return ID_NOT_FOUND;
+    }
+
     private static NBTTagCompound capsOf(ItemStack stack) {
         if (!stack.hasTagCompound() || !stack.getTagCompound().hasKey(ItemCaps.KEY)) {
             return null;
@@ -68,6 +107,11 @@ final class ItemOptionsScreen extends SettingsScreen {
     @Override
     protected void accepted() {
         ItemStack out = stack.copy();
+        // An id that is not an item leaves the old one; a valid new id makes a fresh stack of the same count, with no NBT.
+        String newId = values.get("id").strip();
+        if (idFound(newId) && !newId.equals(String.valueOf(stack.getItem().getRegistryName()))) {
+            out = new ItemStack(ForgeRegistries.ITEMS.getValue(new ResourceLocation(newId)), stack.getCount(), 0);
+        }
         int meta;
         try {
             meta = Math.max(0, Math.min(32766, Integer.parseInt(values.get("meta").strip())));

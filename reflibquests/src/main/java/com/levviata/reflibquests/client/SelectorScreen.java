@@ -359,7 +359,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
 
     @Override
     protected boolean previewIsSlot() {
-        return !images && !(fluidMode && selectedFluid != null && fluidTexture(selectedFluid) != null);
+        return images || !(fluidMode && selectedFluid != null && fluidTexture(selectedFluid) != null);
     }
 
     @Override

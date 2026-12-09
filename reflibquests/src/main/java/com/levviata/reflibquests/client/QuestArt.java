@@ -154,6 +154,16 @@ final class QuestArt {
         return true;
     }
 
+    /** The Forge Energy icon from the FTB Quests assets: the empty bar texture with the full one over it. False when the assets are not supplied. */
+    static boolean energy(double x, double y, double size, int argb) {
+        if (!Ui.has(Ui.QUESTS, "textures/tasks/fe_empty.png") || !Ui.has(Ui.QUESTS, "textures/tasks/fe_full.png")) {
+            return false;
+        }
+        Ui.icon(Ui.QUESTS, "textures/tasks/fe_empty.png", x, y, size, size, argb);
+        Ui.icon(Ui.QUESTS, "textures/tasks/fe_full.png", x, y, size, size, argb);
+        return true;
+    }
+
     static boolean tank(double x, double y, double size) {
         return Ui.icon(Ui.QUESTS, "textures/tasks/tank.png", x, y, size, size, 0xFFFFFFFF);
     }

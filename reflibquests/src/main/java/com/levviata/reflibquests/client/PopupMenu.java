@@ -34,13 +34,19 @@ final class PopupMenu extends GuiScreen {
     /** The row the keyboard has highlighted, or -1 while only the mouse is in use. */
     private int cursor = -1;
     private final Glass.Pick pane = new Glass.Pick();
-    private final Glass.Pick background = new Glass.Pick();
+    /** One glass pane per row, each rolled when the menu opens. */
+    private final java.util.List<Glass.Pick> rowPanes = new java.util.ArrayList<>();
 
     PopupMenu(GuiScreen parent, int x, int y, List<Item> items) {
         this.parent = parent;
         this.anchorX = x;
         this.anchorY = y;
         this.items = items;
+        for (int i = 0; i < items.size(); i++) {
+            Glass.Pick pick = new Glass.Pick();
+            pick.roll();
+            rowPanes.add(pick);
+        }
     }
 
     @Override
@@ -62,10 +68,14 @@ final class PopupMenu extends GuiScreen {
         Ui.drawBehind(parent, this, partialTicks);
         Rect b = box();
         Ui.shadow(b);
-        if (background.pane() == null) {
+        if (rowPanes.isEmpty() || rowPanes.get(0).pane() == null) {
             Ui.popup(b);
         } else {
-            Ui.glassMenu(b, background);
+            java.util.List<int[]> bands = new java.util.ArrayList<>();
+            for (int i = 0; i < items.size(); i++) {
+                bands.add(new int[] {b.y() + 2 + i * ROW, b.y() + 2 + (i + 1) * ROW});
+            }
+            Ui.glassMenuRows(b, bands, new boolean[items.size()], rowPanes);
         }
         int y = b.y() + 2;
         for (Item item : items) {

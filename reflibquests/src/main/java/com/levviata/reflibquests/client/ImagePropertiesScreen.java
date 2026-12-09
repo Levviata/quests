@@ -82,8 +82,18 @@ final class ImagePropertiesScreen extends SettingsScreen {
                 v -> values.put("click_type", ACTIONS.contains(v) ? ACTION_IDS.get(ACTIONS.indexOf(v)) : v))
                 .defaults("No Action").listing();
         text("Click Action Data", () -> values.get("click_data"), v -> values.put("click_data", v)).tip(CLICK_DATA_TIP).defaults("");
-        text("Dependency", () -> values.get("dependency"), v -> values.put("dependency", v.strip())).plainText()
-                .info(() -> "ID: " + (values.get("dependency").isEmpty() ? "null" : values.get("dependency")));
+        Entry dependency = text("Dependency", () -> values.get("dependency"), v -> values.put("dependency", v.strip())).plainText()
+                .tip("The quest this image waits for: it shows once that quest is completed. Pick none to always show it.")
+                .info(() -> "ID: " + (values.get("dependency").isEmpty() ? "None" : values.get("dependency")))
+                .formatted(v -> {
+                    if (v.isEmpty()) {
+                        return "None";
+                    }
+                    com.levviata.reflibquests.model.QuestBook book = ClientQuests.book();
+                    com.levviata.reflibquests.model.Definitions.Quest dep = book == null ? null : book.quest(v);
+                    return dep == null ? v : com.levviata.reflibquests.text.RichText.stripCodes(QuestText.rawTitle(dep));
+                }).defaults("");
+        dependency.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(new QuestPickerScreen(this, id -> null, done));
         number("Height", false, () -> values.get("height"), v -> values.put("height", plain(Math.max(0.0625, Math.min(200, Double.parseDouble(v)))))).defaults("1");
         text("Image", () -> values.get("image"), v -> values.put("image", v)).plainText().withImagePicker().defaults("");
         number("Image Alpha", true, () -> values.get("alpha"), v -> values.put("alpha", String.valueOf(Math.max(0, Math.min(255, Integer.parseInt(v)))))).defaults("255");

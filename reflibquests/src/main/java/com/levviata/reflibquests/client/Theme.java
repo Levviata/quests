@@ -69,11 +69,27 @@ final class Theme {
                 parse(player, out);
             }
             sections = out;
+            hasSpecific = out.keySet().stream().anyMatch(k -> !k.equals(ALL));
+            COLORS.clear();
+            TEXTURES.clear();
+            CHROME.clear();
             signature = signature();
             checkedAt = now;
         }
         return sections;
     }
+
+    /**
+     * What the layers hold is parsed once per rebuild, not once per draw call: a frame asks for thousands of colours and
+     * textures, and parsing each time allocated strings, numbers and resource names that the garbage collector then had to chase.
+     */
+    private static final Map<String, Long> COLORS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, net.minecraft.util.ResourceLocation> TEXTURES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<Integer, Integer> CHROME = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final net.minecraft.util.ResourceLocation NO_TEXTURE = new net.minecraft.util.ResourceLocation("reflibquests", "none");
+    private static final long NOT_A_COLOR = Long.MIN_VALUE;
+    /** True when some layer has a section for a single quest or tag; without one the per-quest lookup is skipped. */
+    private static volatile boolean hasSpecific = true;
 
     private static long checkedAt;
     private static String signature = "";
@@ -109,7 +125,7 @@ final class Theme {
 
     private static String lookup(String key, Quest q) {
         Map<String, Map<String, String>> all = sections();
-        if (q != null) {
+        if (q != null && hasSpecific) {
             Map<String, String> byId = all.get(q.id.toLowerCase(Locale.ROOT));
             if (byId != null && byId.containsKey(key)) {
                 return byId.get(key);
@@ -146,6 +162,11 @@ final class Theme {
         if (v == null || !v.startsWith("#")) {
             return fallback;
         }
+        long parsed = COLORS.computeIfAbsent(v, Theme::parseHex);
+        return parsed == NOT_A_COLOR ? fallback : (int) parsed;
+    }
+
+    private static long parseHex(String v) {
         try {
             String hex = v.substring(1);
             if (hex.length() == 6) {
@@ -157,7 +178,7 @@ final class Theme {
         } catch (NumberFormatException ignored) {
 
         }
-        return fallback;
+        return NOT_A_COLOR;
     }
 
     static double number(String key, double fallback) {
@@ -209,13 +230,21 @@ final class Theme {
     /** The texture of a token, or null when the theme has none (a flat panel) or the name is not a valid resource name. */
     static net.minecraft.util.ResourceLocation texture(Tok t) {
         String v = tok(t);
-        if (v == null || v.isBlank() || v.strip().equalsIgnoreCase("none")) {
+        if (v == null) {
             return null;
+        }
+        net.minecraft.util.ResourceLocation found = TEXTURES.computeIfAbsent(v, Theme::resourceOf);
+        return found == NO_TEXTURE ? null : found;
+    }
+
+    private static net.minecraft.util.ResourceLocation resourceOf(String v) {
+        if (v.isBlank() || v.strip().equalsIgnoreCase("none")) {
+            return NO_TEXTURE;
         }
         try {
             return new net.minecraft.util.ResourceLocation(v.strip());
         } catch (RuntimeException ex) {
-            return null;
+            return NO_TEXTURE;
         }
     }
 
@@ -232,6 +261,6 @@ final class Theme {
         if (base == null || base.isBlank() || base.equalsIgnoreCase("none")) {
             return argb;
         }
-        return OneColor.shade(parseColor(base, OneColor.DEFAULT_BASE), argb);
+        return CHROME.computeIfAbsent(argb, c -> OneColor.shade(parseColor(base, OneColor.DEFAULT_BASE), c));
     }
 }
