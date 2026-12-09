@@ -4826,7 +4826,7 @@ final class QuestBookWidget extends Widget {
         if (stack.hasTagCompound() && !stack.getTagCompound().isEmpty()) {
             spec = spec.with("nbt", com.levviata.reflib.api.data.Snbt.parse(stack.getTagCompound().toString()));
         }
-        return spec;
+        return com.levviata.reflibquests.model.ItemCaps.split(spec);
     }
 
     private static MenuItem typeOff(String label, String icon) {

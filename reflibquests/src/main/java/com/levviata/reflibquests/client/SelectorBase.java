@@ -158,9 +158,9 @@ abstract class SelectorBase<C> extends GuiScreen {
         return true;
     }
 
-    /** True when the preview box holds an item, so it is drawn as an inventory slot like the grid cells. */
+    /** True when the preview box holds an item, so it is drawn as an inventory slot like the grid cells. Every selector does, but an image or a fluid texture. */
     protected boolean previewIsSlot() {
-        return false;
+        return true;
     }
 
     /** False for a selector that never has a preview: the controls move up and the grid grows into the space. */

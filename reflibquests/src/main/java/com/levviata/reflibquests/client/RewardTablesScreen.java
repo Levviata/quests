@@ -1312,7 +1312,7 @@ final class RewardTablesScreen extends GuiScreen {
                     if (stack.hasTagCompound() && !stack.getTagCompound().isEmpty()) {
                         item = item.with("nbt", com.levviata.reflib.api.data.Snbt.parse(stack.getTagCompound().toString()));
                     }
-                    addWith("item", DataNode.Compound.empty().with("item", item).with("count", n));
+                    addWith("item", DataNode.Compound.empty().with("item", com.levviata.reflibquests.model.ItemCaps.split(item)).with("count", n));
                 }));
                 case 2 -> addWith("command", none.with("command", "/say Hi, @p!"));
                 case 3 -> addWith("custom", none);

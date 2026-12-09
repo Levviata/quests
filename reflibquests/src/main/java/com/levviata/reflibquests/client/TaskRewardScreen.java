@@ -260,7 +260,7 @@ final class TaskRewardScreen extends SettingsScreen {
         }
         if (task != null && task.type().equals("item") && p.get("item") instanceof DataNode.Compound itemSpec) {
 
-            String nbtText = itemSpec.getCompound("nbt").entries().isEmpty() ? "" : "|" + com.levviata.reflib.api.data.Snbt.printCompact(itemSpec.getCompound("nbt"));
+            String nbtText = com.levviata.reflibquests.model.ItemCaps.joinNbt(itemSpec).entries().isEmpty() ? "" : "|" + com.levviata.reflib.api.data.Snbt.printCompact(com.levviata.reflibquests.model.ItemCaps.joinNbt(itemSpec));
             extra.put("item", itemSpec.getString("id", "") + (itemSpec.getInt("damage", 0) > 0 || !nbtText.isEmpty() ? "|" + itemSpec.getInt("damage", 0) : "") + nbtText);
             initialExtra.put("item", extra.get("item"));
             Entry itemRow = text("Item", () -> extra.get("item"), v -> extra.put("item", v)).tip("Item to hand in or collect.");
@@ -446,7 +446,7 @@ final class TaskRewardScreen extends SettingsScreen {
             String rt = reward.type();
             if (rt.equals("item") && p.get("item") instanceof DataNode.Compound rewardItem) {
 
-                String rewardNbt = rewardItem.getCompound("nbt").entries().isEmpty() ? "" : "|" + com.levviata.reflib.api.data.Snbt.printCompact(rewardItem.getCompound("nbt"));
+                String rewardNbt = com.levviata.reflibquests.model.ItemCaps.joinNbt(rewardItem).entries().isEmpty() ? "" : "|" + com.levviata.reflib.api.data.Snbt.printCompact(com.levviata.reflibquests.model.ItemCaps.joinNbt(rewardItem));
                 extra.put("item", rewardItem.getString("id", "") + (rewardItem.getInt("damage", 0) > 0 || !rewardNbt.isEmpty() ? "|" + rewardItem.getInt("damage", 0) : "") + rewardNbt);
                 Entry rewardItemRow = text("Item", () -> extra.get("item"), v -> extra.put("item", v)).tip("Item that is given.");
                 rewardItemRow.plain = true;

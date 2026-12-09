@@ -51,6 +51,12 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return askCount ? NBT0 : NBT_NO_COUNT;
     }
 
+    /** The three-dots button sits right of the NBT button, with the same gap the count controls have to it. */
+    private Rect dotsR() {
+        Rect nbt = nbtR();
+        return new Rect(nbt.x() + nbt.width() + 4, nbt.y(), nbt.width(), nbt.height());
+    }
+
     @Override
     protected String titleText() {
         if (images) {
@@ -76,6 +82,8 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     private FluidChoice fluidPicked;
     private String selectedNbt = "";
     private boolean hoverNbt;
+    private boolean hoverDots;
+    private boolean hoverPreview;
     private boolean fluidMode;
     private String selectedFluid;
 
@@ -370,6 +378,15 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     @Override
     protected void drawExtras(Rect win, int mouseX, int mouseY) {
         hoverNbt = false;
+        hoverDots = false;
+        hoverPreview = false;
+        if (!images && !fluidMode && !selectedItem.isEmpty()) {
+            Rect preview = at(win, PREVIEW);
+            hoverPreview = preview.contains(mouseX, mouseY);
+            if (hoverPreview) {
+                Ui.slotHover(preview);
+            }
+        }
         if (!images && !selectedItem.isEmpty() && askCount) {
             fontRenderer.drawString("×", win.x() + 41, win.y() + 31 + GAP, text());
             field(at(win, COUNT), countText, !searchFocused, null);
@@ -390,6 +407,16 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
             hoverNbt = nb.contains(mouseX, mouseY);
             button(nb, hoverNbt);
             renderItem(new ItemStack(Items.NAME_TAG), nb.x() + 2, nb.y() + 2);
+            if (!fluidMode) {
+                Rect db = at(win, dotsR());
+                hoverDots = db.contains(mouseX, mouseY);
+                button(db, hoverDots);
+                int cx = db.x() + db.width() / 2;
+                int cy = db.y() + db.height() / 2;
+                for (int dx : new int[] {-5, -1, 3}) {
+                    Gui.drawRect(cx + dx, cy - 1, cx + dx + 2, cy + 1, text());
+                }
+            }
         }
     }
 
@@ -397,6 +424,14 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     protected boolean drawExtraTooltip(int mouseX, int mouseY) {
         if (hoverNbt) {
             drawHoveringText(List.of("Edit NBT", "§7Left-click: quick string editor"), mouseX, mouseY);
+            return true;
+        }
+        if (hoverDots) {
+            drawHoveringText(List.of("Item Options", "§7Metadata, display name and capabilities"), mouseX, mouseY);
+            return true;
+        }
+        if (hoverPreview) {
+            drawHoveringText(List.of("Item Data", "§7Click to see everything this item holds"), mouseX, mouseY);
             return true;
         }
         return false;
@@ -466,6 +501,14 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
             openNbtEditor();
             return true;
         }
+        if (!fluidMode && at(win, dotsR()).contains(mouseX, mouseY)) {
+            mc.displayGuiScreen(new ItemOptionsScreen(this, selectedItem, changed -> selectedItem = changed));
+            return true;
+        }
+        if (!fluidMode && at(win, PREVIEW).contains(mouseX, mouseY)) {
+            mc.displayGuiScreen(new ItemDataScreen(this, selectedItem, askCount ? count : 1));
+            return true;
+        }
         if (!askCount) {
             return false;
         }
@@ -531,13 +574,20 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     }
 
     private void openNbtEditor() {
-        String initial = fluidMode ? (selectedNbt.isEmpty() ? "{}" : selectedNbt)
-                : selectedItem.hasTagCompound() ? selectedItem.getTagCompound().toString() : "{}";
+        // The capabilities live in the item's tag while it is picked, but they have their own editor, so this one leaves them out.
+        net.minecraft.nbt.NBTTagCompound shown = selectedItem.hasTagCompound() ? selectedItem.getTagCompound().copy() : new net.minecraft.nbt.NBTTagCompound();
+        final net.minecraft.nbt.NBTTagCompound caps = shown.hasKey(com.levviata.reflibquests.model.ItemCaps.KEY)
+                ? shown.getCompoundTag(com.levviata.reflibquests.model.ItemCaps.KEY) : null;
+        shown.removeTag(com.levviata.reflibquests.model.ItemCaps.KEY);
+        String initial = fluidMode ? (selectedNbt.isEmpty() ? "{}" : selectedNbt) : shown.isEmpty() ? "{}" : shown.toString();
         mc.displayGuiScreen(new QuickNbtScreen(this, initial, tag -> {
             String text = tag.isEmpty() ? "" : tag.toString();
             if (fluidMode) {
                 selectedNbt = text;
             } else {
+                if (caps != null && !caps.isEmpty()) {
+                    tag.setTag(com.levviata.reflibquests.model.ItemCaps.KEY, caps);
+                }
                 selectedItem.setTagCompound(tag.isEmpty() ? null : tag);
             }
         }));

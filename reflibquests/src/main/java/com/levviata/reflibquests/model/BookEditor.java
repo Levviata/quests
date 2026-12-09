@@ -1776,7 +1776,7 @@ public final class BookEditor {
                             spec = spec.with("nbt", nbt);
                         }
                     }
-                    p = p.with("item", spec);
+                    p = p.with("item", ItemCaps.split(spec));
                 }
                 case "item_ore" -> {
                     if (!t.type().equals("item")) {
@@ -2118,7 +2118,7 @@ public final class BookEditor {
                                     spec = spec.with("nbt", nbt);
                                 }
                             }
-                            p = p.with("item", spec);
+                            p = p.with("item", ItemCaps.split(spec));
                         }
                         case "title" -> p = withText(p, "title", value, 200);
                         case "tags" -> {

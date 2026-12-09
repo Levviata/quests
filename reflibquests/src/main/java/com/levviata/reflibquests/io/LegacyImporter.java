@@ -169,6 +169,10 @@ public final class LegacyImporter {
         if (n instanceof DataNode.Compound c && !ignoreNbt && !c.getCompound("tag").entries().isEmpty()) {
             out = out.with("nbt", c.getCompound("tag"));
         }
+        // The item's capabilities are always checked, so they are kept whether or not its tag is ignored.
+        if (n instanceof DataNode.Compound c && !id.equals("itemfilters:filter") && !c.getCompound("ForgeCaps").entries().isEmpty()) {
+            out = out.with("caps", c.getCompound("ForgeCaps"));
+        }
         return out;
     }
 
