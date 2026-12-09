@@ -19,6 +19,33 @@ public final class QuestRules {
 
     private QuestRules() {}
 
+    /** True when making {@code questId} need {@code depId} would be a quest needing itself, directly or through other quests. */
+    public static boolean dependencyLoops(QuestBook book, String questId, String depId) {
+        if (questId.equals(depId)) {
+            return true;
+        }
+        Set<String> seen = new HashSet<>();
+        List<String> pending = new ArrayList<>();
+        pending.add(depId);
+        while (!pending.isEmpty()) {
+            String id = pending.remove(pending.size() - 1);
+            if (!seen.add(id)) {
+                continue;
+            }
+            Quest q = book.quest(id);
+            if (q == null) {
+                continue;
+            }
+            for (String next : q.dependencies) {
+                if (next.equals(questId)) {
+                    return true;
+                }
+                pending.add(next);
+            }
+        }
+        return false;
+    }
+
     public static boolean taskDone(TeamProgress p, Task t) {
         return p.taskProgress(t.id()) >= t.maxProgress();
     }

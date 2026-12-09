@@ -1188,31 +1188,12 @@ final class QuestBookWidget extends Widget {
         searching = false;
     }
 
-    private record SearchRow(boolean chapter, String id, String chapterId, String title, String shown, DataNode.Compound icon) {}
-
-    private static Object searchFallbackIcon(SearchRow row) {
-        QuestBook b = ClientQuests.book();
-        if (b == null) {
-            return null;
-        }
-        if (row.chapter()) {
-            Chapter c = b.chapter(row.id());
-            return c == null ? null : chapterIconFromQuests(c);
-        }
-        Quest q = b.quest(row.id());
-        if (q == null) {
-            return null;
-        }
-        net.minecraftforge.fluids.Fluid fluid = QuestText.iconFluid(q);
-        return fluid != null ? fluid : QuestText.iconOf(q);
-    }
-
-    private static List<SearchRow> searchRows = List.of();
+    private static List<QuestSectionRows.Line> searchRows = List.of();
     private static String rowsQuery = null;
     private static int rowsVersion = -1;
     private static TeamProgress rowsProgress;
     private static int searchScroll;
-    private static final int SEARCH_ROW = 14;
+    private static final int SEARCH_ROW = QuestSectionRows.ROW;
 
     private void buildRows(QuestBook book, TeamProgress p) {
         String q = QUERY.text();
@@ -1229,35 +1210,38 @@ final class QuestBookWidget extends Widget {
                 words.add(w);
             }
         }
-        List<SearchRow> chapters = new ArrayList<>();
-        List<SearchRow> quests = new ArrayList<>();
+        java.util.Comparator<Quest> byTitle = java.util.Comparator.comparing(x -> RichText.stripCodes(QuestText.rawTitle(x)).toLowerCase(java.util.Locale.ROOT));
+        List<QuestSectionRows.Line> all = new ArrayList<>();
+        int shownQuests = 0;
         for (Chapter c : book.chapters()) {
             if (c.alwaysInvisible && !isEditing()) {
                 continue;
             }
-            String plain = RichText.stripCodes(c.title.isEmpty() ? c.id : c.title);
-            if (matches(words, plain)) {
-                chapters.add(new SearchRow(true, c.id, c.id, plain, RichText.toRainbowAware(c.title.isEmpty() ? c.id : c.title), c.icon));
-            }
+            boolean titleMatches = matches(words, QuestSectionRows.chapterName(c));
+            List<Quest> found = new ArrayList<>();
             for (Quest quest : c.quests) {
                 if (!QuestRules.isVisible(book, p, quest) || !QuestRules.detailsVisible(book, p, quest)) {
                     continue;
                 }
-                String title = RichText.stripCodes(QuestText.rawTitle(quest));
-                StringBuilder hay = new StringBuilder(title).append('\n').append(RichText.stripCodes(quest.subtitle));
+                StringBuilder hay = new StringBuilder(RichText.stripCodes(QuestText.rawTitle(quest))).append('\n').append(RichText.stripCodes(quest.subtitle));
                 for (String line : quest.description) {
                     hay.append('\n').append(RichText.stripCodes(line));
                 }
                 if (!words.isEmpty() && matches(words, hay.toString() + "\n" + quest.id)) {
-                    quests.add(new SearchRow(false, quest.id, c.id, title, RichText.toRainbowAware(QuestText.rawTitle(quest)), quest.icon));
+                    found.add(quest);
+                }
+            }
+            found.sort(byTitle);
+            if (!titleMatches && found.isEmpty()) {
+                continue;
+            }
+            all.add(new QuestSectionRows.Line(c, null));
+            for (Quest quest : found) {
+                if (shownQuests++ < 400) {
+                    all.add(new QuestSectionRows.Line(c, quest));
                 }
             }
         }
-        java.util.Comparator<SearchRow> byTitle = java.util.Comparator.comparing(r -> r.title().toLowerCase(java.util.Locale.ROOT));
-        chapters.sort(byTitle);
-        quests.sort(byTitle);
-        List<SearchRow> all = new ArrayList<>(chapters);
-        all.addAll(quests.size() > 400 ? quests.subList(0, 400) : quests);
         searchRows = all;
     }
 
@@ -1271,17 +1255,17 @@ final class QuestBookWidget extends Widget {
         return true;
     }
 
-    private void pickRow(SearchRow row) {
+    private void pickRow(QuestSectionRows.Line row) {
         QuestBook book = ClientQuests.book();
         if (book == null) {
             return;
         }
-        if (row.chapter()) {
-            chapterId = row.id();
+        if (row.header()) {
+            chapterId = row.chapter().id;
             selectedQuest = "";
             searching = false;
         } else {
-            pickResult(new QuestSearch.Result(row.id(), row.chapterId(), row.title(), ""));
+            pickResult(new QuestSearch.Result(row.quest().id, row.chapter().id, RichText.stripCodes(QuestText.rawTitle(row.quest())), ""));
         }
     }
 
@@ -1309,22 +1293,9 @@ final class QuestBookWidget extends Widget {
         int maxScroll = Math.max(0, searchRows.size() - visible);
         searchScroll = Math.max(0, Math.min(maxScroll, searchScroll));
         for (int i = 0; i < visible && searchScroll + i < searchRows.size(); i++) {
-            SearchRow row = searchRows.get(searchScroll + i);
+            QuestSectionRows.Line row = searchRows.get(searchScroll + i);
             Rect rr = new Rect(list.x() + 1, list.y() + i * SEARCH_ROW, list.width() - 2, SEARCH_ROW);
-            if (rr.contains(mouseX, mouseY)) {
-                Gui.drawRect(rr.x(), rr.y(), rr.x() + rr.width(), rr.y() + rr.height(), 0x55FFFFFF);
-            }
-            Object shown = row.icon().entries().isEmpty() ? searchFallbackIcon(row) : QuestText.stackOf(row.icon());
-            net.minecraftforge.fluids.Fluid rowFluid = shown instanceof net.minecraftforge.fluids.Fluid f ? f : null;
-            ItemStack icon = shown instanceof ItemStack s ? s : null;
-            int tx = rr.x() + 3;
-            if (QuestArt.taskFluid(rowFluid, tx, rr.y() + 3, 8)) {
-                tx += 12;
-            } else if (icon != null && !icon.isEmpty()) {
-                drawItem(icon, tx, rr.y() + 3, 0.5f);
-                tx += 12;
-            }
-            Ui.drawText(fr, row.shown(), tx, rr.y() + 3, 0xFFE060, rr.x() + rr.width() - tx - 3);
+            QuestSectionRows.draw(fr, rr, row, rr.contains(mouseX, mouseY), false);
             hits.add(new Hit(rr, () -> pickRow(row), null));
         }
         if (searchRows.isEmpty() && QUERY.text().length() > 0) {
@@ -6417,7 +6388,7 @@ final class QuestBookWidget extends Widget {
             searching = false;
         } else if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) {
             if (!searchRows.isEmpty()) {
-                pickRow(searchRows.get(0));
+                pickRow(searchRows.stream().filter(r -> !r.header()).findFirst().orElse(searchRows.get(0)));
             }
         } else {
             RewardTablesScreen.typeInto(QUERY, typed, keyCode, false);

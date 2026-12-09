@@ -230,7 +230,7 @@ final class RewardTablesScreen extends GuiScreen {
         private int step = 20;
         private Rect bar;
         private int thumb;
-        private boolean dragging;
+        boolean dragging;
         private Rect view;
         private final DragScroll contentDrag = new DragScroll();
         private Runnable pending;

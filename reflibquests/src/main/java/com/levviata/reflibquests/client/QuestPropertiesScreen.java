@@ -7,8 +7,10 @@ package com.levviata.reflibquests.client;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraftforge.fml.relauncher.Side;
@@ -17,7 +19,10 @@ import net.minecraftforge.fml.relauncher.SideOnly;
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.model.Definitions.DependencyMode;
 import com.levviata.reflibquests.model.Definitions.Quest;
+import com.levviata.reflibquests.model.Definitions.Chapter;
 import com.levviata.reflibquests.model.Definitions.Tristate;
+import com.levviata.reflibquests.model.QuestBook;
+import com.levviata.reflibquests.model.QuestRules;
 import com.levviata.reflibquests.net.QuestNet;
 import com.levviata.reflibquests.text.RichText;
 
@@ -51,6 +56,7 @@ final class QuestPropertiesScreen extends SettingsScreen {
         values.put("hide_deps_visible", tri(q.hideUntilDepsVisible));
         values.put("invisible", String.valueOf(q.invisible));
         values.put("invisible_until_tasks", String.valueOf(q.invisibleUntilTasks));
+        values.put("dependencies", String.join(",", q.dependencies));
         values.put("dependency_requirement", REQUIREMENTS.get(q.dependencyMode.ordinal()));
         values.put("hide_dep_lines", tri(q.hideDependencyLines));
         values.put("hide_dependent_lines", tri(q.hideDependentLines));
@@ -113,6 +119,14 @@ final class QuestPropertiesScreen extends SettingsScreen {
         number("Invisible Until X Tasks Done", true, () -> values.get("invisible_until_tasks"), v -> values.put("invisible_until_tasks", String.valueOf(Math.max(0, Math.min(20, Integer.parseInt(v))))))
                 .tip("Quest doesn't show until this many of its tasks are done. 0 turns it off.").defaults("0");
         section("Quest → Dependencies");
+        Entry dependencyRow = text("Dependency", () -> values.get("dependencies"), v -> values.put("dependencies", v))
+                .plainText()
+                .formatted(QuestPropertiesScreen::dependencyTitles)
+                .tip("Quests that have to be finished before this one. Click to edit the list.")
+                .defaults("[]");
+        dependencyRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(new ListEditScreen(this, "Dependencies",
+                idsOf(values.get("dependencies")), QuestPropertiesScreen::dependencyListRow, this::pickDependency,
+                "No dependencies yet. Press + to add.", list -> done.accept(String.join(",", list))));
         choice("Dependency Requirement", REQUIREMENTS, () -> values.get("dependency_requirement"), v -> values.put("dependency_requirement", v))
                 .tip("Condition the needed quests have to meet.").defaults("All Completed");
         triState("Hide Dependency Lines", "hide_dep_lines", "Hides the lines to the quests this one needs (still shown on hover).");
@@ -136,6 +150,79 @@ final class QuestPropertiesScreen extends SettingsScreen {
                 .tip("Give the reward(s) even when '/rquests blockrewards' blocks them for the team").defaults("false");
         choice("Progression Mode", MODES, () -> values.get("progression_mode"), v -> values.put("progression_mode", v))
                 .tip("Default uses the chapter's setting").defaults("Default");
+    }
+
+    private static List<String> idsOf(String joined) {
+        List<String> out = new ArrayList<>();
+        for (String id : joined.split(",")) {
+            if (!id.isEmpty()) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
+    /** The value of the Dependency row: the titles of the quests it needs, like {@code [A, B]}. */
+    private static String dependencyTitles(String joined) {
+        QuestBook book = ClientQuests.book();
+        List<String> titles = new ArrayList<>();
+        for (String id : idsOf(joined)) {
+            Quest dep = book == null ? null : book.quest(id);
+            titles.add(dep == null ? id : RichText.stripCodes(QuestText.rawTitle(dep)));
+        }
+        return "[" + String.join(", ", titles) + "]";
+    }
+
+    private static ListEditScreen.Row dependencyListRow(String id) {
+        QuestBook book = ClientQuests.book();
+        Quest dep = book == null ? null : book.quest(id);
+        if (dep == null) {
+            return new ListEditScreen.Row(id, id, "", null);
+        }
+        Chapter chapter = book.chapterOf(id);
+        String chapterName = chapter == null ? "" : RichText.stripCodes(chapter.title.isEmpty() ? chapter.id : chapter.title);
+        return new ListEditScreen.Row(id, QuestText.title(dep), chapterName, (x, y) -> QuestIcons.draw(dep, x, y, 1.25f));
+    }
+
+    private void pickDependency(ListEditScreen from, List<String> current, java.util.function.Consumer<String> add) {
+        net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(new QuestPickerScreen(from, id -> dependencyRefusal(id, current), add));
+    }
+
+    /** Why a quest can't become a dependency of this one, or null when it can. */
+    private String dependencyRefusal(String id, List<String> current) {
+        if (id.equals(quest.id)) {
+            return "A quest can't need itself.";
+        }
+        if (current.contains(id)) {
+            return "That quest is already a dependency.";
+        }
+        QuestBook book = ClientQuests.book();
+        if (book != null && QuestRules.dependencyLoops(book, quest.id, id)) {
+            return "That would make the quests need each other in a loop.";
+        }
+        return null;
+    }
+
+    /** Sends only what differs from what the quest has now, so a change made elsewhere meanwhile is not flipped back. */
+    private void syncDependencies(String wanted) {
+        QuestBook book = ClientQuests.book();
+        Quest live = book == null ? null : book.quest(quest.id);
+        List<String> now = live == null ? quest.dependencies : live.dependencies;
+        Set<String> after = new LinkedHashSet<>(idsOf(wanted));
+        for (String id : new ArrayList<>(now)) {
+            if (!after.contains(id)) {
+                toggleDependency(id);
+            }
+        }
+        for (String id : after) {
+            if (!now.contains(id)) {
+                toggleDependency(id);
+            }
+        }
+    }
+
+    private void toggleDependency(String depId) {
+        TableEdits.send("toggle_dep", DataNode.Compound.empty().with("id", quest.id).with("dep", depId));
     }
 
     private void triState(String label, String key, String tip) {
@@ -177,6 +264,9 @@ final class QuestPropertiesScreen extends SettingsScreen {
             switch (key) {
                 case "shape":
                     prop(key, SHAPE_NAMES.get(SHAPE_LABELS.indexOf(v)));
+                    break;
+                case "dependencies":
+                    syncDependencies(v);
                     break;
                 case "dependency_requirement":
                     prop(key, DependencyMode.values()[REQUIREMENTS.indexOf(v)].name());
