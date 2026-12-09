@@ -43,7 +43,8 @@ class OneColorTest {
         assertEquals("none", m.get(Tok.CONTENT_TEXTURE.key));
         assertEquals("none", m.get(Tok.SEPARATOR_TEXTURE.key));
         assertEquals("none", m.get(Tok.BORDER_TEXTURE.key));
-        assertEquals(Tok.SEPARATOR_FILL.fallback.toUpperCase(), m.get(Tok.SEPARATOR_FILL.key).toUpperCase(), "the default base keeps the current separator color");
+        assertEquals(Tok.SEPARATOR_FILL.fallback.toUpperCase(), OneColor.derive(OneColor.DEFAULT_BASE).get(Tok.SEPARATOR_FILL.key).toUpperCase(), "the default base keeps the current separator color");
+        assertNotEquals(Tok.SEPARATOR_FILL.fallback.toUpperCase(), m.get(Tok.SEPARATOR_FILL.key).toUpperCase(), "another base moves the separator color");
         assertEquals("flat", m.get(Tok.BUTTON_STYLE.key));
         assertEquals("#FF336699", m.get(Tok.BASE_COLOR.key));
         assertNotEquals(Tok.WINDOW_FILL.fallback, m.get(Tok.WINDOW_FILL.key));

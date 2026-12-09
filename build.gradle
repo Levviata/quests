@@ -10,6 +10,9 @@ base {
     archivesName = mod_id
 }
 
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
+
 def accessTransformerNames = access_transformers.tokenize()
 def dependOnHei = depend_on_hei.toBoolean()
 def heiDependency = { dependOnHei ? it.requires('had-enough-items') : it.optional('had-enough-items') }
@@ -132,4 +135,43 @@ tasks.register('buildAll') {
     group = 'build'
     description = 'Builds reflib, reflibteams and reflibquests'
     dependsOn ':build', ':reflibteams:build', ':reflibquests:build'
+}
+
+abstract class PublishGithub extends DefaultTask {
+    @Input abstract Property<String> getReleaseVersion()
+    @Input abstract Property<Boolean> getDraft()
+    @InputFiles abstract ConfigurableFileCollection getJars()
+    @Inject abstract ExecOperations getExecOps()
+
+    @TaskAction
+    void publish() {
+        jars.files.each { if (!it.exists()) throw new GradleException("Release jar not found: ${it}") }
+        String v = releaseVersion.get()
+        List<String> cmd = ['gh', 'release', 'create', v,        // tag: 1.2.3
+                            '--title', "v${v}",                   // title: v1.2.3
+                            '--generate-notes']
+        if (v =~ /-(alpha|beta|rc)/) cmd << '--prerelease'
+        if (draft.get()) cmd << '--draft'
+        jars.files.findAll { !it.name.contains('-sources') && !it.name.contains('-dev') }
+            .each { cmd << it.absolutePath }
+        execOps.exec { commandLine cmd }
+    }
+}
+
+def publishGithub = tasks.register('publishGithub', PublishGithub) {
+    group = 'publishing'
+    description = 'Publishes reflib, reflibteams and reflibquests jars to a GitHub release (title vX, tag X)'
+    dependsOn 'buildAll', ':assemble', ':reflibteams:assemble', ':reflibquests:assemble'
+    releaseVersion = providers.provider { project.version.toString() }
+    draft = providers.gradleProperty('draft').map { it.toBoolean() }.orElse(false)
+}
+
+gradle.projectsEvaluated {
+    publishGithub.configure {
+        [rootProject, project(':reflibteams'), project(':reflibquests')].each { p ->
+            def dev = p.tasks.named('jar').get().archiveFile.get().asFile
+            // reflib-0.9.0-mcp.jar -> reflib-0.9.0.jar (a no-op if the name has no -mcp)
+            jars.from(new File(dev.parentFile, dev.name.replace('-mcp.jar', '.jar')))
+        }
+    }
 }
