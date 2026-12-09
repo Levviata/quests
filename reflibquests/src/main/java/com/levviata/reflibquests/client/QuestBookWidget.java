@@ -4428,6 +4428,9 @@ final class QuestBookWidget extends Widget {
         int at = q.tasks.indexOf(t);
         List<MenuItem> items = new ArrayList<>();
         items.add(menuHeader(RichText.stripCodes(QuestText.taskTitle(t))));
+        if (t.type().equals("item") && !com.levviata.reflibquests.model.OreLists.namesOf(t.params().get("item")).isEmpty()) {
+            items.add(new MenuItem("Convert to Ore Dictionary item", "", "lib:undo", false, () -> chooseOre(t)));
+        }
         if (q.tasks.size() > 1) {
             items.add(new MenuItem("Move Left", "", "lib:left", true, () -> {
                 if (at > 0) {
@@ -4457,6 +4460,23 @@ final class QuestBookWidget extends Widget {
         menu = items;
         menuX = lastMouseX;
         menuY = lastMouseY;
+    }
+
+    private void chooseOre(Task t) {
+        final List<String> names = com.levviata.reflibquests.model.OreLists.namesOf(t.params().get("item"));
+        final List<List<ItemStack>> members = new ArrayList<>();
+        for (String name : names) {
+            List<ItemStack> group = new ArrayList<>();
+            for (DataNode.Compound spec : com.levviata.reflibquests.model.OreLists.members(name)) {
+                ItemStack stack = QuestText.stackOf(spec);
+                if (stack != null) {
+                    group.add(stack);
+                }
+            }
+            members.add(group);
+        }
+        mc().displayGuiScreen(ValidItemsScreen.forOreDictionary(mc().currentScreen, names, members,
+                index -> send("set_task_prop", args("id", t.id(), "key", "item_ore", "value", names.get(index)))));
     }
 
     private void grabCopy(Quest q, Task t) {

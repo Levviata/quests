@@ -50,6 +50,11 @@ final class ValidItemsScreen extends GuiScreen {
     private int cursor = -1;
     private final Glass.Pick cursorPane = new Glass.Pick();
     private boolean barDragging;
+    /** The ore dictionary names an ore window offers, null in every other window, and the items each name holds. */
+    private List<String> oreNames;
+    private List<List<ItemStack>> oreMembers;
+    private TableTip.Content[] oreTips;
+    private final TableTip.Focus oreFocus = new TableTip.Focus().recipeClicks(false);
 
     ValidItemsScreen(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit) {
         this(parent, title, stacks, taskId, canSubmit, null, null);
@@ -59,6 +64,20 @@ final class ValidItemsScreen extends GuiScreen {
     static ValidItemsScreen forChoosing(GuiScreen parent, String title, List<ItemStack> stacks, List<String> labels,
             java.util.function.IntConsumer picker) {
         return new ValidItemsScreen(parent, title, stacks, "", false, picker, labels);
+    }
+
+    /** The window that offers the ore dictionary names of one item: clicking a name hands its index to {@code picker}. */
+    static ValidItemsScreen forOreDictionary(GuiScreen parent, List<String> names, List<List<ItemStack>> members,
+            java.util.function.IntConsumer picker) {
+        List<ItemStack> first = new java.util.ArrayList<>();
+        for (List<ItemStack> group : members) {
+            first.add(group.isEmpty() ? new ItemStack(net.minecraft.init.Blocks.BARRIER) : group.get(0));
+        }
+        ValidItemsScreen screen = new ValidItemsScreen(parent, "", first, "", false, picker, null);
+        screen.oreNames = names;
+        screen.oreMembers = members;
+        screen.oreTips = new TableTip.Content[names.size()];
+        return screen;
     }
 
     static ValidItemsScreen forCopying(GuiScreen parent, String title, List<ItemStack> stacks, java.util.function.IntConsumer picker) {
@@ -74,6 +93,19 @@ final class ValidItemsScreen extends GuiScreen {
         this.taskId = taskId;
         this.canSubmit = canSubmit;
         this.picker = picker;
+    }
+
+    private boolean ore() {
+        return oreNames != null;
+    }
+
+    /** The sprite of a cell: the name's items one after the other in an ore window. */
+    private ItemStack spriteOf(int index) {
+        if (!ore() || oreMembers.get(index).isEmpty()) {
+            return stacks.get(index);
+        }
+        List<ItemStack> group = oreMembers.get(index);
+        return group.get((int) ((System.currentTimeMillis() / 1000) % group.size()));
     }
 
     private boolean choosing() {
@@ -131,7 +163,7 @@ final class ValidItemsScreen extends GuiScreen {
         drawDefaultBackground();
         Rect win = window();
         Ui.window(win, TITLE);
-        String head = choosing() ? "Choose one: " + title : picker != null ? "Copy which item? " + title : "Items that work for " + title;
+        String head = ore() ? "Which ore dictionary?" : choosing() ? "Choose one: " + title : picker != null ? "Copy which item? " + title : "Items that work for " + title;
         int headWidth = Math.min(Ui.width(fontRenderer, head), win.width() - 10);
         Ui.drawText(fontRenderer, head, win.x() + win.width() / 2 - headWidth / 2, win.y() + 7, 0xFFFFFFFF, win.width() - 10);
         Rect grid = grid(win);
@@ -166,7 +198,7 @@ final class ValidItemsScreen extends GuiScreen {
             float s = 2.0f;
             GlStateManager.translate(x + (CELL - 16 * s) / 2f, y + (CELL - 16 * s) / 2f, 0);
             GlStateManager.scale(s, s, 1f);
-            itemRender.renderItemAndEffectIntoGUI(stacks.get(i), 0, 0);
+            itemRender.renderItemAndEffectIntoGUI(spriteOf(i), 0, 0);
             GlStateManager.popMatrix();
         }
         RenderHelper.disableStandardItemLighting();
@@ -186,7 +218,16 @@ final class ValidItemsScreen extends GuiScreen {
             Ui.button(submit, "Submit", submit.contains(mouseX, mouseY), canSubmit, false);
         }
         GlStateManager.color(1f, 1f, 1f, 1f);
-        if (hoveredIndex >= 0 && choosing()) {
+        if (ore()) {
+            TableTip.Content tip = null;
+            if (hoveredIndex >= 0) {
+                if (oreTips[hoveredIndex] == null) {
+                    oreTips[hoveredIndex] = TableTip.ore(oreNames.get(hoveredIndex), oreMembers.get(hoveredIndex), 14, "...%d More. Press Shift to Inspect");
+                }
+                tip = oreTips[hoveredIndex];
+            }
+            oreFocus.draw(fontRenderer, tip, mouseX, mouseY, width, height);
+        } else if (hoveredIndex >= 0 && choosing()) {
             drawHoveringText(labels.get(hoveredIndex), mouseX, mouseY);
         } else if (!hovered.isEmpty()) {
             renderToolTip(hovered, mouseX, mouseY);
@@ -197,6 +238,9 @@ final class ValidItemsScreen extends GuiScreen {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
+        if (ore() && oreFocus.press(mouseX, mouseY, button)) {
+            return;
+        }
         if (button != 0) {
             return;
         }
@@ -261,6 +305,9 @@ final class ValidItemsScreen extends GuiScreen {
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
+        if (ore() && oreFocus.drag(mouseY)) {
+            return;
+        }
         if (barDragging) {
             dragBarTo(mouseY);
             return;
@@ -273,6 +320,9 @@ final class ValidItemsScreen extends GuiScreen {
 
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int state) {
+        if (ore() && oreFocus.release()) {
+            return;
+        }
         barDragging = false;
         if (gridDrag.pressed()) {
             boolean dragged = gridDrag.release();
@@ -286,6 +336,13 @@ final class ValidItemsScreen extends GuiScreen {
 
     @Override
     protected void keyTyped(char typed, int keyCode) throws IOException {
+        if (ore() && keyCode == Keyboard.KEY_ESCAPE && oreFocus.focused()) {
+            oreFocus.cancel();
+            return;
+        }
+        if (ore() && oreFocus.key(keyCode)) {
+            return;
+        }
         if (keyCode == Keyboard.KEY_ESCAPE) {
             mc.displayGuiScreen(parent);
         } else if (stacks.isEmpty()) {
@@ -313,7 +370,7 @@ final class ValidItemsScreen extends GuiScreen {
     public void handleMouseInput() throws IOException {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        if (wheel != 0) {
+        if (wheel != 0 && !(ore() && oreFocus.wheel(wheel))) {
             scroll -= Integer.signum(wheel) * com.levviata.reflib.gui.Metrics.WHEEL_STEP;
         }
     }

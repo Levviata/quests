@@ -39,7 +39,7 @@ final class TableTip {
      * which of its lines are rewards rather than group titles; {@code more} counts the rewards left out.
      */
     record Content(String head, List<String> body, List<Boolean> entry, List<Reward> rewards, List<ItemStack> icons, List<String> foot, int limit,
-            String more) {
+            String more, List<ItemStack> stacks) {
 
         boolean scrolls() {
             return body.size() > limit;
@@ -159,7 +159,23 @@ final class TableTip {
         if (t.emptyWeight > 0 && WeightGroups.totalWeight(t) > 0) {
             foot.add("§7- Nothing §8[" + percent(WeightGroups.chance(t, t.emptyWeight)) + "]");
         }
-        return new Content(head, body, entry, rewards, icons, foot, limit, more);
+        return new Content(head, body, entry, rewards, icons, foot, limit, more, null);
+    }
+
+    /** The tooltip of an ore dictionary name: the items it holds, each with its sprite and its name in the item's own color. */
+    static Content ore(String name, List<ItemStack> members, int limit, String more) {
+        List<String> body = new ArrayList<>();
+        List<Boolean> entry = new ArrayList<>();
+        List<Reward> rewards = new ArrayList<>();
+        List<ItemStack> icons = new ArrayList<>();
+        for (ItemStack stack : members) {
+            List<String> lines = stack.getTooltip(Minecraft.getMinecraft().player, net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL);
+            body.add(lines.isEmpty() ? stack.getDisplayName() : lines.get(0));
+            entry.add(true);
+            rewards.add(null);
+            icons.add(stack);
+        }
+        return new Content(name, body, entry, rewards, icons, List.of(), limit, more, members);
     }
 
     /**
@@ -182,6 +198,13 @@ final class TableTip {
         private Rect bar;
         private int thumb;
         private ItemStack hoverStack = ItemStack.EMPTY;
+        private boolean recipeClicks = true;
+
+        /** Whether a plain click on an entry of the focused tooltip shows its recipe; a screen that uses clicks itself turns it off. */
+        Focus recipeClicks(boolean on) {
+            recipeClicks = on;
+            return this;
+        }
 
         boolean focused() {
             return focused != null;
@@ -246,15 +269,18 @@ final class TableTip {
             // Which entry the mouse is on: its row is lit and, once the mouse rests, it shows the item's own tooltip.
             hoverStack = ItemStack.EMPTY;
             Reward hoverReward = null;
+            boolean hoverRow = false;
             int hoverY = 0;
             if (!contentDrag.dragging() && !barDrag && mouseX >= text.x() && mouseX < text.x() + width) {
                 for (int k = 0; k < focused.rows(); k++) {
                     int ry = text.y() + 12 + k * 11;
                     Reward rw = focused.rewards().get(offset + k);
-                    if (rw != null && mouseY >= ry - 1 && mouseY < ry + 10) {
+                    ItemStack own = focused.stacks() == null ? ItemStack.EMPTY : focused.stacks().get(offset + k);
+                    if ((rw != null || !own.isEmpty()) && mouseY >= ry - 1 && mouseY < ry + 10) {
                         hoverReward = rw;
+                        hoverRow = true;
                         hoverY = ry;
-                        hoverStack = named(rw).stack() == null ? ItemStack.EMPTY : named(rw).stack();
+                        hoverStack = rw == null ? own : named(rw).stack() == null ? ItemStack.EMPTY : named(rw).stack();
                         break;
                     }
                 }
@@ -262,7 +288,7 @@ final class TableTip {
             net.minecraft.client.renderer.GlStateManager.pushMatrix();
             net.minecraft.client.renderer.GlStateManager.translate(0, 0, 310);
             net.minecraft.client.renderer.GlStateManager.disableDepth();
-            if (hoverReward != null) {
+            if (hoverRow) {
                 com.levviata.reflib.gui.Draw.hoverOverlay(new Rect(text.x() - 1, hoverY - 1, width + 2, 11));
             }
             if (bar != null) {
@@ -270,15 +296,15 @@ final class TableTip {
             }
             net.minecraft.client.renderer.GlStateManager.enableDepth();
             net.minecraft.client.renderer.GlStateManager.popMatrix();
-            if (hoverReward != null) {
+            if (hoverRow) {
                 // The tooltip the item has on an item task: its own lines, the recipe hint and the JEI bookmark hint.
                 List<String> tip = new ArrayList<>();
                 if (!hoverStack.isEmpty()) {
-                    int count = (int) Math.min(Integer.MAX_VALUE, Task.itemCount(hoverReward.params()));
+                    int count = hoverReward == null ? 1 : (int) Math.min(Integer.MAX_VALUE, Task.itemCount(hoverReward.params()));
                     for (String line : QuestBookWidget.itemTip(hoverStack, JeiBridge.available(), count).split("\n")) {
                         tip.add(line);
                     }
-                } else {
+                } else if (hoverReward != null) {
                     tip.add(QuestText.reward(hoverReward));
                 }
                 Ui.drawTooltip(fr, tip, mouseX, mouseY, screenW, screenH);
@@ -328,7 +354,7 @@ final class TableTip {
                     // A plain click on an entry shows its recipe; anywhere else it ends the focus.
                     ItemStack clicked = hoverStack;
                     cancel();
-                    if (!clicked.isEmpty() && JeiBridge.available()) {
+                    if (recipeClicks && !clicked.isEmpty() && JeiBridge.available()) {
                         JeiBridge.showRecipes(clicked);
                     }
                 }

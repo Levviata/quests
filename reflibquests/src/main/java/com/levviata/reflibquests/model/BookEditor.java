@@ -1778,6 +1778,21 @@ public final class BookEditor {
                     }
                     p = p.with("item", spec);
                 }
+                case "item_ore" -> {
+                    if (!t.type().equals("item")) {
+                        return Result.INVALID;
+                    }
+                    String ore = value.strip();
+                    if (!OreLists.namesOf(p.get("item")).contains(ore)) {
+                        return Result.INVALID;
+                    }
+                    List<DataNode> members = new ArrayList<>(OreLists.members(ore));
+                    if (members.isEmpty()) {
+                        return Result.INVALID;
+                    }
+                    p = p.with("count", Task.itemCount(p)).with("item", new DataNode.Lst(members))
+                            .without("nbt_mode").without("ignore_metadata").without("ignore_damage");
+                }
                 case "fluid_nbt" -> {
                     if (!t.type().equals("fluid")) {
                         return Result.INVALID;

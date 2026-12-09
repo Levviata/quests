@@ -1,0 +1,84 @@
+/*
+ * Copyright (c) 2026 Levviata
+ * SPDX-License-Identifier: LGPL-2.1-only
+ */
+
+package com.levviata.reflibquests.model;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import javax.annotation.Nullable;
+
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fml.common.registry.ForgeRegistries;
+import net.minecraftforge.oredict.OreDictionary;
+
+import com.levviata.reflib.api.data.DataNode;
+
+/** The ore dictionary names of one item, and the items each name holds, as the item task's list of items stores them. */
+public final class OreLists {
+
+    private OreLists() {}
+
+    private static ItemStack stackOf(@Nullable DataNode spec) {
+        String id;
+        int damage = 0;
+        if (spec instanceof DataNode.Str s) {
+            id = s.value();
+        } else if (spec instanceof DataNode.Compound c) {
+            id = c.getString("id", "");
+            damage = Math.max(0, c.getInt("damage", c.getInt("meta", 0)));
+        } else {
+            return ItemStack.EMPTY;
+        }
+        if (!id.contains(":")) {
+            return ItemStack.EMPTY;
+        }
+        ResourceLocation rl = new ResourceLocation(id);
+        if (!ForgeRegistries.ITEMS.containsKey(rl)) {
+            return ItemStack.EMPTY;
+        }
+        return new ItemStack(ForgeRegistries.ITEMS.getValue(rl), 1, damage);
+    }
+
+    /** The ore dictionary names the item is registered under, sorted. Empty when it has none or is not one known item. */
+    public static List<String> namesOf(@Nullable DataNode spec) {
+        ItemStack stack = stackOf(spec);
+        if (stack.isEmpty()) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>();
+        for (int id : OreDictionary.getOreIDs(stack)) {
+            names.add(OreDictionary.getOreName(id));
+        }
+        Collections.sort(names);
+        return names;
+    }
+
+    /** One item spec per distinct item and variant registered under the name. A wildcard variant carries no damage. */
+    public static List<DataNode.Compound> members(String ore) {
+        List<DataNode.Compound> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ItemStack s : OreDictionary.getOres(ore)) {
+            if (s.isEmpty() || s.getItem().getRegistryName() == null) {
+                continue;
+            }
+            String id = s.getItem().getRegistryName().toString();
+            int meta = s.getMetadata();
+            if (!seen.add(id + "@" + meta)) {
+                continue;
+            }
+            DataNode.Compound spec = DataNode.Compound.empty().with("id", id);
+            if (meta != OreDictionary.WILDCARD_VALUE) {
+                spec = spec.with("damage", meta);
+            }
+            out.add(spec);
+        }
+        return out;
+    }
+}

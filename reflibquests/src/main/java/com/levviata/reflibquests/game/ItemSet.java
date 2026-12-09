@@ -30,8 +30,9 @@ public final class ItemSet {
 
     private ItemSet() {}
 
+    /** Whether the spec stands for several items: a smart filter, or a list of items. */
     public static boolean isFilter(@Nullable DataNode spec) {
-        return spec instanceof DataNode.Compound c && c.getString("id", "").equals(SMART_FILTER);
+        return spec instanceof DataNode.Lst || spec instanceof DataNode.Compound c && c.getString("id", "").equals(SMART_FILTER);
     }
 
     public static String filterText(@Nullable DataNode spec) {
@@ -62,6 +63,15 @@ public final class ItemSet {
 
     public static List<ItemResolver.Resolved> resolveAll(@Nullable DataNode spec, IdMap map) {
         List<ItemResolver.Resolved> out = new ArrayList<>();
+        if (spec instanceof DataNode.Lst list) {
+            for (DataNode entry : list.items()) {
+                ItemResolver.Resolved r = ItemResolver.resolve(entry, map);
+                if (r != null && !contains(out, r)) {
+                    out.add(r);
+                }
+            }
+            return out;
+        }
         if (!isFilter(spec)) {
             ItemResolver.Resolved one = ItemResolver.resolve(spec, map);
             if (one != null) {
