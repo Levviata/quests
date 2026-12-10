@@ -87,6 +87,9 @@ public final class Definitions {
         }
 
         public static long itemCount(DataNode.Compound params) {
+            if (ItemEntries.list(params).size() == 1) {
+                return ItemEntries.required(params, 0);
+            }
             if (params.has("count")) {
                 return Math.max(1, params.getLong("count", 1));
             }
@@ -96,7 +99,7 @@ public final class Definitions {
         public long maxProgress() {
             switch (type) {
                 case "item":
-                    return itemCount(params);
+                    return ItemEntries.multi(params) ? ItemEntries.minSubmitted(params) : itemCount(params);
                 case "fluid":
                     return params.get("fluid") instanceof DataNode.Compound f ? Math.max(1, f.getLong("amount", 1000)) : 1000;
                 case "xp":

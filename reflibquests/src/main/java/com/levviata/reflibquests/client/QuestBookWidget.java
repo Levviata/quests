@@ -3612,7 +3612,7 @@ final class QuestBookWidget extends Widget {
             Runnable act = () -> { };
             ItemStack bookmarkable = ItemStack.EMPTY;
 
-            String progressLine = t.maxProgress() > 1 ? "§2" + Math.min(p.taskProgress(t.id()), t.maxProgress()) + " / " + t.maxProgress() : "";
+            String progressLine = t.maxProgress() > 1 || com.levviata.reflibquests.model.ItemEntries.multi(t.params()) ? "§2" + Math.min(p.taskProgress(t.id()), t.maxProgress()) + " / " + t.maxProgress() : "";
             if (t.type().equals("item")) {
                 DataNode spec = t.params().get("item");
                 List<com.levviata.reflibquests.game.ItemResolver.Resolved> set = com.levviata.reflibquests.game.ItemSet.resolveAll(spec, ClientQuests.idMap());
@@ -3621,7 +3621,7 @@ final class QuestBookWidget extends Widget {
                 if (collection) {
                     String name = t.params().getString("title", "");
                     if (name.isEmpty()) {
-                        name = com.levviata.reflibquests.game.ItemSet.suggestedName(spec);
+                        name = spec instanceof DataNode.Lst list ? QuestText.listTitle(list) : com.levviata.reflibquests.game.ItemSet.suggestedName(spec);
                     }
                     tip.append(name.isEmpty() ? "Any of these items" : RichText.toRainbowAware(name));
                     if (!progressLine.isEmpty()) {
@@ -3635,7 +3635,23 @@ final class QuestBookWidget extends Widget {
                     final String taskName = name.isEmpty() ? QuestText.title(q) : RichText.toRainbowAware(name);
                     final boolean submit = hand;
                     final String tid = t.id();
-                    act = () -> mc().displayGuiScreen(new ValidItemsScreen(mc().currentScreen, taskName, shown, tid, submit));
+                    if (spec instanceof DataNode.Lst) {
+                        // An Item List: one cell per entry, with what has been handed in of each.
+                        final List<com.levviata.reflibquests.game.ItemSet.Slot> slots = com.levviata.reflibquests.game.ItemSet.slots(t.params(), ClientQuests.idMap());
+                        final List<ItemStack> cells = new ArrayList<>();
+                        final long[] need = new long[slots.size()];
+                        for (int k = 0; k < slots.size(); k++) {
+                            List<com.levviata.reflibquests.game.ItemResolver.Resolved> items = slots.get(k).items();
+                            cells.add(items.isEmpty() ? new ItemStack(net.minecraft.init.Blocks.BARRIER) : items.get(0).toStack(1));
+                            need[k] = slots.get(k).required();
+                        }
+                        final boolean perEntry = com.levviata.reflibquests.model.ItemEntries.multi(t.params());
+                        final long sig = com.levviata.reflibquests.model.ItemEntries.signature(t.params());
+                        act = () -> mc().displayGuiScreen(ValidItemsScreen.forEntries(mc().currentScreen, taskName, cells, tid, submit, need,
+                                k -> perEntry ? ClientQuests.progress().entryProgress(tid, k, sig) : ClientQuests.progress().taskProgress(tid)));
+                    } else {
+                        act = () -> mc().displayGuiScreen(new ValidItemsScreen(mc().currentScreen, taskName, shown, tid, submit));
+                    }
                 } else {
                     ItemStack one = QuestText.stackOf(spec);
                     if (one != null && jeiEnabled(book, q)) {
@@ -4433,9 +4449,6 @@ final class QuestBookWidget extends Widget {
         int at = q.tasks.indexOf(t);
         List<MenuItem> items = new ArrayList<>();
         items.add(menuHeader(RichText.stripCodes(QuestText.taskTitle(t))));
-        if (t.type().equals("item") && !com.levviata.reflibquests.model.OreLists.namesOf(t.params().get("item")).isEmpty()) {
-            items.add(new MenuItem("Convert to Ore Dictionary item", "", "lib:undo", false, () -> chooseOre(t)));
-        }
         if (q.tasks.size() > 1) {
             items.add(new MenuItem("Move Left", "", "lib:left", true, () -> {
                 if (at > 0) {
@@ -4465,23 +4478,6 @@ final class QuestBookWidget extends Widget {
         menu = items;
         menuX = lastMouseX;
         menuY = lastMouseY;
-    }
-
-    private void chooseOre(Task t) {
-        final List<String> names = com.levviata.reflibquests.model.OreLists.namesOf(t.params().get("item"));
-        final List<List<ItemStack>> members = new ArrayList<>();
-        for (String name : names) {
-            List<ItemStack> group = new ArrayList<>();
-            for (DataNode.Compound spec : com.levviata.reflibquests.model.OreLists.members(name)) {
-                ItemStack stack = QuestText.stackOf(spec);
-                if (stack != null) {
-                    group.add(stack);
-                }
-            }
-            members.add(group);
-        }
-        mc().displayGuiScreen(ValidItemsScreen.forOreDictionary(mc().currentScreen, names, members,
-                index -> send("set_task_prop", args("id", t.id(), "key", "item_ore", "value", names.get(index)))));
     }
 
     private void grabCopy(Quest q, Task t) {
@@ -4823,7 +4819,7 @@ final class QuestBookWidget extends Widget {
         return data == null || data.entries().isEmpty() ? spec : spec.with("nbt", data);
     }
 
-    private static DataNode.Compound itemSpec(ItemStack stack) {
+    static DataNode.Compound itemSpec(ItemStack stack) {
         DataNode.Compound spec = DataNode.Compound.empty().with("id", String.valueOf(stack.getItem().getRegistryName()));
         if (stack.getMetadata() != 0) {
             spec = spec.with("damage", stack.getMetadata());

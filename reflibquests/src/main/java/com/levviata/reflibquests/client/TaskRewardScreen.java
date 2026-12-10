@@ -191,7 +191,9 @@ final class TaskRewardScreen extends SettingsScreen {
                     : task != null && task.type().equals("forge_energy") ? "FE / RF"
                     : task != null && task.type().equals("xp") ? "XP"
                     : task == null && reward.type().equals("item") ? "Count" : "Amount", true, () -> amount,
-                    v -> amount = String.valueOf(Math.max(1L, Long.parseLong(v)))).tip("How many are needed (or given).");
+                    v -> amount = String.valueOf(Math.max(1L, Long.parseLong(v)))).tip(task != null && task.type().equals("item")
+                            ? "Amount of items required. Acts as a multiplier if Item List has more than one item, ex: x entry's count (in Item List) * y count. This calculation is per item in the list."
+                            : "How many are needed (or given).");
         }
         if (task != null && task.type().equals("xp")) {
             flag("Points", "points", List.of("false", "true"), yesNo(p, "points"),
@@ -258,18 +260,22 @@ final class TaskRewardScreen extends SettingsScreen {
             text("NBT Filter", () -> extra.get("nbt_filter"), v -> extra.put("nbt_filter", v)).tip("Only mobs with this data count (like {Age:5}).");
             nbtMode(p, "Ignore: the filter is not checked. Match: each tag named in the filter must be exactly equal. Contain: the mob's data must contain the filter.");
         }
-        if (task != null && task.type().equals("item") && p.get("item") instanceof DataNode.Compound itemSpec) {
-
-            String nbtText = com.levviata.reflibquests.model.ItemCaps.joinNbt(itemSpec).entries().isEmpty() ? "" : "|" + com.levviata.reflib.api.data.Snbt.printCompact(com.levviata.reflibquests.model.ItemCaps.joinNbt(itemSpec));
-            extra.put("item", itemSpec.getString("id", "") + (itemSpec.getInt("damage", 0) > 0 || !nbtText.isEmpty() ? "|" + itemSpec.getInt("damage", 0) : "") + nbtText);
-            initialExtra.put("item", extra.get("item"));
-            Entry itemRow = text("Item", () -> extra.get("item"), v -> extra.put("item", v)).tip("Item to hand in or collect.");
-            itemRow.plain = true;
-            itemRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
-                    SelectorScreen.items(net.minecraft.client.Minecraft.getMinecraft().currentScreen, stack ->
-                            done.accept(stack.getItem().getRegistryName() + (stack.getMetadata() > 0 || stack.hasTagCompound() ? "|" + stack.getMetadata() : "")
-                                    + (stack.hasTagCompound() && !stack.getTagCompound().isEmpty() ? "|" + stack.getTagCompound() : ""))
-                    ).preselectItem(stackOfRow(extra.get("item"))));
+        if (task != null && task.type().equals("item")) {
+            DataNode itemNode = p.get("item");
+            List<DataNode> start = itemNode instanceof DataNode.Lst l ? l.items() : itemNode instanceof DataNode.Compound ? List.of(itemNode) : List.of();
+            extra.put("item_list", com.levviata.reflib.api.data.Snbt.printCompact(new DataNode.Lst(new java.util.ArrayList<>(start))));
+            initialExtra.put("item_list", extra.get("item_list"));
+            Entry listRow = text("Item List", () -> extra.get("item_list"), v -> extra.put("item_list", v))
+                    .tip("Items to hand in or collect. Click to edit the list.").defaults("[]");
+            listRow.plain = true;
+            listRow.formatted(ItemListScreen::summary);
+            listRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
+                    new ItemListScreen(net.minecraft.client.Minecraft.getMinecraft().currentScreen, extra.get("item_list"), done::accept));
+            extra.put("min_submitted", String.valueOf(Math.max(1, p.getInt("min_submitted", 1))));
+            initialExtra.put("min_submitted", extra.get("min_submitted"));
+            number("Min Submitted to Complete", true, () -> extra.get("min_submitted"),
+                    v -> extra.put("min_submitted", String.valueOf(Math.max(1L, Math.min(com.levviata.reflibquests.model.BookEditor.MAX_LIST, Long.parseLong(v))))))
+                    .tip("How many entries in Item List need to be submitted to complete the task. Does nothing if Item List is empty.").defaults("1");
         }
         if (task != null && task.type().equals("fluid")) {
 

@@ -186,6 +186,7 @@ public final class QuestServer {
         if (r.problems().size() > 20) {
             ReflibQuestsMod.LOGGER.warn("... and {} more problems", r.problems().size() - 20);
         }
+        migrateFilters();
         tracker.rebuild();
         findInertTasks();
         bookBytes = Gz.pack(BookCodec.write(book, idMapRaw));
@@ -348,6 +349,7 @@ public final class QuestServer {
             ReflibQuestsMod.LOGGER.info("{} ran {}: {}", player.getName(), op, what);
             book.reindex();
             tracker.rebuild();
+            settleItemLists();
             findInertTasks();
             pins.prune(book);
             bookDirty = true;
@@ -370,6 +372,9 @@ public final class QuestServer {
         }
         ReflibQuestsMod.LOGGER.info("{} edited the quest book: {}", player.getName(), op);
         editApplied(op);
+        if (op.equals("set_task_prop") && args.getString("key", "").equals("min_submitted")) {
+            settleItemLists();
+        }
     }
 
     private void handleThemeOp(EntityPlayerMP player, String op, com.levviata.reflib.api.data.DataNode.Compound args) {
@@ -712,14 +717,51 @@ public final class QuestServer {
         sendIfFailure(player, tracker.check(player, taskId));
     }
 
-    public void handleSubmit(EntityPlayerMP player, String taskId) {
-        sendIfFailure(player, tracker.submit(player, taskId));
+    public void handleSubmit(EntityPlayerMP player, String taskId, int entry) {
+        sendIfFailure(player, tracker.submit(player, taskId, entry));
     }
 
     /** Only a refused check or hand-in is worth a chat line; "Checked." and "Handed in ..." are not. */
     private static void sendIfFailure(EntityPlayerMP player, String result) {
         if (!result.equals("Checked.") && !result.startsWith("Handed in ")) {
             player.sendMessage(new TextComponentString("[Quests] " + result));
+        }
+    }
+
+    /**
+     * Item tasks that came with an "any of these" filter, such as an ore dictionary, get the filter's items as an Item List
+     * instead. Each entry keeps the count the filter asked for, so the task is done once one entry is full.
+     */
+    private void migrateFilters() {
+        com.levviata.reflibquests.model.BookEditor ed = new com.levviata.reflibquests.model.BookEditor(book, new java.util.Random());
+        int moved = 0;
+        for (Quest q : book.allQuests()) {
+            for (Task t : new java.util.ArrayList<>(q.tasks)) {
+                if (!t.type().equals("item") || !(t.params().get("item") instanceof DataNode.Compound spec) || !ItemSet.isFilter(spec)) {
+                    continue;
+                }
+                List<ItemResolver.Resolved> set = ItemSet.resolveAll(spec, idMap);
+                if (set.isEmpty()) {
+                    continue;
+                }
+                long each = t.params().has("count") ? 1 : Math.max(1, spec.getLong("count", 1));
+                List<DataNode> entries = new java.util.ArrayList<>();
+                for (ItemResolver.Resolved r : set) {
+                    DataNode.Compound entry = DataNode.Compound.empty().with("id", String.valueOf(r.item().getRegistryName()));
+                    if (r.meta() != net.minecraftforge.oredict.OreDictionary.WILDCARD_VALUE) {
+                        entry = entry.with("damage", r.meta());
+                    }
+                    entries.add(each > 1 ? entry.with("count", each) : entry);
+                }
+                if (ed.setTaskProp(t.id(), "item_list", com.levviata.reflib.api.data.Snbt.printCompact(new DataNode.Lst(entries)))
+                        == com.levviata.reflibquests.model.BookEditor.Result.OK) {
+                    moved++;
+                }
+            }
+        }
+        if (moved > 0) {
+            bookDirty = true;
+            ReflibQuestsMod.LOGGER.info("Turned {} item filter(s) into Item Lists", moved);
         }
     }
 
@@ -798,7 +840,47 @@ public final class QuestServer {
     }
 
     public TeamProgress progressOf(UUID teamId) {
-        return teams.computeIfAbsent(teamId, this::loadTeam);
+        TeamProgress team = teams.get(teamId);
+        if (team == null) {
+            team = loadTeam(teamId);
+            teams.put(teamId, team);
+            // The book may have changed how many entries its Item Lists need while this team was not loaded.
+            settleItemLists(team);
+        }
+        return team;
+    }
+
+    /** {@link #settleItemLists(TeamProgress)} for every team that is loaded. */
+    private void settleItemLists() {
+        for (TeamProgress team : new ArrayList<>(teams.values())) {
+            settleItemLists(team);
+        }
+    }
+
+    /**
+     * Brings an Item List task up to the entries the team already has full, so a lower Min Submitted to Complete counts at
+     * once, without waiting for the next hand-in. Progress is never lowered here.
+     */
+    private void settleItemLists(TeamProgress team) {
+        long now = System.currentTimeMillis();
+        for (Quest q : book.allQuests()) {
+            for (Task t : q.tasks) {
+                if (!t.type().equals("item") || !com.levviata.reflibquests.model.ItemEntries.multi(t.params())) {
+                    continue;
+                }
+                List<ItemSet.Slot> slots = ItemSet.slots(t.params(), idMap);
+                long sig = com.levviata.reflibquests.model.ItemEntries.signature(t.params());
+                int full = 0;
+                for (int i = 0; i < slots.size(); i++) {
+                    if (team.entryProgress(t.id(), i, sig) >= slots.get(i).required()) {
+                        full++;
+                    }
+                }
+                if (full > team.taskProgress(t.id())) {
+                    apply(team, engine.setTaskProgress(team, t.id(), full, now));
+                }
+            }
+        }
     }
 
     public TeamProgress progressOf(EntityPlayerMP player) {

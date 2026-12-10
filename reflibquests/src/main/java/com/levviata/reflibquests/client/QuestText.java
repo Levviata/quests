@@ -61,6 +61,9 @@ final class QuestText {
         switch (t.type()) {
             case "item": {
                 DataNode spec = t.params().get("item");
+                if (spec instanceof DataNode.Lst list) {
+                    return listTitle(list);
+                }
                 java.util.List<ItemResolver.Resolved> set = setOf(spec);
 
                 String amount = t.maxProgress() > 1 ? t.maxProgress() + "x " : "";
@@ -171,7 +174,22 @@ final class QuestText {
         }
     }
 
+    /** The title an Item List gives its task: {@code [Dark Oak Sapling, x2 Iron Ore]}. An entry with a count of 1 shows no count. */
+    static String listTitle(DataNode.Lst list) {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        for (DataNode entry : list.items()) {
+            ItemStack s = stackOf(entry);
+            long count = com.levviata.reflibquests.model.ItemEntries.entryCount(entry);
+            String name = s != null ? s.getDisplayName() : entry instanceof DataNode.Compound c ? pretty(c.getString("id", "")) : "an unknown item";
+            names.add((count > 1 ? "x" + count + " " : "") + name);
+        }
+        return "[" + String.join(", ", names) + "]";
+    }
+
     static String itemName(@Nullable DataNode spec) {
+        if (spec instanceof DataNode.Lst list) {
+            return listTitle(list);
+        }
         ItemStack s = stackOf(spec);
         if (s != null) {
             return s.getDisplayName();

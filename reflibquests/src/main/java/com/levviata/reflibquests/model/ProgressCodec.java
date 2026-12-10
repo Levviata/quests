@@ -27,6 +27,7 @@ public final class ProgressCodec {
                 .with("completed", longs(p.completed))
                 .with("repeatReadyAt", longs(p.repeatReadyAt))
                 .with("claimed", longs(p.claimed))
+                .with("entries", longs(p.entryProgress))
                 .with("count", ints(p.completionCount));
     }
 
@@ -43,6 +44,7 @@ public final class ProgressCodec {
         readLongs(c.getCompound("completed"), p.completed);
         readLongs(c.getCompound("repeatReadyAt"), p.repeatReadyAt);
         readLongs(c.getCompound("claimed"), p.claimed);
+        readLongs(c.getCompound("entries"), p.entryProgress);
         for (Map.Entry<String, DataNode> e : c.getCompound("count").entries().entrySet()) {
             if (e.getValue() instanceof DataNode.Int i) {
                 p.completionCount.put(e.getKey(), i.value());

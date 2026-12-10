@@ -126,6 +126,12 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
         return this;
     }
 
+    SelectorScreen preselectCount(long amount) {
+        count = Math.max(1, amount);
+        countText.replaceAllText(String.valueOf(count));
+        return this;
+    }
+
     SelectorScreen preselectFluid(String fluidName, long amount, String nbt) {
         selectedNbt = nbt == null ? "" : nbt;
         return preselectFluid(fluidName, amount);

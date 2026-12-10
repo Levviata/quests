@@ -55,6 +55,9 @@ final class ValidItemsScreen extends GuiScreen {
     private List<List<ItemStack>> oreMembers;
     private TableTip.Content[] oreTips;
     private final TableTip.Focus oreFocus = new TableTip.Focus().recipeClicks(false);
+    /** What each Item List entry needs, null in every other window, and what the team has handed in of it so far. */
+    private long[] required;
+    private java.util.function.IntToLongFunction haveOf;
 
     ValidItemsScreen(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit) {
         this(parent, title, stacks, taskId, canSubmit, null, null);
@@ -80,6 +83,18 @@ final class ValidItemsScreen extends GuiScreen {
         return screen;
     }
 
+    /**
+     * The window of a task with an Item List: one cell per entry. An entry that is full shows a mark, and clicking one
+     * hands in that entry alone when the task consumes items.
+     */
+    static ValidItemsScreen forEntries(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit,
+            long[] required, java.util.function.IntToLongFunction haveOf) {
+        ValidItemsScreen screen = new ValidItemsScreen(parent, title, stacks, taskId, canSubmit, null, null);
+        screen.required = required;
+        screen.haveOf = haveOf;
+        return screen;
+    }
+
     static ValidItemsScreen forCopying(GuiScreen parent, String title, List<ItemStack> stacks, java.util.function.IntConsumer picker) {
         return new ValidItemsScreen(parent, title, stacks, "", false, picker, null);
     }
@@ -93,6 +108,14 @@ final class ValidItemsScreen extends GuiScreen {
         this.taskId = taskId;
         this.canSubmit = canSubmit;
         this.picker = picker;
+    }
+
+    private boolean entries() {
+        return required != null;
+    }
+
+    private boolean full(int index) {
+        return entries() && required[index] > 0 && haveOf.applyAsLong(index) >= required[index];
     }
 
     private boolean ore() {
@@ -200,6 +223,14 @@ final class ValidItemsScreen extends GuiScreen {
             GlStateManager.scale(s, s, 1f);
             itemRender.renderItemAndEffectIntoGUI(spriteOf(i), 0, 0);
             GlStateManager.popMatrix();
+            if (full(i)) {
+                // The mark goes over the sprite, so it is drawn with the lighting off.
+                RenderHelper.disableStandardItemLighting();
+                GlStateManager.disableDepth();
+                fontRenderer.drawStringWithShadow("\u2714", x + CELL - 10, y + 2, 0x55FF55);
+                GlStateManager.enableDepth();
+                RenderHelper.enableGUIStandardItemLighting();
+            }
         }
         RenderHelper.disableStandardItemLighting();
         ScaledScissor.off();
@@ -229,6 +260,16 @@ final class ValidItemsScreen extends GuiScreen {
             oreFocus.draw(fontRenderer, tip, mouseX, mouseY, width, height);
         } else if (hoveredIndex >= 0 && choosing()) {
             drawHoveringText(labels.get(hoveredIndex), mouseX, mouseY);
+        } else if (entries() && hoveredIndex >= 0) {
+            List<String> lines = new java.util.ArrayList<>(hovered.getTooltip(mc.player, mc.gameSettings.advancedItemTooltips
+                    ? net.minecraft.client.util.ITooltipFlag.TooltipFlags.ADVANCED : net.minecraft.client.util.ITooltipFlag.TooltipFlags.NORMAL));
+            long need = required[hoveredIndex];
+            long have = Math.min(need, haveOf.applyAsLong(hoveredIndex));
+            lines.add("\u00a72" + have + " / " + need + (full(hoveredIndex) ? " \u2714" : ""));
+            if (canSubmit && !full(hoveredIndex)) {
+                lines.add("\u00a7eClick to hand in this entry");
+            }
+            drawHoveringText(lines, mouseX, mouseY);
         } else if (!hovered.isEmpty()) {
             renderToolTip(hovered, mouseX, mouseY);
         } else if (picker == null && !canSubmit && submit.contains(mouseX, mouseY)) {
@@ -298,6 +339,11 @@ final class ValidItemsScreen extends GuiScreen {
         } else if (picker != null) {
             mc.displayGuiScreen(parent);
             picker.accept(index);
+        } else if (entries()) {
+            // A task that does not consume has nothing to hand in: its progress comes from the inventory.
+            if (canSubmit && !full(index)) {
+                QuestNet.submitEntry(taskId, index);
+            }
         } else {
             JeiBridge.showRecipes(stacks.get(index));
         }

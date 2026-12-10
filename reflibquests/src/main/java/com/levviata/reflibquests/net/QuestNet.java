@@ -42,7 +42,7 @@ public final class QuestNet {
                 .register(SubmitTask.class, Side.SERVER, (m, c) -> {
                     QuestServer qs = QuestServer.get();
                     if (qs != null && c.sender() != null) {
-                        qs.handleSubmit(c.sender(), m.taskId);
+                        qs.handleSubmit(c.sender(), m.taskId, m.entry);
                     }
                 })
                 .register(ClaimAll.class, Side.SERVER, (m, c) -> {
@@ -190,7 +190,12 @@ public final class QuestNet {
     }
 
     public static void submit(String taskId) {
-        channel.sendToServer(new SubmitTask(taskId));
+        channel.sendToServer(new SubmitTask(taskId, -1));
+    }
+
+    /** Hands in only one Item List entry of the task. */
+    public static void submitEntry(String taskId, int entry) {
+        channel.sendToServer(new SubmitTask(taskId, entry));
     }
 
     public static void claimAll() {
@@ -448,21 +453,25 @@ public final class QuestNet {
 
     public static final class SubmitTask implements ReflibMessage {
         String taskId = "";
+        int entry = -1;
 
         public SubmitTask() {}
 
-        SubmitTask(String taskId) {
+        SubmitTask(String taskId, int entry) {
             this.taskId = taskId;
+            this.entry = entry;
         }
 
         @Override
         public void write(PacketBuffer buf) {
             buf.writeString(taskId);
+            buf.writeVarInt(entry + 1);
         }
 
         @Override
         public void read(PacketBuffer buf) {
             taskId = buf.readString(256);
+            entry = buf.readVarInt() - 1;
         }
     }
 }

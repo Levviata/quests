@@ -32,6 +32,9 @@ public final class BookEditor {
     public static final double MAX_COORD = 100_000;
     public static final long MAX_VALUE = 1_000_000_000L;
 
+    /** The most entries an Item List can hold. */
+    public static final int MAX_LIST = 256;
+
     public static final Set<String> TASK_TYPES = Set.of("item", "checkmark", "xp", "kill", "advancement", "dimension", "location", "custom", "biome", "structure", "observation", "stat", "fluid",
             "gamestage", "interaction", "forge_energy");
 
@@ -1778,20 +1781,41 @@ public final class BookEditor {
                     }
                     p = p.with("item", ItemCaps.split(spec));
                 }
-                case "item_ore" -> {
+                case "item_list" -> {
                     if (!t.type().equals("item")) {
                         return Result.INVALID;
                     }
-                    String ore = value.strip();
-                    if (!OreLists.namesOf(p.get("item")).contains(ore)) {
+                    DataNode parsedList;
+                    try {
+                        parsedList = com.levviata.reflib.api.data.Snbt.parse("{l:" + (value.isBlank() ? "[]" : value) + "}").get("l");
+                    } catch (RuntimeException ex) {
                         return Result.INVALID;
                     }
-                    List<DataNode> members = new ArrayList<>(OreLists.members(ore));
-                    if (members.isEmpty()) {
+                    if (!(parsedList instanceof DataNode.Lst listNode) || listNode.items().size() > MAX_LIST) {
                         return Result.INVALID;
                     }
-                    p = p.with("count", Task.itemCount(p)).with("item", new DataNode.Lst(members))
-                            .without("nbt_mode").without("ignore_metadata").without("ignore_damage");
+                    List<DataNode> listEntries = new ArrayList<>();
+                    for (DataNode entryNode : listNode.items()) {
+                        if (!(entryNode instanceof DataNode.Compound entrySpec) || entrySpec.getString("id", "").isBlank()) {
+                            return Result.INVALID;
+                        }
+                        listEntries.add(entrySpec);
+                    }
+                    p = p.with("item", new DataNode.Lst(listEntries));
+                }
+                case "min_submitted" -> {
+                    long least;
+                    try {
+                        least = Long.parseLong(value.strip());
+                    } catch (NumberFormatException ex) {
+                        return Result.INVALID;
+                    }
+                    if (!t.type().equals("item") || least < 1) {
+                        return Result.INVALID;
+                    }
+                    // Kept up to the longest list there can be; the completion rule clamps it to the entries the list has.
+                    int n = (int) Math.min(MAX_LIST, least);
+                    p = n == 1 ? p.without(key) : p.with(key, new DataNode.Int(n));
                 }
                 case "fluid_nbt" -> {
                     if (!t.type().equals("fluid")) {

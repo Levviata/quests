@@ -23,12 +23,31 @@ import net.minecraftforge.oredict.OreDictionary;
 
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.io.IdMap;
+import com.levviata.reflibquests.model.Definitions.Task;
+import com.levviata.reflibquests.model.ItemEntries;
 
 public final class ItemSet {
 
     public static final String SMART_FILTER = "ftbfiltersystem:smart_filter";
 
     private ItemSet() {}
+
+    /** What one Item List entry accepts and how many of it the task needs. */
+    public record Slot(List<ItemResolver.Resolved> items, long required) {}
+
+    /** One slot per list entry; a task holding a single item or filter has one slot, as many as the task's Count. */
+    public static List<Slot> slots(DataNode.Compound params, IdMap map) {
+        List<Slot> out = new ArrayList<>();
+        List<DataNode> entries = ItemEntries.list(params);
+        if (entries.isEmpty()) {
+            out.add(new Slot(resolveAll(params.get("item"), map), Task.itemCount(params)));
+            return out;
+        }
+        for (int i = 0; i < entries.size(); i++) {
+            out.add(new Slot(resolveAll(entries.get(i), map), ItemEntries.required(params, i)));
+        }
+        return out;
+    }
 
     /** Whether the spec stands for several items: a smart filter, or a list of items. */
     public static boolean isFilter(@Nullable DataNode spec) {

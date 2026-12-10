@@ -164,6 +164,7 @@ public final class ProgressEngine {
             return events;
         }
         long old = p.taskProgress(taskId);
+        p.clearEntries(taskId);
         if (p.taskProgress.remove(taskId) != null) {
             events.add(new ProgressEvent.TaskProgressed(taskId, old, 0));
         }
@@ -196,6 +197,7 @@ public final class ProgressEngine {
         p.repeatReadyAt.remove(questId);
         for (Task t : q.tasks) {
             had |= p.taskProgress.remove(t.id()) != null;
+            p.clearEntries(t.id());
         }
         for (Reward r : q.rewards) {
             p.claimed.keySet().removeIf(k -> k.startsWith(r.id() + "@"));

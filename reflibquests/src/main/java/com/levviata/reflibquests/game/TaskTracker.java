@@ -17,6 +17,7 @@ import net.minecraft.util.ResourceLocation;
 import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.io.Names;
 import com.levviata.reflibquests.model.Criteria;
+import com.levviata.reflibquests.model.ItemEntries;
 import com.levviata.reflibquests.model.MatchKind;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Task;
@@ -391,11 +392,89 @@ public final class TaskTracker {
         if (consumes(t) || t.params().getBool("only_from_crafting", false)) {
             return;
         }
+        if (ItemEntries.multi(t.params())) {
+            pollEntries(player, t);
+            return;
+        }
         List<ItemResolver.Resolved> set = ItemSet.resolveAll(t.params().get("item"), quests.idMap());
         if (set.isEmpty()) {
             return;
         }
         quests.setTaskProgress(player, t, Math.min(t.maxProgress(), countItems(player, set, MatchRules.of(t.params()))));
+    }
+
+    /** A task with an Item List that does not consume: an entry is full while the inventory holds what it needs. */
+    private void pollEntries(EntityPlayerMP player, Task t) {
+        List<ItemSet.Slot> slots = ItemSet.slots(t.params(), quests.idMap());
+        TeamProgress team = quests.progressOf(player);
+        MatchRules rules = MatchRules.of(t.params());
+        long sig = ItemEntries.signature(t.params());
+        boolean changed = false;
+        int full = 0;
+        for (int i = 0; i < slots.size(); i++) {
+            ItemSet.Slot slot = slots.get(i);
+            long have = slot.items().isEmpty() ? 0 : Math.min(slot.required(), countItems(player, slot.items(), rules));
+            changed |= team.setEntryProgress(t.id(), i, have, sig);
+            if (have >= slot.required()) {
+                full++;
+            }
+        }
+        if (changed) {
+            quests.markDirty(team.teamId());
+        }
+        quests.setTaskProgress(player, t, Math.min(t.maxProgress(), full));
+    }
+
+    /** Hands in what a task with an Item List still needs of one entry, or of every entry in turn when {@code only} is -1. */
+    private String submitEntries(EntityPlayerMP player, Task t, TeamProgress team, int only) {
+        List<ItemSet.Slot> slots = ItemSet.slots(t.params(), quests.idMap());
+        if (only >= slots.size()) {
+            return "That entry does not exist.";
+        }
+        MatchRules rules = MatchRules.of(t.params());
+        long sig = ItemEntries.signature(t.params());
+        long target = t.maxProgress();
+        long takenTotal = 0;
+        for (int i = 0; i < slots.size(); i++) {
+            if (only >= 0 && i != only) {
+                continue;
+            }
+            ItemSet.Slot slot = slots.get(i);
+            long have = team.entryProgress(t.id(), i, sig);
+            if (slot.items().isEmpty() || have >= slot.required() || fullEntries(slots, team, t, sig) >= target) {
+                continue;
+            }
+            long taken = 0;
+            long need = slot.required() - have;
+            for (int s = 0; s < player.inventory.mainInventory.size() && taken < need; s++) {
+                ItemStack stack = player.inventory.mainInventory.get(s);
+                if (ItemSet.matches(slot.items(), stack, rules)) {
+                    int take = (int) Math.min(stack.getCount(), need - taken);
+                    stack.shrink(take);
+                    taken += take;
+                }
+            }
+            if (taken > 0) {
+                team.setEntryProgress(t.id(), i, have + taken, sig);
+                takenTotal += taken;
+            }
+        }
+        if (takenTotal == 0) {
+            return "You don't have the items.";
+        }
+        quests.markDirty(team.teamId());
+        quests.setTaskProgress(player, t, Math.min(target, fullEntries(slots, team, t, sig)));
+        return "Handed in " + takenTotal + " item(s).";
+    }
+
+    private static int fullEntries(List<ItemSet.Slot> slots, TeamProgress team, Task t, long sig) {
+        int full = 0;
+        for (int i = 0; i < slots.size(); i++) {
+            if (team.entryProgress(t.id(), i, sig) >= slots.get(i).required()) {
+                full++;
+            }
+        }
+        return full;
     }
 
     private static long countItems(EntityPlayerMP player, List<ItemResolver.Resolved> set, MatchRules rules) {
@@ -666,10 +745,33 @@ public final class TaskTracker {
             if (!t.type().equals("item") || !t.params().getBool("only_from_crafting", false) || consumes(t) || !open(team, e)) {
                 continue;
             }
+            if (ItemEntries.multi(t.params())) {
+                craftEntries(player, t, team, crafted);
+                continue;
+            }
             List<ItemResolver.Resolved> set = ItemSet.resolveAll(t.params().get("item"), quests.idMap());
             if (!set.isEmpty() && ItemSet.matches(set, crafted, MatchRules.of(t.params()))) {
                 quests.addTaskProgress(player, t, crafted.getCount());
             }
+        }
+    }
+
+    /** A crafted stack counts for every entry it fits that is not full yet, until enough entries are. */
+    private void craftEntries(EntityPlayerMP player, Task t, TeamProgress team, ItemStack crafted) {
+        List<ItemSet.Slot> slots = ItemSet.slots(t.params(), quests.idMap());
+        MatchRules rules = MatchRules.of(t.params());
+        long sig = ItemEntries.signature(t.params());
+        boolean changed = false;
+        for (int i = 0; i < slots.size(); i++) {
+            ItemSet.Slot slot = slots.get(i);
+            long have = team.entryProgress(t.id(), i, sig);
+            if (!slot.items().isEmpty() && have < slot.required() && ItemSet.matches(slot.items(), crafted, rules)) {
+                changed |= team.setEntryProgress(t.id(), i, Math.min(slot.required(), have + crafted.getCount()), sig);
+            }
+        }
+        if (changed) {
+            quests.markDirty(team.teamId());
+            quests.setTaskProgress(player, t, Math.min(t.maxProgress(), fullEntries(slots, team, t, sig)));
         }
     }
 
@@ -727,6 +829,11 @@ public final class TaskTracker {
     }
 
     public String submit(EntityPlayerMP player, String taskId) {
+        return submit(player, taskId, -1);
+    }
+
+    /** {@code entry} is the Item List entry to hand in, or -1 for all of them. */
+    public String submit(EntityPlayerMP player, String taskId, int entry) {
         Task t = quests.book().task(taskId);
         if (t != null && t.type().equals("xp")) {
             return submitExperience(player, t);
@@ -740,8 +847,9 @@ public final class TaskTracker {
         if (t == null || !t.type().equals("item")) {
             return "No item task '" + taskId + "'.";
         }
-        List<ItemResolver.Resolved> set = ItemSet.resolveAll(t.params().get("item"), quests.idMap());
-        if (set.isEmpty()) {
+        boolean multi = ItemEntries.multi(t.params());
+        List<ItemResolver.Resolved> set = multi ? List.of() : ItemSet.resolveAll(t.params().get("item"), quests.idMap());
+        if (!multi && set.isEmpty()) {
             return "This task's item doesn't exist in 1.12.2.";
         }
         TeamProgress team = quests.progressOf(player);
@@ -751,6 +859,9 @@ public final class TaskTracker {
         }
         if (!QuestRules.canProgress(quests.book(), team, q) || !QuestRules.dependenciesMet(quests.book(), team, q)) {
             return "That quest isn't available yet.";
+        }
+        if (multi) {
+            return submitEntries(player, t, team, entry);
         }
         long need = t.maxProgress() - team.taskProgress(taskId);
         long taken = 0;

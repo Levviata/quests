@@ -790,6 +790,24 @@ class BookEditorTest {
     }
 
     @Test
+    void minSubmittedToComplete() {
+        Quest q = ed.createQuest(chapter.id, 0, 0);
+        String task = ed.addTask(q.id, "item", DataNode.Compound.empty().with("item", DataNode.Compound.empty().with("id", "minecraft:apple")));
+        assertEquals(OK, ed.setTaskProp(task, "item_list", "[{id:\"minecraft:apple\"},{id:\"minecraft:stone\"},{id:\"minecraft:dirt\"}]"));
+        assertEquals(1, book.task(task).maxProgress(), "one entry is enough by default");
+        assertEquals(OK, ed.setTaskProp(task, "min_submitted", "2"));
+        assertEquals(2, book.task(task).maxProgress());
+        assertEquals(OK, ed.setTaskProp(task, "min_submitted", "9"));
+        assertEquals(3, book.task(task).maxProgress(), "never more than the entries the list has");
+        assertEquals(OK, ed.setTaskProp(task, "min_submitted", "1"));
+        assertFalse(book.task(task).params().has("min_submitted"), "the default isn't stored");
+        assertEquals(INVALID, ed.setTaskProp(task, "min_submitted", "0"));
+        assertEquals(INVALID, ed.setTaskProp(task, "min_submitted", "lots"));
+        String check = ed.addTask(q.id, "checkmark", DataNode.Compound.empty());
+        assertEquals(INVALID, ed.setTaskProp(check, "min_submitted", "2"), "only item tasks");
+    }
+
+    @Test
     void taskLimit() {
         Quest q = ed.createQuest(chapter.id, 0, 0);
         for (int i = 1; i < 20; i++) {
