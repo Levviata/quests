@@ -35,8 +35,9 @@ import com.levviata.reflibquests.model.OreLists;
 final class ItemListScreen extends GuiScreen {
 
     private static final int ROW = 26;
-    private static final int PAD = 5;
-    private static final int BAR = 28;
+    /** The header and footer of the Edit Reward Tables menu, whose buttons this screen uses. */
+    private static final int HEADER = 28;
+    private static final int BAR = 30;
 
     private final GuiScreen parent;
     private final Consumer<String> accepted;
@@ -95,19 +96,20 @@ final class ItemListScreen extends GuiScreen {
     }
 
     private Rect listArea(Rect win) {
-        return new Rect(win.x() + 1, win.y() + SelectorBase.TITLE, win.width() - 2, win.height() - SelectorBase.TITLE - BAR);
+        return new Rect(win.x() + 1, win.y() + HEADER, win.width() - 2, win.height() - HEADER - BAR);
     }
 
     private Rect addR(Rect win) {
-        return new Rect(win.x() + win.width() - PAD - 14, win.y() + 4, 14, 14);
+        return new Rect(win.x() + win.width() - 6 - 20, win.y() + 4, 20, 20);
     }
 
     private Rect okR(Rect win) {
-        return new Rect(win.x() + win.width() - PAD - 20 - 4 - 20, win.y() + win.height() - PAD - 20, 20, 20);
+        Rect no = noR(win);
+        return new Rect(no.x() - 4 - Ui.DIALOG_W, no.y(), Ui.DIALOG_W, Ui.DIALOG_H);
     }
 
     private Rect noR(Rect win) {
-        return new Rect(win.x() + win.width() - PAD - 20, win.y() + win.height() - PAD - 20, 20, 20);
+        return new Rect(win.x() + win.width() - 6 - Ui.DIALOG_W, win.y() + win.height() - 26, Ui.DIALOG_W, Ui.DIALOG_H);
     }
 
     private ItemStack stackOf(DataNode.Compound entry) {
@@ -122,15 +124,13 @@ final class ItemListScreen extends GuiScreen {
         Ui.drawBehind(parent, this, partialTicks);
         Rect win = win();
         Ui.shadow(win);
-        Ui.window(win, SelectorBase.TITLE);
-        fontRenderer.drawString("Item List", win.x() + 7, win.y() + 6, SelectorBase.text());
+        Ui.window(win, HEADER);
+        fontRenderer.drawStringWithShadow("Item List", win.x() + 8, win.y() + 10, 0xFFFFFF);
 
         Rect add = addR(win);
-        boolean overAdd = add.contains(mouseX, mouseY);
-        Ui.vanillaButton(add, overAdd);
-        fontRenderer.drawStringWithShadow("+", add.x() + (add.width() - fontRenderer.getStringWidth("+")) / 2f, add.y() + 3, 0xFFFFFF);
-        if (overAdd) {
-            hoverTip = "Add an item";
+        Ui.vanillaButton(add, add.contains(mouseX, mouseY));
+        if (!Ui.icon(Ui.LIBRARY, "textures/icons/add.png", add.x() + 3, add.y() + 3, 14, 14, 0xFFFFFFFF)) {
+            fontRenderer.drawStringWithShadow("+", add.x() + (add.width() - fontRenderer.getStringWidth("+")) / 2f, add.y() + 6, 0x7BD21E);
         }
         hits.add(new Object[] {add, (Runnable) () -> mc.displayGuiScreen(
                 SelectorScreen.items(this, true, (stack, n) -> entries.add(entrySpec(stack, n))))});
@@ -153,12 +153,12 @@ final class ItemListScreen extends GuiScreen {
 
         Rect ok = okR(win);
         Rect no = noR(win);
-        Ui.promptIcon(ok, true, ok.contains(mouseX, mouseY));
-        Ui.promptIcon(no, false, no.contains(mouseX, mouseY));
+        Ui.dialogButton(ok, true, ok.contains(mouseX, mouseY));
+        Ui.dialogButton(no, false, no.contains(mouseX, mouseY));
         if (ok.contains(mouseX, mouseY)) {
-            hoverTip = "Accept";
+            hoverTip = "\u00a77[\u21e7 + Enter]";
         } else if (no.contains(mouseX, mouseY)) {
-            hoverTip = "Cancel";
+            hoverTip = "\u00a77[ESC]";
         }
         if (!hoverTip.isEmpty()) {
             drawHoveringText(hoverTip, mouseX, mouseY);
@@ -273,8 +273,7 @@ final class ItemListScreen extends GuiScreen {
             return;
         }
         if (okR(win).contains(mouseX, mouseY)) {
-            mc.displayGuiScreen(parent);
-            accepted.accept(write(entries));
+            accept();
             return;
         }
         if (noR(win).contains(mouseX, mouseY) || !win.contains(mouseX, mouseY)) {
@@ -316,10 +315,17 @@ final class ItemListScreen extends GuiScreen {
         }
     }
 
+    private void accept() {
+        mc.displayGuiScreen(parent);
+        accepted.accept(write(entries));
+    }
+
     @Override
     protected void keyTyped(char typed, int keyCode) throws IOException {
         if (keyCode == Keyboard.KEY_ESCAPE) {
             mc.displayGuiScreen(parent);
+        } else if ((keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) && isShiftKeyDown()) {
+            accept();
         }
     }
 }
