@@ -737,6 +737,17 @@ final class Ui {
     }
 
     /**
+     * The box that holds the info glyph beside an option: a blue fill (a lighter blue when hovered) inside a darker blue rim as
+     * thick as the box border.
+     */
+    static void infoBox(Rect r, boolean hover) {
+        int t = Math.max(1, Math.min(3, (int) Math.round(Theme.number(Tok.BORDER_THICKNESS))));
+        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), chromed(Tok.INFO_RIM));
+        Gui.drawRect(r.x() + t, r.y() + t, r.x() + r.width() - t, r.y() + r.height() - t,
+                chromed(hover ? Tok.INFO_HOVER : Tok.INFO_FILL));
+    }
+
+    /**
      * A window in the theme's look: its texture tinted, with a title bar texture across the top {@code titleBar} pixels, or a
      * flat fill when the theme gives no texture. A window with no title bar passes 0.
      */

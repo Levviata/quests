@@ -473,7 +473,7 @@ abstract class SettingsScreen extends GuiScreen {
                 com.levviata.reflib.gui.Draw.hoverOverlay(line);
             }
             Rect infoBox = new Rect(line.x() + 2, line.y() + 1, 10, 10);
-            Ui.box(infoBox, infoBox.contains(mouseX, mouseY) ? Ui.palette().buttonHover() : Ui.palette().buttonFill());
+            Ui.infoBox(infoBox, infoBox.contains(mouseX, mouseY));
             Ui.questsGui("info", infoBox.x() + 1, infoBox.y() + 1, 8, 8, 0xFFFFFFFF);
             hoverRows.add(new Object[] {infoBox, e});
             boolean live = e.enabled.get();

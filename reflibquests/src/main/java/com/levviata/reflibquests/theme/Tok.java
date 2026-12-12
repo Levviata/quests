@@ -69,6 +69,9 @@ public enum Tok {
     BUTTON_STYLE("reflib_button_style", Kind.CHOICE, "Controls", "Button style", "vanilla"),
     POPUP_FILL("reflib_popup_fill", Kind.COLOR, "Controls", "Menu and popup fill", "#FF2F343B"),
     TEXT("reflib_text", Kind.COLOR, "Controls", "Text on flat panels", "#FFD8DEE9"),
+    INFO_FILL("reflib_info_fill", Kind.COLOR, "Controls", "Info box fill", "#FF2A6FB5"),
+    INFO_HOVER("reflib_info_hover", Kind.COLOR, "Controls", "Info box fill when hovered", "#FF3F8FD8"),
+    INFO_RIM("reflib_info_rim", Kind.COLOR, "Controls", "Info box rim", "#FF123F6E"),
 
     BASE_COLOR("reflib_base_color", Kind.COLOR, "One color", "Base color (recolors every panel color not listed above)", ""),
 

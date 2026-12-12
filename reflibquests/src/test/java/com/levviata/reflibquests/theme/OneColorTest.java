@@ -62,4 +62,14 @@ class OneColorTest {
         assertEquals("#FF1B1D1E", OneColor.derive(0xFFE0E0E0).get(Tok.TEXT.key));
         assertEquals(Tok.TEXT.fallback, OneColor.derive(0xFF1F2228).get(Tok.TEXT.key));
     }
+
+    @Test
+    void theInfoBoxKeepsItsBluesOnTheDefaultBaseAndFollowsAnotherBase() {
+        Map<String, String> def = OneColor.derive(OneColor.DEFAULT_BASE);
+        assertEquals(Tok.INFO_FILL.fallback.toUpperCase(), def.get(Tok.INFO_FILL.key).toUpperCase());
+        assertEquals(Tok.INFO_RIM.fallback.toUpperCase(), def.get(Tok.INFO_RIM.key).toUpperCase());
+        assertEquals(Tok.INFO_HOVER.fallback.toUpperCase(), def.get(Tok.INFO_HOVER.key).toUpperCase());
+        Map<String, String> other = OneColor.derive(0xFF702020);
+        assertNotEquals(Tok.INFO_FILL.fallback.toUpperCase(), other.get(Tok.INFO_FILL.key).toUpperCase());
+    }
 }

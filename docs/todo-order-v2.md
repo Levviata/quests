@@ -7,7 +7,8 @@ Work top to bottom: quick wins first, biggest systems last. Entries keep their o
 Send a patch per entry. If usage is going to ran out, send the patch.
 
 ---
-30. the info box icon should be filled with a blue hue and it's rims should be a darker blue, get the tonals from the info box's info icon, the tonals should be distinct enough to be seen from low resolution *(was #7)*
+45. when hovering the current preview boxes in any selector, the hovered box doesnt highlight the whole box, leaving some parts unhighlighted
+
 28. make the fluid selector preview box have a inventory styled box (check out the item selector, i want the preview box like that) *(was #29)*
 27. in the Item Data menu, change the copy behaviour of: ID, copy will give "modid:itemid" instead of "ID: modid:itemid"; Count, on copy will give the count number only; Metadata, on copy will only give the metadata number; Display Name, on copy it will only give the string; NBT, will give the nbt only; capabiltiies, on copy will only give the capabilities. make the Copy button follow the new behaviour as well, give the player valid item data so that they are able to copy and paste into the /give command *(was #34)*
 26. When setting the custom title of a reward table the custom title doesnt override the table's title, making the custom title useless. *(was #15)*
