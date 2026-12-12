@@ -46,9 +46,21 @@ public final class OreLists {
         return new ItemStack(ForgeRegistries.ITEMS.getValue(rl), 1, damage);
     }
 
-    /** The ore dictionary names the item is registered under, sorted. Empty when it has none or is not one known item. */
+    /** The one item a task holds: its item, or the only entry of a list of one. Null when the list has several entries or none. */
+    @Nullable
+    private static DataNode single(@Nullable DataNode item) {
+        if (item instanceof DataNode.Lst list) {
+            return list.items().size() == 1 ? list.items().get(0) : null;
+        }
+        return item;
+    }
+
+    /**
+     * The ore dictionary names the item is registered under, sorted. Empty when it has none, is not one known item, or the spec
+     * is a list of several entries; a list of one counts as that one item.
+     */
     public static List<String> namesOf(@Nullable DataNode spec) {
-        ItemStack stack = stackOf(spec);
+        ItemStack stack = stackOf(single(spec));
         if (stack.isEmpty()) {
             return List.of();
         }
