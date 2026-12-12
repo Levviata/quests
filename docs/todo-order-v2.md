@@ -9,9 +9,6 @@ Send a patch per entry. If usage is going to ran out, send the patch.
 When an entry is done, remove their whole row from the document.
 
 ---
-23. when no text is written in the search bar, no quests appear, only the chapter headers. Expected behaviour is quests always appear when browsing without needing to search the exact name of X quest for X to appear, all are displayed *(was #2)*
-22. check if the grid that appears when moving an object (quest, image, etc.) is actually using the grid scale option. *(was #11)*
-21. when bezier editing, the dependant quest hides the bezier point behind the dependant quest's icon *(was #12)*
 20. collecting a choice reward from the reward screen (the one that opens when clicking the reward button) doesn't open the menu to choose the rewards, which in turn means it can't be cashed out. *(was #10)*
 19. make the Quick Edit Properties... context menu stay after choosing an option instead of closing it *(was #22)*
 18. Give info boxes' tooltip a new line after X words so that it doesnt clutter the whole screen. Propose a formula for X, mine is to dynamically give a new line to the tooltip on hover whenever the contents are over half the width of the scaled resolution *(was #5)*

@@ -1212,7 +1212,6 @@ final class QuestBookWidget extends Widget {
         }
         java.util.Comparator<Quest> byTitle = java.util.Comparator.comparing(x -> RichText.stripCodes(QuestText.rawTitle(x)).toLowerCase(java.util.Locale.ROOT));
         List<QuestSectionRows.Line> all = new ArrayList<>();
-        int shownQuests = 0;
         for (Chapter c : book.chapters()) {
             if (c.alwaysInvisible && !isEditing()) {
                 continue;
@@ -1227,7 +1226,7 @@ final class QuestBookWidget extends Widget {
                 for (String line : quest.description) {
                     hay.append('\n').append(RichText.stripCodes(line));
                 }
-                if (!words.isEmpty() && matches(words, hay.toString() + "\n" + quest.id)) {
+                if (matches(words, hay.toString() + "\n" + quest.id)) {
                     found.add(quest);
                 }
             }
@@ -1237,9 +1236,7 @@ final class QuestBookWidget extends Widget {
             }
             all.add(new QuestSectionRows.Line(c, null));
             for (Quest quest : found) {
-                if (shownQuests++ < 400) {
-                    all.add(new QuestSectionRows.Line(c, quest));
-                }
+                all.add(new QuestSectionRows.Line(c, quest));
             }
         }
         searchRows = all;
@@ -1924,7 +1921,11 @@ final class QuestBookWidget extends Widget {
                     bezierGrabDep = "";
                 }
             }
+            // Quest icons are items, drawn at about z = 200; the handles go above them so none hides behind a quest.
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(0, 0, 300);
             drawBezierHandles(fr, book, v);
+            GlStateManager.popMatrix();
         }
         if (showGrid) {
             double step = gridStep();
