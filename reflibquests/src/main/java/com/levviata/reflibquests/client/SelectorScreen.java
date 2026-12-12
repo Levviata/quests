@@ -390,7 +390,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
             Rect preview = at(win, PREVIEW);
             hoverPreview = preview.contains(mouseX, mouseY);
             if (hoverPreview) {
-                Ui.slotHover(preview);
+                Ui.slotHoverFull(preview);
             }
         }
         if (!images && !selectedItem.isEmpty() && askCount) {

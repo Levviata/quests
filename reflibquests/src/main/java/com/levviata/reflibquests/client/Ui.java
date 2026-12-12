@@ -838,6 +838,11 @@ final class Ui {
         Gui.drawRect(r.x() + 1, r.y() + 1, r.x() + r.width() - 1, r.y() + r.height() - 1, 0x80FFFFFF);
     }
 
+    /** The highlight of a box that is hovered whole: the translucent white covers the entire rectangle, border included. */
+    static void slotHoverFull(Rect r) {
+        Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), 0x80FFFFFF);
+    }
+
     /** The 16 pixel square every closing control is: the themed button with the close icon in it. */
     static final int CLOSE_SIZE = 16;
 
