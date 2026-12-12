@@ -630,6 +630,11 @@ abstract class SettingsScreen extends GuiScreen {
                 }
             }
         }
+        if (accept.contains(mouseX, mouseY)) {
+            Ui.drawTooltip(fr, List.of("Accept", "§7§oEnter"), mouseX, mouseY, vw(), vh());
+        } else if (cancel.contains(mouseX, mouseY)) {
+            Ui.drawTooltip(fr, List.of("Cancel", "§7§oEsc"), mouseX, mouseY, vw(), vh());
+        }
     }
 
     private static String formatDouble(String value) {

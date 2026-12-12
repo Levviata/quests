@@ -642,6 +642,9 @@ final class QuestText {
                 if (table != null && !table.title.isEmpty()) {
                     return table.title;
                 }
+                if (table != null && table.entries.isEmpty()) {
+                    return "Empty Table";
+                }
                 return r.type().equals("choice") ? "Choose one reward" : r.type().equals("random") ? "Random pick" : r.type().equals("loot") ? "Loot" : "Several rewards";
             }
             default:

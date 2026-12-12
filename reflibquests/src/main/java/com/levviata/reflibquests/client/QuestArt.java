@@ -145,6 +145,9 @@ final class QuestArt {
     }
 
     static boolean taskFluid(net.minecraftforge.fluids.Fluid fluid, double x, double y, double size) {
+        if (fluid == QuestText.ENERGY_ICON && energy(x, y, size, 0xFFFFFFFF)) {
+            return true;
+        }
         if (fluid == null || !fluid(fluid.getStill(), x, y, size, fluid.getColor())) {
             return false;
         }

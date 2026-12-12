@@ -150,9 +150,15 @@ final class ValidItemsScreen extends GuiScreen {
         return Math.max(Ui.width(fontRenderer, "Back"), Ui.width(fontRenderer, "Submit")) + 16;
     }
 
+    /** The window's title line. */
+    private String head() {
+        return ore() ? "Which ore dictionary?" : choosing() ? "Choose one: " + title : picker != null ? "Copy which item? " + title : "Valid Items";
+    }
+
     private Rect window() {
         int buttons = single() ? buttonMin() + 2 * PAD : 2 * buttonMin() + 4 + 2 * PAD;
         int w = Math.max(buttons, columns() * CELL + 2 * PAD + 2 + com.levviata.reflib.gui.Metrics.SCROLL_W);
+        w = Math.max(w, Math.min(width - 20, Ui.width(fontRenderer, head()) + 10 + 2 * PAD));
         int h = Math.min(height - 20, 213);
         return new Rect((width - w) / 2, (height - h) / 2, w, h);
     }
@@ -186,7 +192,7 @@ final class ValidItemsScreen extends GuiScreen {
         drawDefaultBackground();
         Rect win = window();
         Ui.window(win, TITLE);
-        String head = ore() ? "Which ore dictionary?" : choosing() ? "Choose one: " + title : picker != null ? "Copy which item? " + title : "Items that work for " + title;
+        String head = head();
         int headWidth = Math.min(Ui.width(fontRenderer, head), win.width() - 10);
         Ui.drawText(fontRenderer, head, win.x() + win.width() / 2 - headWidth / 2, win.y() + 7, 0xFFFFFFFF, win.width() - 10);
         Rect grid = grid(win);

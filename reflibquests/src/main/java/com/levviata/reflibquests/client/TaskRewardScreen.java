@@ -251,7 +251,7 @@ final class TaskRewardScreen extends SettingsScreen {
                         DimensionSelectorScreen.create(net.minecraft.client.Minecraft.getMinecraft().currentScreen, target, done));
             }
             if (task.type().equals("kill")) {
-
+                targetRow.plain = true;
                 targetRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
                         RegistrySelectorScreen.entity(net.minecraft.client.Minecraft.getMinecraft().currentScreen, target, done));
             }

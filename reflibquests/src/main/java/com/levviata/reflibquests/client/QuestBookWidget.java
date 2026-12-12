@@ -1498,7 +1498,7 @@ final class QuestBookWidget extends Widget {
             listPinned = !listPinned;
             ClientPrefs.chapterPanelPinned = listPinned;
             ClientPrefs.save();
-        }, listPinned ? "Let the chapter panel hide" : "Keep the chapter panel open"));
+        }, listPinned ? "Unpin" : "Pin"));
         Rect body = new Rect(r.x(), r.y() + 18, r.width() - 1, r.height() - 18);
         scissor(body);
         int y = body.y() - listScroll;
@@ -4462,7 +4462,7 @@ final class QuestBookWidget extends Widget {
             }));
         }
         if (t.type().equals("item")) {
-            items.add(new MenuItem("Take a Copy of the Item", "", "lib:add_gray", q.tasks.size() <= 1, () -> grabCopy(q, t)));
+            items.add(new MenuItem("Copy this Task", "", "lib:add_gray", q.tasks.size() <= 1, () -> grabCopy(q, t)));
         }
         items.add(new MenuItem("Make Task Icon the Quest Icon", "", "settings", q.tasks.size() <= 1 && !t.type().equals("item"),
                 () -> send("set_icon", args("kind", "quest", "id", q.id, "mode", "task", "task", t.id()))));
