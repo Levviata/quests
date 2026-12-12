@@ -715,7 +715,6 @@ final class RewardTablesScreen extends GuiScreen {
         /** Entries dragged out of a group, which automatic sorting leaves alone until something calls for it again. */
         private final Set<String> heldOut = new HashSet<>();
         private boolean entered;
-        private boolean menuOpen;
         private Field field = Field.NONE;
         private String editing = "";
         private TextEditor edit = new TextEditor("", 12);
@@ -980,15 +979,13 @@ final class RewardTablesScreen extends GuiScreen {
             fr.drawStringWithShadow("Back", back.x() + (back.width() - fr.getStringWidth("Back")) / 2, back.y() + (back.height() - 8) / 2, 0xFFFFFF);
             hits.add(new Object[] {back, (Runnable) () -> mc.displayGuiScreen(parent)});
             hits.add(new Object[] {cog, (Runnable) () -> mc.displayGuiScreen(new TableProperties(this, table()))});
-            hits.add(new Object[] {plus, (Runnable) () -> menuOpen = !menuOpen});
+            hits.add(new Object[] {plus, (Runnable) this::openAddMenu});
             hits.add(new Object[] {sort, (Runnable) this::sortPressed});
             Rect undo = new Rect(win.x() + 6, back.y(), 20, 20);
             Rect redo = new Rect(undo.x() + 24, back.y(), 20, 20);
             List<String> historyTip = historyButtons(fr, undo, redo, mouseX, mouseY, hits);
 
-            if (menuOpen) {
-                drawAddMenu(fr, plus, mouseX, mouseY);
-            } else if (dragging) {
+            if (dragging) {
                 drawDragged(fr, table, mouseX, mouseY);
             } else if (historyTip != null) {
                 Ui.drawTooltip(fr, historyTip, mouseX, mouseY, width, height);
@@ -1256,53 +1253,22 @@ final class RewardTablesScreen extends GuiScreen {
             return all;
         }
 
-        private void drawAddMenu(FontRenderer fr, Rect plus, int mouseX, int mouseY) {
-            final String[][] types = types();
-            int menuW = 40;
-            for (String[] type : types) {
-                menuW = Math.max(menuW, fr.getStringWidth(type[0]) + 32);
-            }
-            Rect menu = new Rect(Math.min(plus.x() - 40, width - menuW - 2), plus.y() + 22, menuW, 4 + types.length * 13);
-
-            hits.add(0, new Object[] {menu, (Runnable) () -> { }});
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(0, 0, 200);
-            Ui.shadow(menu);
-            Ui.box(menu, Theme.color(Tok.POPUP_FILL));
+        /** Opens the add menu at the mouse, the way every other context menu opens. */
+        private void openAddMenu() {
+            commitField();
+            String[][] types = types();
+            List<PopupMenu.Item> items = new ArrayList<>();
             for (int i = 0; i < types.length; i++) {
-                Rect r = new Rect(menu.x() + 1, menu.y() + 2 + i * 13, menu.width() - 2, 13);
-                String icon = types[i][1];
-                boolean off = types[i][0].equals("Stage") && !com.levviata.reflibquests.game.Stages.available();
-                if (icon.startsWith("item:")) {
-                    net.minecraft.item.Item it = net.minecraft.item.Item.getByNameOrId(icon.substring(5));
-                    if (it != null) {
-                        GlStateManager.pushMatrix();
-                        GlStateManager.translate(r.x() + 5, r.y() + 1, 0);
-                        GlStateManager.scale(0.75f, 0.75f, 1f);
-                        RenderHelper.enableGUIStandardItemLighting();
-                        itemRender.renderItemAndEffectIntoGUI(new ItemStack(it), 0, 0);
-                        RenderHelper.disableStandardItemLighting();
-                        GlStateManager.popMatrix();
-                        GlStateManager.disableLighting();
-                    }
-                } else {
-                    Ui.icon(Ui.LIBRARY, "textures/icons/" + icon.substring(4) + ".png", r.x() + 5, r.y() + 2, 12, 12, off ? 0x66FFFFFF : 0xFFFFFFFF);
-                }
-                fr.drawStringWithShadow(types[i][0], r.x() + 21, r.y() + 3, off ? 0x8A8D96 : r.contains(mouseX, mouseY) ? 0xFFFF55 : 0xFFFFFF);
-                if (off) {
-                    continue;
-                }
                 final int which = i;
-                hits.add(0, new Object[] {r, (Runnable) () -> {
-                    menuOpen = false;
-                    if (which >= TYPES.length) {
-                        pasteReward(pasteableReward());
-                    } else {
-                        addEntry(which);
-                    }
-                }});
+                boolean off = types[i][0].equals("Stage") && !com.levviata.reflibquests.game.Stages.available();
+                Runnable action = off ? () -> { }
+                        : which >= TYPES.length ? () -> pasteReward(pasteableReward()) : () -> addEntry(which);
+                items.add(new PopupMenu.Item(types[i][0], off ? types[i][1] + PopupMenu.OFF : types[i][1], action));
             }
-            GlStateManager.popMatrix();
+            ScaledResolution res = new ScaledResolution(mc);
+            int px = Mouse.getX() / res.getScaleFactor();
+            int py = (mc.displayHeight - Mouse.getY()) / res.getScaleFactor();
+            mc.displayGuiScreen(new PopupMenu(this, px, py, items));
         }
 
         private void addWith(String type, DataNode.Compound params) {
@@ -1400,7 +1366,6 @@ final class RewardTablesScreen extends GuiScreen {
             if (button == 1) {
                 for (Line line : lines) {
                     if (line.rect().contains(mouseX, mouseY)) {
-                        menuOpen = false;
                         if (line.rewardId().isEmpty()) {
                             groupMenu(line.groupId(), mouseX, mouseY);
                         } else {
@@ -1425,18 +1390,16 @@ final class RewardTablesScreen extends GuiScreen {
                 }
             }
             // A press on an entry may become a drag, so its click waits for the button to come up. The remove button
-            // acts at once, as does anything under the open menu.
-            if (!menuOpen) {
-                for (Line line : lines) {
-                    if (!line.rewardId().isEmpty() && line.rect().contains(mouseX, mouseY)
-                            && mouseX < line.rect().x() + line.rect().width() - 17
-                            && (fieldRect == null || !fieldRect.contains(mouseX, mouseY))) {
-                        pressed = line.rewardId();
-                        pressedAction = action;
-                        pressX = mouseX;
-                        pressY = mouseY;
-                        return;
-                    }
+            // acts at once.
+            for (Line line : lines) {
+                if (!line.rewardId().isEmpty() && line.rect().contains(mouseX, mouseY)
+                        && mouseX < line.rect().x() + line.rect().width() - 17
+                        && (fieldRect == null || !fieldRect.contains(mouseX, mouseY))) {
+                    pressed = line.rewardId();
+                    pressedAction = action;
+                    pressX = mouseX;
+                    pressY = mouseY;
+                    return;
                 }
             }
             if (action != null) {
@@ -1446,7 +1409,6 @@ final class RewardTablesScreen extends GuiScreen {
             if (fieldRect != null && fieldRect.contains(mouseX, mouseY)) {
                 return;
             }
-            menuOpen = false;
             if (!window().contains(mouseX, mouseY)) {
                 mc.displayGuiScreen(parent);
             }
@@ -1531,11 +1493,7 @@ final class RewardTablesScreen extends GuiScreen {
                 return;
             }
             if (keyCode == Keyboard.KEY_ESCAPE) {
-                if (menuOpen) {
-                    menuOpen = false;
-                } else {
-                    mc.displayGuiScreen(parent);
-                }
+                mc.displayGuiScreen(parent);
             }
         }
 
