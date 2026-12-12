@@ -17,8 +17,10 @@ import com.levviata.reflibquests.model.Definitions.Chapter;
 import com.levviata.reflibquests.model.Definitions.ChapterGroup;
 import com.levviata.reflibquests.model.Definitions.ProgressionMode;
 import com.levviata.reflibquests.model.Definitions.Quest;
+import com.levviata.reflibquests.model.Definitions.Reward;
 import com.levviata.reflibquests.model.Definitions.RewardTable;
 import com.levviata.reflibquests.model.Definitions.Task;
+import com.levviata.reflibquests.model.Definitions.WeightedReward;
 
 public final class QuestBook {
 
@@ -80,6 +82,33 @@ public final class QuestBook {
 
     public Task task(String id) {
         return taskIndex.get(id);
+    }
+
+    /** A reward by id, whether it belongs to a quest or is an entry of a reward table. Null when there is none. */
+    public Reward reward(String id) {
+        for (Chapter c : chapters) {
+            for (Quest q : c.quests) {
+                for (Reward r : q.rewards) {
+                    if (r.id().equals(id)) {
+                        return r;
+                    }
+                }
+            }
+        }
+        WeightedReward entry = tableEntry(id);
+        return entry == null ? null : entry.reward();
+    }
+
+    /** The entry of a reward table that holds this reward id, with its weight. Null when no table has it. */
+    public WeightedReward tableEntry(String rewardId) {
+        for (RewardTable t : tables().values()) {
+            for (WeightedReward w : t.entries) {
+                if (w.reward().id().equals(rewardId)) {
+                    return w;
+                }
+            }
+        }
+        return null;
     }
 
     public Quest questOfTask(String taskId) {

@@ -177,6 +177,27 @@ final class QuestEdits {
                 ed.removeTask(placeholder);
                 return null;
             }
+            case "paste_reward": {
+                String source = a.getString("reward", "");
+                String target = a.getString("id", "");
+                if (!target.isEmpty()) {
+                    return ed.copyReward(target, source) != null ? null : "Can't copy that reward.";
+                }
+                com.levviata.reflibquests.model.Definitions.Quest made = ed.createQuest(a.getString("chapter", ""), a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN));
+                if (made == null) {
+                    return "Can't create a quest there.";
+                }
+                String placeholder = made.tasks.get(0).id();
+                if (ed.copyReward(made.id, source) == null) {
+                    ed.deleteQuest(made.id);
+                    return "Can't copy that reward.";
+                }
+                ed.removeTask(placeholder);
+                return null;
+            }
+            case "paste_table_entry":
+                return ed.copyTableEntry(a.getString("id", ""), a.getString("reward", ""), a.getString("entry", "")) != null
+                        ? null : "Can't copy that reward.";
             case "move_task":
                 return fail(ed.moveTask(a.getString("id", ""), a.getInt("by", 0)));
             case "move_reward":

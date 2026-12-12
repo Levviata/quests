@@ -97,7 +97,7 @@ final class History {
                 }
             }
             case "create_quest", "paste_quests", "paste_items" -> o.chapterIds.add(a.getString("chapter", ""));
-            case "paste_task" -> {
+            case "paste_task", "paste_reward" -> {
                 Chapter c = id.isEmpty() ? book.chapter(a.getString("chapter", "")) : book.chapterOf(id);
                 if (c != null) {
                     o.chapterIds.add(c.id);
@@ -213,7 +213,7 @@ final class History {
                     }
                 }
             }
-            case "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry",
+            case "rename_table", "delete_table", "set_table_prop", "add_table_entry", "paste_table_entry", "set_entry_weight", "remove_table_entry",
                     "set_table_groups" -> o.tableIds.add(id);
             default -> {
                 Chapter c = book.chapterOf(id);
@@ -411,6 +411,8 @@ final class History {
                 return "Created a quest";
             case "paste_task":
                 return "Pasted a task";
+            case "paste_reward":
+                return "Pasted a reward";
             case "create_chapter":
                 return "Created a chapter";
             case "create_group":
@@ -431,6 +433,7 @@ final class History {
             case "delete_table":
             case "set_table_prop":
             case "add_table_entry":
+            case "paste_table_entry":
             case "set_entry_weight":
             case "remove_table_entry":
             case "set_table_groups":

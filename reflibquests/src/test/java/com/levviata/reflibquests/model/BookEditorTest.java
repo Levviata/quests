@@ -375,6 +375,46 @@ class BookEditorTest {
     }
 
     @Test
+    void copiedRewardsGoToQuestsAndTablesWithTheRightWeightAndGroup() {
+        Quest a = ed.createQuest(chapter.id, 0, 0);
+        Quest b = ed.createQuest(chapter.id, 2, 0);
+        DataNode.Compound item = DataNode.Compound.empty().with("item", DataNode.Compound.empty().with("id", "minecraft:diamond")).with("count", 2);
+        String reward = ed.addReward(a.id, "item", item);
+        Definitions.RewardTable table = ed.createTable("T");
+        Definitions.RewardTable other = ed.createTable("Other");
+        String choice = ed.addReward(a.id, "choice", DataNode.Compound.empty().with("table_id", table.id));
+
+        String copied = ed.copyReward(b.id, reward);
+        assertNotNull(copied);
+        assertEquals(false, copied.equals(reward));
+        assertEquals(item, b.rewards.get(0).params());
+        assertNull(ed.copyReward(b.id, "nope"));
+
+        String sameTable = ed.copyReward(b.id, choice);
+        assertEquals(table.id, com.levviata.reflibquests.io.Ids.tableId(b.rewards.get(1).params()), "a table reward keeps its table");
+        assertNotNull(sameTable);
+        assertEquals(2, book.tables().size(), "no table is duplicated");
+
+        String fromQuest = ed.copyTableEntry(table.id, reward, "");
+        assertEquals(1f, book.tableEntry(fromQuest).weight());
+        assertNull(WeightGroups.groupOf(table, fromQuest));
+        assertNull(ed.copyTableEntry(table.id, choice, ""), "a table can't hold a table reward");
+
+        String first = ed.addTableEntry(table.id, "item", item, 3f);
+        String second = ed.addTableEntry(table.id, "item", item, 3f);
+        String group = WeightGroups.create(table, first, () -> "AAAAAAAAAAAAAAAA");
+        WeightGroups.join(table, second, group);
+        String joined = ed.copyTableEntry(table.id, first, "");
+        assertEquals(group, WeightGroups.groupOf(table, joined).id(), "the copy joins the original's group");
+        assertEquals(3f, book.tableEntry(joined).weight());
+
+        String elsewhere = ed.copyTableEntry(other.id, first, "");
+        assertEquals(3f, book.tableEntry(elsewhere).weight());
+        assertNull(WeightGroups.groupOf(other, elsewhere));
+        assertNotNull(ed.copyReward(b.id, first), "a table entry pastes into a quest");
+    }
+
+    @Test
     void pastedQuestsGetNewIdsAndKeepTheirLayoutAndInternalDependencies() {
         Quest a = ed.createQuest(chapter.id, 1, 1);
         Quest b = ed.createQuest(chapter.id, 3, 2);

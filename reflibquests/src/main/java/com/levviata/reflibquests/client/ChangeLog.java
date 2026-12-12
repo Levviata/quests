@@ -359,6 +359,8 @@ final class ChangeLog {
             }
             case "remove_reward":
                 return new Desc("Delete", "Reward", "");
+            case "paste_reward":
+                return new Desc("Create", "Reward", "");
             case "create_chapter":
                 return new Desc("Create", "Chapter", RichText.stripCodes(a.getString("title", "")));
             case "rename_chapter":
@@ -398,6 +400,7 @@ final class ChangeLog {
                 return new Desc("Delete", "Reward Table", "");
             case "set_table_prop":
             case "add_table_entry":
+            case "paste_table_entry":
             case "remove_table_entry":
             case "set_entry_weight":
             case "set_table_groups":

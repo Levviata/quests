@@ -1230,22 +1230,49 @@ final class RewardTablesScreen extends GuiScreen {
             {"XP", "item:experience_bottle"}, {"XP Levels", "item:experience_bottle"}, {"Advancement", "item:wheat"}, {"Toast", "item:sign"},
             {"Stage", "lib:controller"}};
 
+        /** The id of the reward on the clipboard when it can be an entry of a table (tables can't hold tables), else "". */
+        private String pasteableReward() {
+            com.levviata.reflibquests.model.QuestBook book = ClientQuests.book();
+            String id = book == null ? "" : QuestBookWidget.clipboardReward(book);
+            if (id.isEmpty()) {
+                return "";
+            }
+            com.levviata.reflibquests.model.Definitions.Reward reward = book.reward(id);
+            return reward != null && com.levviata.reflibquests.model.BookEditor.REWARD_TYPES.contains(reward.type()) ? id : "";
+        }
+
+        private void pasteReward(String rewardId) {
+            TableEdits.record("paste_table_entry", args("id", tableId).with("reward", rewardId).with("entry", newId()));
+            scroller.offset = Integer.MAX_VALUE;
+        }
+
+        /** The add menu's rows: the reward types, then "Paste Reward" when a reward that fits a table is on the clipboard. */
+        private String[][] types() {
+            if (pasteableReward().isEmpty()) {
+                return TYPES;
+            }
+            String[][] all = java.util.Arrays.copyOf(TYPES, TYPES.length + 1);
+            all[TYPES.length] = new String[] {"Paste Reward", "lib:add"};
+            return all;
+        }
+
         private void drawAddMenu(FontRenderer fr, Rect plus, int mouseX, int mouseY) {
+            final String[][] types = types();
             int menuW = 40;
-            for (String[] type : TYPES) {
+            for (String[] type : types) {
                 menuW = Math.max(menuW, fr.getStringWidth(type[0]) + 32);
             }
-            Rect menu = new Rect(Math.min(plus.x() - 40, width - menuW - 2), plus.y() + 22, menuW, 4 + TYPES.length * 13);
+            Rect menu = new Rect(Math.min(plus.x() - 40, width - menuW - 2), plus.y() + 22, menuW, 4 + types.length * 13);
 
             hits.add(0, new Object[] {menu, (Runnable) () -> { }});
             GlStateManager.pushMatrix();
             GlStateManager.translate(0, 0, 200);
             Ui.shadow(menu);
             Ui.box(menu, Theme.color(Tok.POPUP_FILL));
-            for (int i = 0; i < TYPES.length; i++) {
+            for (int i = 0; i < types.length; i++) {
                 Rect r = new Rect(menu.x() + 1, menu.y() + 2 + i * 13, menu.width() - 2, 13);
-                String icon = TYPES[i][1];
-                boolean off = TYPES[i][0].equals("Stage") && !com.levviata.reflibquests.game.Stages.available();
+                String icon = types[i][1];
+                boolean off = types[i][0].equals("Stage") && !com.levviata.reflibquests.game.Stages.available();
                 if (icon.startsWith("item:")) {
                     net.minecraft.item.Item it = net.minecraft.item.Item.getByNameOrId(icon.substring(5));
                     if (it != null) {
@@ -1261,14 +1288,18 @@ final class RewardTablesScreen extends GuiScreen {
                 } else {
                     Ui.icon(Ui.LIBRARY, "textures/icons/" + icon.substring(4) + ".png", r.x() + 5, r.y() + 2, 12, 12, off ? 0x66FFFFFF : 0xFFFFFFFF);
                 }
-                fr.drawStringWithShadow(TYPES[i][0], r.x() + 21, r.y() + 3, off ? 0x8A8D96 : r.contains(mouseX, mouseY) ? 0xFFFF55 : 0xFFFFFF);
+                fr.drawStringWithShadow(types[i][0], r.x() + 21, r.y() + 3, off ? 0x8A8D96 : r.contains(mouseX, mouseY) ? 0xFFFF55 : 0xFFFFFF);
                 if (off) {
                     continue;
                 }
                 final int which = i;
                 hits.add(0, new Object[] {r, (Runnable) () -> {
                     menuOpen = false;
-                    addEntry(which);
+                    if (which >= TYPES.length) {
+                        pasteReward(pasteableReward());
+                    } else {
+                        addEntry(which);
+                    }
                 }});
             }
             GlStateManager.popMatrix();
@@ -1287,11 +1318,17 @@ final class RewardTablesScreen extends GuiScreen {
             }
             for (WeightedReward w : t.entries) {
                 if (w.reward().id().equals(rid)) {
-                    mc.displayGuiScreen(new PopupMenu(this, x, y, List.of(
+                    List<PopupMenu.Item> items = new java.util.ArrayList<>(List.of(
                             new PopupMenu.Item("Edit", "quests:editor_white", () -> mc.displayGuiScreen(TaskRewardScreen.forTableEntry(this, w.reward()))),
                             new PopupMenu.Item("Set Weight", "item:anvil", () -> editEntryWeight(rid)),
                             new PopupMenu.Item("Create Weight Group", GROUP_ICON, () -> createGroup(rid)),
-                            new PopupMenu.Item("Remove", "lib:bin", () -> TableEdits.record("remove_table_entry", args("id", tableId).with("entry", rid))))));
+                            new PopupMenu.Item("Copy ID", "lib:settings", () -> GuiScreen.setClipboardString(rid))));
+                    String pasteable = pasteableReward();
+                    if (!pasteable.isEmpty()) {
+                        items.add(new PopupMenu.Item("Paste Reward", "lib:add", () -> pasteReward(pasteable)));
+                    }
+                    items.add(new PopupMenu.Item("Remove", "lib:bin", () -> TableEdits.record("remove_table_entry", args("id", tableId).with("entry", rid))));
+                    mc.displayGuiScreen(new PopupMenu(this, x, y, items));
                     return;
                 }
             }

@@ -550,6 +550,12 @@ final class QuestBookWidget extends Widget {
         return clipboardWins() && !clip.isEmpty() && book.task(clip) != null ? clip : "";
     }
 
+    /** The id of a reward on the clipboard (a quest's reward or a table entry) when the clipboard is the latest copy, else "". */
+    static String clipboardReward(QuestBook book) {
+        String clip = clipboardText();
+        return clipboardWins() && !clip.isEmpty() && book.reward(clip) != null ? clip : "";
+    }
+
     private void pasteQuestId(Chapter chapter, QuestBook book, String questId, boolean link, boolean deps, int mouseX, int mouseY) {
         ViewTransform v = viewFor(chapter, mapRect());
         sendPaste(chapter, book, new ArrayList<>(List.of(questId)), new ArrayList<>(), link, deps,
@@ -568,6 +574,16 @@ final class QuestBookWidget extends Widget {
         awaitChapter = chapter.id;
         awaitSince = System.currentTimeMillis();
         send("paste_task", args("chapter", chapter.id, "x", snapUnits(v.worldX(mouseX) / GRID), "y", snapUnits(v.worldY(mouseY) / GRID), "task", taskId));
+    }
+
+    /** Makes a quest with no tasks holding a copy of the reward at the spot, and opens its panel once the server has made it. */
+    private void pasteRewardAt(Chapter chapter, String rewardId, int mouseX, int mouseY) {
+        ViewTransform v = viewFor(chapter, mapRect());
+        AWAIT_KNOWN.clear();
+        chapter.quests.forEach(q -> AWAIT_KNOWN.add(q.id));
+        awaitChapter = chapter.id;
+        awaitSince = System.currentTimeMillis();
+        send("paste_reward", args("chapter", chapter.id, "x", snapUnits(v.worldX(mouseX) / GRID), "y", snapUnits(v.worldY(mouseY) / GRID), "reward", rewardId));
     }
 
     private void checkAwaitedQuest(QuestBook book) {
@@ -614,6 +630,10 @@ final class QuestBookWidget extends Widget {
             if (!task.isEmpty()) {
                 out.add(new MenuItem("Paste Task", "", "lib:add", true, () -> pasteTaskAt(chapter, task, mouseX, mouseY)));
             }
+            String reward = clipboardReward(book);
+            if (!reward.isEmpty()) {
+                out.add(new MenuItem("Paste Reward", "", "lib:add", true, () -> pasteRewardAt(chapter, reward, mouseX, mouseY)));
+            }
         }
         return out.toArray(new MenuItem[0]);
     }
@@ -635,6 +655,18 @@ final class QuestBookWidget extends Widget {
         }
         MenuItem[] all = java.util.Arrays.copyOf(types, types.length + 1);
         all[types.length] = new MenuItem("Paste Task", "", "lib:add", true, () -> send("paste_task", args("id", owner, "task", task)));
+        return all;
+    }
+
+    /** The reward menu of a quest panel with "Paste Reward" added when a reward id is on the clipboard. */
+    private MenuItem[] withPasteReward(MenuItem[] types, String owner) {
+        QuestBook book = ClientQuests.book();
+        String reward = book == null ? "" : clipboardReward(book);
+        if (reward.isEmpty()) {
+            return types;
+        }
+        MenuItem[] all = java.util.Arrays.copyOf(types, types.length + 1);
+        all[types.length] = new MenuItem("Paste Reward", "", "lib:add", true, () -> send("paste_reward", args("id", owner, "reward", reward)));
         return all;
     }
 
@@ -3856,7 +3888,7 @@ final class QuestBookWidget extends Widget {
                 iconBox(fr, "+", sx, sy);
             }
             final String owner = q.id;
-            addHit(plus, () -> openMenu(lastMouseX, lastMouseY, rewardTypeMenu(owner)),
+            addHit(plus, () -> openMenu(lastMouseX, lastMouseY, withPasteReward(rewardTypeMenu(owner), owner)),
                     "Add a reward");
         }
         y += secH + 1;
@@ -4659,6 +4691,12 @@ final class QuestBookWidget extends Widget {
         if (com.levviata.reflibquests.model.BookEditor.TABLE_REWARD_TYPES.contains(rw.type())) {
             final String tableToEdit = com.levviata.reflibquests.io.Ids.tableId(rw.params());
             items.add(new MenuItem("Edit Reward Table", "", "settings", false, () -> mc().displayGuiScreen(new RewardTablesScreen(mc().currentScreen, tableToEdit))));
+        }
+        // "Copy ID" puts the reward's id on the clipboard, which is what the paste entries look for
+        QuestBook book = ClientQuests.book();
+        String copiedReward = book == null ? "" : clipboardReward(book);
+        if (!copiedReward.isEmpty()) {
+            items.add(new MenuItem("Paste Reward", "", "lib:add", false, () -> send("paste_reward", args("id", q.id, "reward", copiedReward))));
         }
         items.add(new MenuItem("Delete", "", "lib:remove", false, () -> send("remove_reward", args("id", rw.id()))));
         items.add(new MenuItem("Reset Progress", "", "lib:undo", false, () -> send("reset_reward", args("id", rw.id()))));

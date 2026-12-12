@@ -463,7 +463,7 @@ public final class QuestServer {
     }
 
     private static final java.util.Set<String> TASK_OPS = java.util.Set.of(
-            "add_task", "remove_task", "task_value", "delete_quest", "delete_chapter", "create_quest", "paste_task",
+            "add_task", "remove_task", "task_value", "delete_quest", "delete_chapter", "create_quest", "paste_task", "paste_reward",
             "set_task_prop", "paste_items");
 
     private void editApplied(String op) {

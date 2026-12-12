@@ -1696,6 +1696,24 @@ public final class BookEditor {
         return Result.NOT_FOUND;
     }
 
+    /**
+     * Puts a copy of a reward, with a new id, at the end of a quest. The source can be a quest's reward or a table entry.
+     * A reward that points at a reward table keeps pointing at that same table. Returns the new id, or null.
+     */
+    public String copyReward(String questId, String sourceRewardId) {
+        Quest q = book.quest(questId);
+        Reward src = book.reward(sourceRewardId);
+        if (q == null || src == null || q.rewards.size() >= 20) {
+            return null;
+        }
+        if (TABLE_REWARD_TYPES.contains(src.type()) && !book.tables().containsKey(com.levviata.reflibquests.io.Ids.tableId(src.params()))) {
+            return null;
+        }
+        String id = newId();
+        q.rewards.add(new Reward(id, src.type(), src.params()));
+        return id;
+    }
+
     public static final Set<String> AUTO_CLAIM = Set.of("default", "disabled", "enabled", "no_toast", "invisible");
 
     private static DataNode.Compound withText(DataNode.Compound p, String key, String value, int max) {
@@ -2496,6 +2514,27 @@ public final class BookEditor {
         String id = wantedId != null && wantedId.matches("[0-9A-F]{16}") && !wantedId.equals("0000000000000000")
                 && !allIds().contains(wantedId) ? wantedId : newId();
         t.entries.add(new Definitions.WeightedReward(weight, new Reward(id, type, params)));
+        return id;
+    }
+
+    /**
+     * Adds a copy of a reward to a table. A copy of a table entry takes the entry's weight, and joins the entry's weight group
+     * when the table holds that group; a copy of a quest's reward gets weight 1. Reward tables can't hold other tables.
+     */
+    public String copyTableEntry(String tableId, String sourceRewardId, String wantedId) {
+        RewardTable t = book.tables().get(tableId);
+        Reward src = book.reward(sourceRewardId);
+        if (t == null || src == null || !REWARD_TYPES.contains(src.type())) {
+            return null;
+        }
+        Definitions.WeightedReward from = book.tableEntry(sourceRewardId);
+        String id = addTableEntry(tableId, src.type(), src.params(), from == null ? 1f : from.weight(), wantedId);
+        if (id != null && from != null) {
+            Definitions.WeightGroup group = WeightGroups.groupOf(t, sourceRewardId);
+            if (group != null) {
+                WeightGroups.join(t, id, group.id());
+            }
+        }
         return id;
     }
 

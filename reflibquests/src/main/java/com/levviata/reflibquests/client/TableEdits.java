@@ -33,7 +33,7 @@ final class TableEdits {
     private static final long AUTOSAVE_MS = 5 * 60_000L;
 
     private static final Set<String> LOCAL = Set.of(
-            "create_table", "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry", "set_table_groups",
+            "create_table", "rename_table", "delete_table", "set_table_prop", "add_table_entry", "paste_table_entry", "set_entry_weight", "remove_table_entry", "set_table_groups",
             "move_quest", "delete_quest", "move_quests", "delete_quests", "move_items", "delete_items", "set_bezier", "delete_chapter", "rename_chapter", "set_chapter_prop", "set_text", "set_title", "set_subtitle",
             "set_prop", "set_flag", "set_shape", "toggle_dep", "task_value", "remove_task", "remove_reward", "move_image", "delete_image", "set_image_props", "delete_link",
             "set_task_prop", "set_reward_prop", "set_book_prop", "move_task", "move_reward",
@@ -109,6 +109,7 @@ final class TableEdits {
             case "set_table_groups" -> ed.setTableGroups(a.getString("id", ""), a.getList("groups"), a.getCompound("weights"));
             case "add_table_entry" -> ed.addTableEntry(a.getString("id", ""), a.getString("type", ""), a.getCompound("params"),
                     (float) a.getDouble("weight", 1), a.getString("entry", ""));
+            case "paste_table_entry" -> ed.copyTableEntry(a.getString("id", ""), a.getString("reward", ""), a.getString("entry", ""));
             case "move_quest" -> ed.moveQuest(a.getString("id", ""), a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN), a.getBool("free", false));
             case "delete_quest" -> ed.deleteQuest(a.getString("id", ""));
             case "move_quests" -> ed.moveQuests(a);
@@ -170,7 +171,7 @@ final class TableEdits {
     }
 
     private static final Set<String> TABLE_OPS = Set.of(
-            "create_table", "rename_table", "delete_table", "set_table_prop", "add_table_entry", "set_entry_weight", "remove_table_entry", "set_table_groups");
+            "create_table", "rename_table", "delete_table", "set_table_prop", "add_table_entry", "paste_table_entry", "set_entry_weight", "remove_table_entry", "set_table_groups");
     private static final int HISTORY = 100;
 
     /** The reward table session that is open right now; undo and redo here only reach edits made since it opened. */
