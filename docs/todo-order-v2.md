@@ -9,10 +9,6 @@ Send a patch per entry. If usage is going to ran out, send the patch.
 When an entry is done, remove their whole row from the document.
 
 ---
-45. when hovering the current preview boxes in any selector, the hovered box doesnt highlight the whole box, leaving some parts unhighlighted
-28. make the fluid selector preview box have a inventory styled box (check out the item selector, i want the preview box like that) *(was #29)*
-27. in the Item Data menu, change the copy behaviour of: ID, copy will give "modid:itemid" instead of "ID: modid:itemid"; Count, on copy will give the count number only; Metadata, on copy will only give the metadata number; Display Name, on copy it will only give the string; NBT, will give the nbt only; capabiltiies, on copy will only give the capabilities. make the Copy button follow the new behaviour as well, give the player valid item data so that they are able to copy and paste into the /give command *(was #34)*
-26. When setting the custom title of a reward table the custom title doesnt override the table's title, making the custom title useless. *(was #15)*
 25. when adding a quest with the option Add Dependency, the Dependency option doesn't have the quest that was added as depedency. Probably an oversight from the new Dependency option implementation because Add Dependency was implemented before it.< *(was #13)*
 24. "Make Task Icon the Quest Icon" doesn't take into account the real icon of the task neither does it use FTB assets *(was #21)*
 23. when no text is written in the search bar, no quests appear, only the chapter headers. Expected behaviour is quests always appear when browsing without needing to search the exact name of X quest for X to appear, all are displayed *(was #2)*
