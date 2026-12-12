@@ -1097,7 +1097,7 @@ final class QuestBookWidget extends Widget {
         }
         int y = box.y() + MENU_TOP;
         for (MenuItem m : menu) {
-            y += m.separator() ? 6 : 0;
+            y += m.separator() ? MENU_SEP : 0;
             if (mouseY >= y && mouseY < y + MENU_ROW) {
                 return m.action() == null ? List.of() : m.tip();
             }
@@ -4449,6 +4449,9 @@ final class QuestBookWidget extends Widget {
         int at = q.tasks.indexOf(t);
         List<MenuItem> items = new ArrayList<>();
         items.add(menuHeader(RichText.stripCodes(QuestText.taskTitle(t))));
+        if (t.type().equals("item") && !com.levviata.reflibquests.model.OreLists.namesOf(t.params().get("item")).isEmpty()) {
+            items.add(new MenuItem("Convert to Ore Dictionary item", "", "lib:undo", true, () -> chooseOre(t)));
+        }
         if (q.tasks.size() > 1) {
             items.add(new MenuItem("Move Left", "", "lib:left", true, () -> {
                 if (at > 0) {
@@ -4478,6 +4481,23 @@ final class QuestBookWidget extends Widget {
         menu = items;
         menuX = lastMouseX;
         menuY = lastMouseY;
+    }
+
+    private void chooseOre(Task t) {
+        final List<String> names = com.levviata.reflibquests.model.OreLists.namesOf(t.params().get("item"));
+        final List<List<ItemStack>> members = new ArrayList<>();
+        for (String name : names) {
+            List<ItemStack> group = new ArrayList<>();
+            for (DataNode.Compound spec : com.levviata.reflibquests.model.OreLists.members(name)) {
+                ItemStack stack = QuestText.stackOf(spec);
+                if (stack != null) {
+                    group.add(stack);
+                }
+            }
+            members.add(group);
+        }
+        mc().displayGuiScreen(ValidItemsScreen.forOreDictionary(mc().currentScreen, names, members,
+                index -> send("set_task_prop", args("id", t.id(), "key", "item_ore", "value", names.get(index)))));
     }
 
     private void grabCopy(Quest q, Task t) {
@@ -4914,7 +4934,7 @@ final class QuestBookWidget extends Widget {
             int icon = m.icon().isEmpty() && m.action() != null ? 0 : 16;
             int shortcut = m.shortcut().isEmpty() ? 0 : fr.getStringWidth(m.shortcut()) + 10;
             w = Math.max(w, icon + fr.getStringWidth(m.label()) + shortcut + 16 + 2 * (MENU_SIDE - 1));
-            h += MENU_ROW + (m.separator() ? 6 : 0);
+            h += MENU_ROW + (m.separator() ? MENU_SEP : 0);
         }
         int x = Math.min(menuX, bounds.x() + bounds.width() - w - 2);
         int y = Math.min(menuY, bounds.y() + bounds.height() - h - 2);
@@ -4922,6 +4942,11 @@ final class QuestBookWidget extends Widget {
     }
 
     private static final int MENU_ROW = 13;
+    /**
+     * The band a separator takes: the 3 pixel line sits in the middle of it with the same room above and below, so with the
+     * pixel each row keeps free around its icon the gap is 3 pixels on both sides of the line.
+     */
+    private static final int MENU_SEP = 7;
     /** The hotbar frame takes 3 pixels inside the menu; the rows start 3 pixels in from the sides. */
     private static final int MENU_SIDE = Ui.FRAME;
     /** The first row starts one pixel below the frame, and the last row ends one pixel above it. */
@@ -4955,7 +4980,7 @@ final class QuestBookWidget extends Widget {
         for (int i = 0; i < menu.size(); i++) {
             MenuItem m = menu.get(i);
             int top = by;
-            by += MENU_ROW + (m.separator() ? 6 : 0);
+            by += MENU_ROW + (m.separator() ? MENU_SEP : 0);
             bands.add(new int[] {top, by});
             headers[i] = m.action() == null;
         }
@@ -4963,8 +4988,8 @@ final class QuestBookWidget extends Widget {
         int y = box.y() + MENU_TOP;
         for (MenuItem m : menu) {
             if (m.separator()) {
-                Ui.hotbarLine(box.x() + MENU_SIDE, y, box.width() - 2 * MENU_SIDE, 0.55f);
-                y += 6;
+                Ui.hotbarLine(box.x() + MENU_SIDE, y + (MENU_SEP - 3) / 2 - 1, box.width() - 2 * MENU_SIDE, 0.55f);
+                y += MENU_SEP;
             }
             Rect row = new Rect(box.x() + MENU_SIDE, y, box.width() - 2 * MENU_SIDE, MENU_ROW);
             boolean off = m.icon().endsWith("@off");
@@ -5535,7 +5560,7 @@ final class QuestBookWidget extends Widget {
             if (box.contains(mouseX, mouseY) && button == 0) {
                 int y = box.y() + MENU_TOP;
                 for (MenuItem m : open) {
-                    y += m.separator() ? 6 : 0;
+                    y += m.separator() ? MENU_SEP : 0;
                     if (mouseY >= y && mouseY < y + MENU_ROW) {
                         if (m.action() != null) {
                             if (!m.icon().endsWith("@off")) {

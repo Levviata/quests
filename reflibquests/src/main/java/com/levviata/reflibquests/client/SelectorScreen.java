@@ -60,7 +60,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     @Override
     protected String titleText() {
         if (images) {
-            return selectedImage == null ? "\u00a77None" : idTitle(selectedImage.id());
+            return selectedImage == null ? "\u00a7oNothing Selected" : idTitle(selectedImage.id());
         }
         return selectedItem.isEmpty() ? "\u00a7oNothing Selected" : selectedItem.getDisplayName();
     }
@@ -360,7 +360,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
 
     @Override
     protected boolean showPreview() {
-        return images || !selectedItem.isEmpty();
+        return images ? selectedImage != null : !selectedItem.isEmpty();
     }
 
     @Override
