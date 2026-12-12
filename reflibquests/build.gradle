@@ -18,7 +18,17 @@ java {
 
 repositories {
     mavenCentral()
-    maven { url 'https://maven.mcmoddev.com' }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name 'CurseMaven'
+                url 'https://curse.cleanroommc.com'
+            }
+        }
+        filter {
+            includeGroup 'curse.maven'
+        }
+    }
     exclusiveContent {
         forRepository {
             maven {
@@ -38,9 +48,8 @@ dependencies {
     runtimeOnly project(':reflibteams')
     runtimeOnly project(':reflibdebug')
     // Optional at runtime: only compiled against. Its public API is all we call, so nothing transitive is needed.
-    compileOnly("net.darkhax.gamestages:GameStages-${version_minecraft}:${version_gamestages}") {
-        transitive = false
-    }
+    // Game Stages 2.0.123, by its CurseForge project and file ids.
+    compileOnly 'curse.maven:game-stages-268655:2951840'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }
