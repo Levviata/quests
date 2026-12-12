@@ -5,7 +5,6 @@ plugins {
 }
 
 group = 'com.levviata'
-version = mod_version
 
 base {
     archivesName = mod_id
