@@ -29,6 +29,7 @@ public final class RichText {
     public record Span(String text, int rgb, boolean bold, boolean italic, boolean underline, boolean strike,
             boolean obfuscated, Click click, boolean rainbow, String hover) implements Element {}
 
+    /** A width or height of 0 means the tag did not give it: the picture then takes the texture's original size. */
     public record Image(String texture, int width, int height, Align align, boolean fit) implements Element {}
 
     public record Line(List<Element> elements) {
@@ -192,8 +193,8 @@ public final class RichText {
         if (texture.isEmpty() || texture.indexOf(':') == 0) {
             return null;
         }
-        int width = 100;
-        int height = 100;
+        int width = 0;
+        int height = 0;
         Align align = Align.CENTER;
         boolean fit = false;
         for (int i = 1; i < parts.length; i++) {

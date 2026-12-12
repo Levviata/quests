@@ -26,17 +26,42 @@ final class InsertDialogs {
         private boolean fit;
         private int w = 100;
         private int h = 100;
+        private boolean wEdited;
+        private boolean hEdited;
         private final Consumer<String> done;
 
         ImageDialog(GuiScreen parent, Consumer<String> done) {
             super(parent, "Add Image");
             this.done = done;
             section("Image");
-            text("Image Location", () -> texture, v -> texture = v).tip("A texture such as modid:textures/gui/picture.png").withImagePicker().defaults("none");
+            text("Image Location", () -> texture, v -> {
+                texture = v;
+                useOriginalSize();
+            }).tip("A texture such as modid:textures/gui/picture.png").withImagePicker().defaults("none");
             choice("Alignment", List.of("Left", "Center", "Right"), () -> align, v -> align = v).defaults("Center");
             bool("Stretch to Window Width?", () -> fit, v -> fit = v).tip("Resize the picture to fit the quest window width.").defaults("false");
-            number("Image Height", true, () -> String.valueOf(h), v -> h = Math.max(1, Math.min(4096, Integer.parseInt(v)))).defaults("100");
-            number("Image Width", true, () -> String.valueOf(w), v -> w = Math.max(1, Math.min(4096, Integer.parseInt(v)))).defaults("100");
+            number("Image Height", true, () -> String.valueOf(h), v -> {
+                h = Math.max(1, Math.min(4096, Integer.parseInt(v)));
+                hEdited = true;
+            }).tip("Starts at the picture's original height (one frame, for an animated texture).").defaults("original size");
+            number("Image Width", true, () -> String.valueOf(w), v -> {
+                w = Math.max(1, Math.min(4096, Integer.parseInt(v)));
+                wEdited = true;
+            }).tip("Starts at the picture's original width (one frame, for an animated texture).").defaults("original size");
+        }
+
+        /** Puts the size fields at the chosen picture's original size, except the ones that were set by hand. */
+        private void useOriginalSize() {
+            int[] size = DescriptionView.originalSize(texture.trim());
+            if (size == null) {
+                return;
+            }
+            if (!wEdited) {
+                w = Math.max(1, Math.min(4096, size[0]));
+            }
+            if (!hEdited) {
+                h = Math.max(1, Math.min(4096, size[1]));
+            }
         }
 
         @Override

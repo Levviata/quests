@@ -173,7 +173,8 @@ class RichTextTest {
     @Test
     void imageTagDefaultsAndClamping() {
         Image img = (Image) RichText.parseEntry("{image:a:b.png}").get(0).elements().get(0);
-        assertEquals(100, img.width());
+        assertEquals(0, img.width());
+        assertEquals(0, img.height());
         assertEquals(Align.CENTER, img.align());
         assertFalse(img.fit());
         Image big = (Image) RichText.parseEntry("{image:a:b.png width:99999 height:0}").get(0).elements().get(0);

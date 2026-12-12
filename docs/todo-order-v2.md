@@ -9,9 +9,6 @@ Send a patch per entry. If usage is going to ran out, send the patch.
 When an entry is done, remove their whole row from the document.
 
 ---
-15. update the quest description editor's Insert Quest Link's search Select Quest Object screen to be at par with the newer search screen *(was #3)*
-14. the version and display name of published jars are not correct. *(was build and releases)*
-13. minecraft:bust and other paintings dont display in the description of a quest when they are embedded as images *(was #14)*
 12. Entries in the item list that are converted to ore dictionary should not put all their ores into the item list and instead, the converted entry to ore dictionary should hold all it's ores. so one converted entry -> one entry with X ore dictionary. Today, when converting an item entry in item list menu, the convertee's ores fill up the whole item list, which is annoying and impractical. *(was #6)*
 11. when copying a task, the context menu of the task does not show an option to paste it, neither does the context menu of the quest book (right click empty space on the quest book) show any option to paste. *(was #17)*
 10. rewards can't be copied or pasted *(was #18)*

@@ -8,7 +8,6 @@ package com.levviata.reflibquests.client;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 
 import net.minecraft.client.gui.FontRenderer;
@@ -37,7 +36,7 @@ final class DescriptionEditorScreen extends GuiScreen {
         0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
         0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF };
 
-    private enum Overlay { NONE, PALETTE, CONFIRM, QUEST }
+    private enum Overlay { NONE, PALETTE, CONFIRM }
 
     private record Tool(String tip, Consumer<Rect> paint, Runnable action, boolean enabled) {}
 
@@ -47,9 +46,6 @@ final class DescriptionEditorScreen extends GuiScreen {
     private int scrollRows;
     private Overlay overlay = Overlay.NONE;
     private Rect paletteButton = new Rect(0, 0, 0, 0);
-    private final TextEditor questQuery = new TextEditor("", 40);
-    private List<Quest> questRows = List.of();
-    private int questScroll;
     private final List<Object[]> hits = new ArrayList<>();
     private final List<Object[]> toolTips = new ArrayList<>();
     private List<TextEditor.Row> rows = List.of();
@@ -182,26 +178,13 @@ final class DescriptionEditorScreen extends GuiScreen {
     }
 
     private void openQuestPicker() {
-        overlay = Overlay.QUEST;
-        questQuery.replaceAllText("");
-        questScroll = 0;
-        refreshQuests();
-    }
-
-    private void refreshQuests() {
-        QuestBook book = ClientQuests.book();
-        List<Quest> out = new ArrayList<>();
-        if (book != null) {
-            String q = questQuery.text().toLowerCase(Locale.ROOT);
-            for (Quest other : book.allQuests()) {
-                if (q.isEmpty() || RichText.stripCodes(QuestText.rawTitle(other)).toLowerCase(Locale.ROOT).contains(q)) {
-                    out.add(other);
-                }
+        mc.displayGuiScreen(new QuestPickerScreen(this, id -> null, id -> {
+            QuestBook book = ClientQuests.book();
+            Quest target = book == null ? null : book.quest(id);
+            if (target != null) {
+                insertLine(RichText.linkJson(RichText.stripCodes(QuestText.rawTitle(target)), "change_page", target.id));
             }
-            out.sort(java.util.Comparator.comparing(x -> RichText.stripCodes(QuestText.rawTitle(x)).toLowerCase(Locale.ROOT)));
-        }
-        questRows = out.size() > 600 ? out.subList(0, 600) : out;
-        questScroll = 0;
+        }));
     }
 
     private void ensureVisible() {
@@ -383,31 +366,6 @@ final class DescriptionEditorScreen extends GuiScreen {
             hits.clear();
             hits.add(new Object[] {yes, (Runnable) () -> mc.displayGuiScreen(parent)});
             hits.add(new Object[] {no, (Runnable) () -> overlay = Overlay.NONE});
-        } else if (overlay == Overlay.QUEST) {
-            Gui.drawRect(0, 0, width, height, 0x88000000);
-            Rect box = new Rect(width / 2 - 150, height / 2 - 120, 300, 240);
-            Ui.window(box, 19);
-            fr.drawStringWithShadow("Select Quest Object", box.x() + 8, box.y() + 7, 0xFFFFFF);
-            Rect field = new Rect(box.x() + 6, box.y() + 20, box.width() - 12, 14);
-            boolean caret = (System.currentTimeMillis() / 500) % 2 == 0;
-            RewardTablesScreen.drawFieldText(fr, field, questQuery);
-            Rect list = new Rect(box.x() + 6, box.y() + 38, box.width() - 12, box.height() - 44);
-            Ui.content(list);
-            int visible = list.height() / 14;
-            questScroll = Math.max(0, Math.min(Math.max(0, questRows.size() - visible), questScroll));
-            hits.clear();
-            for (int i = 0; i < visible && questScroll + i < questRows.size(); i++) {
-                Quest q = questRows.get(questScroll + i);
-                Rect rr = new Rect(list.x() + 1, list.y() + i * 14, list.width() - 2, 14);
-                if (rr.contains(mouseX, mouseY)) {
-                    Gui.drawRect(rr.x(), rr.y(), rr.x() + rr.width(), rr.y() + rr.height(), 0x55FFFFFF);
-                }
-                Ui.drawText(fr, QuestText.title(q), rr.x() + 3, rr.y() + 3, 0xFFFFE060, rr.width() - 6);
-                hits.add(new Object[] {rr, (Runnable) () -> {
-                    overlay = Overlay.NONE;
-                    insertLine(RichText.linkJson(RichText.stripCodes(QuestText.rawTitle(q)), "change_page", q.id));
-                }});
-            }
         }
     }
 
@@ -471,18 +429,6 @@ final class DescriptionEditorScreen extends GuiScreen {
 
     @Override
     protected void keyTyped(char typed, int keyCode) throws IOException {
-        if (overlay == Overlay.QUEST) {
-            if (keyCode == Keyboard.KEY_ESCAPE) {
-                overlay = Overlay.NONE;
-            } else {
-                String before = questQuery.text();
-                RewardTablesScreen.typeInto(questQuery, typed, keyCode, false);
-                if (!before.equals(questQuery.text())) {
-                    refreshQuests();
-                }
-            }
-            return;
-        }
         if (overlay != Overlay.NONE) {
             if (keyCode == Keyboard.KEY_ESCAPE) {
                 overlay = Overlay.NONE;
@@ -563,11 +509,7 @@ final class DescriptionEditorScreen extends GuiScreen {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
         if (wheel != 0) {
-            if (overlay == Overlay.QUEST) {
-                questScroll -= Integer.signum(wheel) * 3;
-            } else {
-                scrollRows -= Integer.signum(wheel) * 3;
-            }
+            scrollRows -= Integer.signum(wheel) * 3;
         }
     }
 
