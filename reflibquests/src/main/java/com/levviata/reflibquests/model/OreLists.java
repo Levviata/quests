@@ -6,6 +6,7 @@
 package com.levviata.reflibquests.model;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -90,6 +91,41 @@ public final class OreLists {
                 spec = spec.with("damage", meta);
             }
             out.add(spec);
+        }
+        return out;
+    }
+
+    /**
+     * The ore dictionary name an Item List entry holds, or null when it is not an ore entry. An ore entry is
+     * {@code {ore: "ingotCopper", count: 2}}: it stands for every item registered under the name, with one shared count.
+     */
+    @Nullable
+    public static String oreOf(@Nullable DataNode spec) {
+        if (spec instanceof DataNode.Compound c && c.get("ore") instanceof DataNode.Str s && !s.value().isBlank()) {
+            return s.value().strip();
+        }
+        return null;
+    }
+
+    /** Every ore dictionary name that is registered, sorted. */
+    public static List<String> allNames() {
+        List<String> names = new ArrayList<>(Arrays.asList(OreDictionary.getOreNames()));
+        Collections.sort(names);
+        return names;
+    }
+
+    /** One stack per distinct item and variant registered under the name. A wildcard variant shows as damage 0. */
+    public static List<ItemStack> stacks(String ore) {
+        List<ItemStack> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ItemStack s : OreDictionary.getOres(ore)) {
+            if (s.isEmpty() || s.getItem().getRegistryName() == null) {
+                continue;
+            }
+            int meta = s.getMetadata();
+            if (seen.add(s.getItem().getRegistryName() + "@" + meta)) {
+                out.add(new ItemStack(s.getItem(), 1, meta == OreDictionary.WILDCARD_VALUE ? 0 : meta));
+            }
         }
         return out;
     }

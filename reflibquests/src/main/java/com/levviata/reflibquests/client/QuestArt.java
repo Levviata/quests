@@ -197,4 +197,21 @@ final class QuestArt {
         GlStateManager.color(1f, 1f, 1f, 1f);
         return true;
     }
+
+    /** Draws the game's missing texture, the one a model without a texture gets. */
+    static void missingno(double x, double y, double size) {
+        net.minecraft.client.renderer.texture.TextureAtlasSprite sprite = Minecraft.getMinecraft().getTextureMapBlocks().getMissingSprite();
+        Minecraft.getMinecraft().getTextureManager().bindTexture(net.minecraft.client.renderer.texture.TextureMap.LOCATION_BLOCKS_TEXTURE);
+        GlStateManager.disableLighting();
+        GlStateManager.enableTexture2D();
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder bb = tess.getBuffer();
+        bb.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
+        bb.pos(x, y + size, 0).tex(sprite.getMinU(), sprite.getMaxV()).endVertex();
+        bb.pos(x + size, y + size, 0).tex(sprite.getMaxU(), sprite.getMaxV()).endVertex();
+        bb.pos(x + size, y, 0).tex(sprite.getMaxU(), sprite.getMinV()).endVertex();
+        bb.pos(x, y, 0).tex(sprite.getMinU(), sprite.getMinV()).endVertex();
+        tess.draw();
+    }
 }

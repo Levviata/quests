@@ -25,6 +25,7 @@ import com.levviata.reflib.api.data.DataNode;
 import com.levviata.reflibquests.io.IdMap;
 import com.levviata.reflibquests.model.Definitions.Task;
 import com.levviata.reflibquests.model.ItemEntries;
+import com.levviata.reflibquests.model.OreLists;
 
 public final class ItemSet {
 
@@ -84,11 +85,21 @@ public final class ItemSet {
         List<ItemResolver.Resolved> out = new ArrayList<>();
         if (spec instanceof DataNode.Lst list) {
             for (DataNode entry : list.items()) {
+                String oreName = OreLists.oreOf(entry);
+                if (oreName != null) {
+                    addOre(out, oreName);
+                    continue;
+                }
                 ItemResolver.Resolved r = ItemResolver.resolve(entry, map);
                 if (r != null && !contains(out, r)) {
                     out.add(r);
                 }
             }
+            return out;
+        }
+        String oreEntry = OreLists.oreOf(spec);
+        if (oreEntry != null) {
+            addOre(out, oreEntry);
             return out;
         }
         if (!isFilter(spec)) {
@@ -174,6 +185,18 @@ public final class ItemSet {
             }
         }
         return out;
+    }
+
+    /** Adds every item registered under an ore dictionary name; a wildcard variant keeps matching every damage value. */
+    private static void addOre(List<ItemResolver.Resolved> out, String name) {
+        for (ItemStack s : OreDictionary.getOres(name)) {
+            if (!s.isEmpty()) {
+                ItemResolver.Resolved r = new ItemResolver.Resolved(s.getItem(), s.getMetadata(), 1);
+                if (!contains(out, r)) {
+                    out.add(r);
+                }
+            }
+        }
     }
 
     static List<Item> toolTag(String tag) {

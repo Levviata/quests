@@ -182,7 +182,8 @@ final class QuestText {
         for (DataNode entry : list.items()) {
             ItemStack s = stackOf(entry);
             long count = com.levviata.reflibquests.model.ItemEntries.entryCount(entry);
-            String name = s != null ? s.getDisplayName() : entry instanceof DataNode.Compound c ? pretty(c.getString("id", "")) : "an unknown item";
+            String ore = com.levviata.reflibquests.model.OreLists.oreOf(entry);
+            String name = ore != null ? ore : s != null ? s.getDisplayName() : entry instanceof DataNode.Compound c ? pretty(c.getString("id", "")) : "an unknown item";
             names.add((count > 1 ? "x" + count + " " : "") + name);
         }
         return "[" + String.join(", ", names) + "]";
@@ -239,10 +240,41 @@ final class QuestText {
         if (set.isEmpty()) {
             return null;
         }
+        if (com.levviata.reflibquests.model.OreLists.oreOf(spec) != null) {
+            return set.get((int) ((System.currentTimeMillis() / 1000) % set.size())).toStack(1);
+        }
         if (com.levviata.reflibquests.game.ItemSet.isFilter(spec)) {
             return set.get((int) ((System.currentTimeMillis() / 2000) % set.size())).toStack(1);
         }
         return set.get(0).toStack(Math.max(1, set.get(0).count()));
+    }
+
+    static final String MISSING_TAG = "reflib_missing";
+
+    /** Stands in for an item that does not exist: it is drawn with the game's missing texture, and {@code label} is its name. */
+    static ItemStack missing(String label) {
+        ItemStack marker = new ItemStack(net.minecraft.init.Blocks.BARRIER);
+        net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
+        tag.setBoolean(MISSING_TAG, true);
+        marker.setTagCompound(tag);
+        if (label != null && !label.isEmpty()) {
+            marker.setStackDisplayName(label);
+        }
+        return marker;
+    }
+
+    static boolean isMissing(ItemStack stack) {
+        return !stack.isEmpty() && stack.hasTagCompound() && stack.getTagCompound().getBoolean(MISSING_TAG);
+    }
+
+    /** The name an Item List entry shows when it has no item: its ore dictionary name, or its item id. */
+    static String entryLabel(@Nullable DataNode entry) {
+        String ore = com.levviata.reflibquests.model.OreLists.oreOf(entry);
+        if (ore != null) {
+            return ore;
+        }
+        String id = entry instanceof DataNode.Str str ? str.value() : entry instanceof DataNode.Compound c ? c.getString("id", "") : "";
+        return id.isEmpty() ? "Unknown item" : id;
     }
 
     static ItemStack imageMarker(String id) {

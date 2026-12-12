@@ -164,6 +164,11 @@ final class TableTip {
 
     /** The tooltip of an ore dictionary name: the items it holds, each with its sprite and its name in the item's own color. */
     static Content ore(String name, List<ItemStack> members, int limit, String more) {
+        return ore(name, members, limit, more, List.of());
+    }
+
+    /** The tooltip of an ore dictionary name, with {@code foot} lines under its items. */
+    static Content ore(String name, List<ItemStack> members, int limit, String more, List<String> foot) {
         List<String> body = new ArrayList<>();
         List<Boolean> entry = new ArrayList<>();
         List<Reward> rewards = new ArrayList<>();
@@ -175,7 +180,7 @@ final class TableTip {
             rewards.add(null);
             icons.add(stack);
         }
-        return new Content(name, body, entry, rewards, icons, List.of(), limit, more, members);
+        return new Content(name, body, entry, rewards, icons, foot, limit, more, members);
     }
 
     /**

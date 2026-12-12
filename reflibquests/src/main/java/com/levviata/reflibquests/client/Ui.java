@@ -662,6 +662,10 @@ final class Ui {
             ImageCatalog.draw(mc, image, x, y, size);
             return;
         }
+        if (QuestText.isMissing(stack)) {
+            QuestArt.missingno(x, y, size);
+            return;
+        }
         net.minecraft.client.renderer.GlStateManager.pushMatrix();
         net.minecraft.client.renderer.GlStateManager.translate(x, y, 0);
         net.minecraft.client.renderer.GlStateManager.scale(size / 16f, size / 16f, 1f);

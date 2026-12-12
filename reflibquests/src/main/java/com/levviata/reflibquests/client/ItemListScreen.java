@@ -29,7 +29,8 @@ import com.levviata.reflibquests.model.OreLists;
 
 /**
  * The Item List of an item task: one row per entry, each with its own item, damage, NBT and count. A row opens the item
- * selector, the cross removes it, and the Ore button swaps the entry for the items of one of its ore dictionary names.
+ * selector, the cross removes it, and the Ore button swaps the entry for one ore entry holding one of its ore dictionary
+ * names. An ore entry opens the ore dictionary selector.
  */
 @SideOnly(Side.CLIENT)
 final class ItemListScreen extends GuiScreen {
@@ -114,7 +115,7 @@ final class ItemListScreen extends GuiScreen {
 
     private ItemStack stackOf(DataNode.Compound entry) {
         ItemStack s = QuestText.stackOf(entry);
-        return s == null ? new ItemStack(net.minecraft.init.Blocks.BARRIER) : s;
+        return s == null ? QuestText.missing(QuestText.entryLabel(entry)) : s;
     }
 
     @Override
@@ -175,13 +176,17 @@ final class ItemListScreen extends GuiScreen {
         }
         Ui.entryLine(row.x(), row.y() + row.height(), row.width());
         ItemStack icon = stackOf(entry);
-        RenderHelper.enableGUIStandardItemLighting();
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(row.x() + 5, row.y() + 2, 0);
-        GlStateManager.scale(1.25f, 1.25f, 1f);
-        itemRender.renderItemAndEffectIntoGUI(icon, 0, 0);
-        GlStateManager.popMatrix();
-        RenderHelper.disableStandardItemLighting();
+        if (QuestText.isMissing(icon)) {
+            QuestArt.missingno(row.x() + 5, row.y() + 2, 20);
+        } else {
+            RenderHelper.enableGUIStandardItemLighting();
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(row.x() + 5, row.y() + 2, 0);
+            GlStateManager.scale(1.25f, 1.25f, 1f);
+            itemRender.renderItemAndEffectIntoGUI(icon, 0, 0);
+            GlStateManager.popMatrix();
+            RenderHelper.disableStandardItemLighting();
+        }
         GlStateManager.disableLighting();
 
         Rect del = new Rect(row.x() + row.width() - 4 - 13, row.y() + 6, 13, 13);
@@ -200,7 +205,8 @@ final class ItemListScreen extends GuiScreen {
             hits.add(new Object[] {RewardTablesScreen.clip(oreR, list), (Runnable) () -> chooseOre(i)});
         }
         long count = ItemEntries.entryCount(entry);
-        String name = (count > 1 ? "\u00a7bx" + count + " \u00a7f" : "") + icon.getDisplayName();
+        String oreName = OreLists.oreOf(entry);
+        String name = (count > 1 ? "\u00a7bx" + count + " \u00a7f" : "") + (oreName != null ? oreName : icon.getDisplayName());
         Ui.drawText(fontRenderer, name, row.x() + 32, row.y() + 9, 0xFFFFFFFF, Math.max(10, right - row.x() - 34));
         hits.add(new Object[] {RewardTablesScreen.clip(del, list), (Runnable) () -> entries.remove(i)});
     }
@@ -212,6 +218,15 @@ final class ItemListScreen extends GuiScreen {
 
     private void edit(int i) {
         DataNode.Compound entry = entries.get(i);
+        String oreName = OreLists.oreOf(entry);
+        if (oreName != null) {
+            // An ore entry is changed in the ore dictionary selector, which also sets its count.
+            mc.displayGuiScreen(new OreSelectorScreen(this, oreName, ItemEntries.entryCount(entry), (picked, n) -> {
+                DataNode.Compound changed = entry.with("ore", picked);
+                entries.set(i, n > 1 ? changed.with("count", n) : changed.without("count"));
+            }));
+            return;
+        }
         ItemStack stack = selectorStack(entry);
         SelectorScreen screen = SelectorScreen.items(this, true, (picked, n) -> entries.set(i, entrySpec(picked, n)));
         if (stack != null) {
@@ -241,7 +256,7 @@ final class ItemListScreen extends GuiScreen {
         return stack;
     }
 
-    /** Swaps the entry for every item of one ore dictionary name it belongs to, each keeping the entry's count. */
+    /** Swaps the entry for one ore entry of an ore dictionary name it belongs to, keeping the entry's count. */
     private void chooseOre(int i) {
         DataNode.Compound entry = entries.get(i);
         List<String> names = OreLists.namesOf(entry);
@@ -258,11 +273,8 @@ final class ItemListScreen extends GuiScreen {
         }
         long count = ItemEntries.entryCount(entry);
         mc.displayGuiScreen(ValidItemsScreen.forOreDictionary(this, names, members, index -> {
-            entries.remove(i);
-            int at = i;
-            for (DataNode.Compound member : OreLists.members(names.get(index))) {
-                entries.add(at++, count > 1 ? member.with("count", count) : member);
-            }
+            DataNode.Compound ore = DataNode.Compound.empty().with("ore", names.get(index));
+            entries.set(i, count > 1 ? ore.with("count", count) : ore);
         }));
     }
 

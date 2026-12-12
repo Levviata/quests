@@ -729,8 +729,9 @@ public final class QuestServer {
     }
 
     /**
-     * Item tasks that came with an "any of these" filter, such as an ore dictionary, get the filter's items as an Item List
-     * instead. Each entry keeps the count the filter asked for, so the task is done once one entry is full.
+     * Item tasks that came with an "any of these" filter, such as an ore dictionary, get an Item List instead: an ore
+     * piece becomes one ore entry, any other piece the items it stands for. Each entry keeps the count the filter asked
+     * for, so the task is done once one entry is full.
      */
     private void migrateFilters() {
         com.levviata.reflibquests.model.BookEditor ed = new com.levviata.reflibquests.model.BookEditor(book, new java.util.Random());
@@ -745,13 +746,16 @@ public final class QuestServer {
                     continue;
                 }
                 long each = t.params().has("count") ? 1 : Math.max(1, spec.getLong("count", 1));
-                List<DataNode> entries = new java.util.ArrayList<>();
-                for (ItemResolver.Resolved r : set) {
-                    DataNode.Compound entry = DataNode.Compound.empty().with("id", String.valueOf(r.item().getRegistryName()));
-                    if (r.meta() != net.minecraftforge.oredict.OreDictionary.WILDCARD_VALUE) {
-                        entry = entry.with("damage", r.meta());
+                List<DataNode> entries = oreAndItemEntries(ItemSet.filterText(spec), each);
+                if (entries == null) {
+                    entries = new java.util.ArrayList<>();
+                    for (ItemResolver.Resolved r : set) {
+                        DataNode.Compound entry = DataNode.Compound.empty().with("id", String.valueOf(r.item().getRegistryName()));
+                        if (r.meta() != net.minecraftforge.oredict.OreDictionary.WILDCARD_VALUE) {
+                            entry = entry.with("damage", r.meta());
+                        }
+                        entries.add(each > 1 ? entry.with("count", each) : entry);
                     }
-                    entries.add(each > 1 ? entry.with("count", each) : entry);
                 }
                 if (ed.setTaskProp(t.id(), "item_list", com.levviata.reflib.api.data.Snbt.printCompact(new DataNode.Lst(entries)))
                         == com.levviata.reflibquests.model.BookEditor.Result.OK) {
@@ -763,6 +767,58 @@ public final class QuestServer {
             bookDirty = true;
             ReflibQuestsMod.LOGGER.info("Turned {} item filter(s) into Item Lists", moved);
         }
+    }
+
+    /**
+     * The Item List entries of a filter made only of {@code ore(name)} and {@code item(id)} pieces, alone or inside
+     * {@code or(...)}: each ore piece becomes one ore entry and each item piece one plain entry, in the filter's order.
+     * Null when the filter has anything else in it ({@code not}, {@code tag} and so on), so it is expanded as before.
+     */
+    @javax.annotation.Nullable
+    private List<DataNode> oreAndItemEntries(String text, long each) {
+        List<DataNode> out = new java.util.ArrayList<>();
+        int depth = 0;
+        int i = 0;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (Character.isWhitespace(c) || c == ',') {
+                i++;
+            } else if (text.startsWith("or(", i)) {
+                depth++;
+                i += 3;
+            } else if (c == ')' && depth > 0) {
+                depth--;
+                i++;
+            } else if (text.startsWith("ore(", i) || text.startsWith("item(", i)) {
+                boolean ore = text.startsWith("ore(", i);
+                int end = text.indexOf(')', i);
+                if (end < 0) {
+                    return null;
+                }
+                String arg = text.substring(i + (ore ? 4 : 5), end).strip();
+                i = end + 1;
+                if (ore) {
+                    if (arg.isEmpty()) {
+                        return null;
+                    }
+                    DataNode.Compound entry = DataNode.Compound.empty().with("ore", arg);
+                    out.add(each > 1 ? entry.with("count", each) : entry);
+                } else {
+                    int brace = arg.indexOf('{');
+                    ItemResolver.Resolved r = ItemResolver.resolve(new DataNode.Str(brace > 0 ? arg.substring(0, brace) : arg), idMap);
+                    if (r != null) {
+                        DataNode.Compound entry = DataNode.Compound.empty().with("id", String.valueOf(r.item().getRegistryName()));
+                        if (r.meta() != net.minecraftforge.oredict.OreDictionary.WILDCARD_VALUE) {
+                            entry = entry.with("damage", r.meta());
+                        }
+                        out.add(each > 1 ? entry.with("count", each) : entry);
+                    }
+                }
+            } else {
+                return null;
+            }
+        }
+        return depth == 0 && !out.isEmpty() ? out : null;
     }
 
     private void findInertTasks() {

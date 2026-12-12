@@ -1791,12 +1791,14 @@ public final class BookEditor {
                     if (!OreLists.namesOf(p.get("item")).contains(ore)) {
                         return Result.INVALID;
                     }
-                    List<DataNode> oreMembers = new ArrayList<>(OreLists.members(ore));
-                    if (oreMembers.isEmpty()) {
+                    if (OreLists.members(ore).isEmpty()) {
                         return Result.INVALID;
                     }
-                    p = p.with("count", Task.itemCount(p)).with("item", new DataNode.Lst(oreMembers))
-                            .without("nbt_mode").without("ignore_metadata").without("ignore_damage");
+                    // One ore entry holds the whole ore dictionary name; the task's Count moves onto it.
+                    long oreCount = Task.itemCount(p);
+                    DataNode.Compound oreEntry = DataNode.Compound.empty().with("ore", ore);
+                    p = p.with("item", new DataNode.Lst(new ArrayList<DataNode>(List.of(oreCount > 1 ? oreEntry.with("count", oreCount) : oreEntry))))
+                            .without("count").without("nbt_mode").without("ignore_metadata").without("ignore_damage");
                 }
                 case "item_list" -> {
                     if (!t.type().equals("item")) {
@@ -1813,7 +1815,8 @@ public final class BookEditor {
                     }
                     List<DataNode> listEntries = new ArrayList<>();
                     for (DataNode entryNode : listNode.items()) {
-                        if (!(entryNode instanceof DataNode.Compound entrySpec) || entrySpec.getString("id", "").isBlank()) {
+                        if (!(entryNode instanceof DataNode.Compound entrySpec)
+                                || entrySpec.getString("id", "").isBlank() && OreLists.oreOf(entrySpec) == null) {
                             return Result.INVALID;
                         }
                         listEntries.add(entrySpec);

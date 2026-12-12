@@ -284,7 +284,7 @@ final class DescriptionView {
     }
 
     private static JsonObject readAnimation(Minecraft mc, ResourceLocation loc) {
-        ResourceLocation meta = new ResourceLocation(loc.getResourceDomain(), loc.getResourcePath() + ".mcmeta");
+        ResourceLocation meta = new ResourceLocation(loc.getNamespace(), loc.getPath() + ".mcmeta");
         try (InputStream in = mc.getResourceManager().getResource(meta).getInputStream();
                 Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
             JsonElement root = new JsonParser().parse(reader);

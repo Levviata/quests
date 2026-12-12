@@ -3692,15 +3692,23 @@ final class QuestBookWidget extends Widget {
                         final List<com.levviata.reflibquests.game.ItemSet.Slot> slots = com.levviata.reflibquests.game.ItemSet.slots(t.params(), ClientQuests.idMap());
                         final List<ItemStack> cells = new ArrayList<>();
                         final long[] need = new long[slots.size()];
+                        final List<DataNode> listed = com.levviata.reflibquests.model.ItemEntries.list(t.params());
+                        final List<String> oreNames = new ArrayList<>();
+                        final List<List<ItemStack>> oreMembers = new ArrayList<>();
                         for (int k = 0; k < slots.size(); k++) {
                             List<com.levviata.reflibquests.game.ItemResolver.Resolved> items = slots.get(k).items();
-                            cells.add(items.isEmpty() ? new ItemStack(net.minecraft.init.Blocks.BARRIER) : items.get(0).toStack(1));
+                            DataNode listedEntry = k < listed.size() ? listed.get(k) : null;
+                            String oreName = com.levviata.reflibquests.model.OreLists.oreOf(listedEntry);
+                            oreNames.add(oreName);
+                            oreMembers.add(oreName == null ? null : com.levviata.reflibquests.model.OreLists.stacks(oreName));
+                            cells.add(items.isEmpty() ? QuestText.missing(QuestText.entryLabel(listedEntry)) : items.get(0).toStack(1));
                             need[k] = slots.get(k).required();
                         }
                         final boolean perEntry = com.levviata.reflibquests.model.ItemEntries.multi(t.params());
                         final long sig = com.levviata.reflibquests.model.ItemEntries.signature(t.params());
                         act = () -> mc().displayGuiScreen(ValidItemsScreen.forEntries(mc().currentScreen, taskName, cells, tid, submit, need,
-                                k -> perEntry ? ClientQuests.progress().entryProgress(tid, k, sig) : ClientQuests.progress().taskProgress(tid)));
+                                k -> perEntry ? ClientQuests.progress().entryProgress(tid, k, sig) : ClientQuests.progress().taskProgress(tid),
+                                oreNames, oreMembers));
                     } else {
                         act = () -> mc().displayGuiScreen(new ValidItemsScreen(mc().currentScreen, taskName, shown, tid, submit));
                     }

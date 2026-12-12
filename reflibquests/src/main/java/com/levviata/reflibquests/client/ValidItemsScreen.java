@@ -62,6 +62,10 @@ final class ValidItemsScreen extends GuiScreen {
     /** What each Item List entry needs, null in every other window, and what the team has handed in of it so far. */
     private long[] required;
     private java.util.function.IntToLongFunction haveOf;
+    /** In an Item List window: the ore dictionary name of each cell that is an ore entry (null for the others), and its items. */
+    private List<String> cellOreNames;
+    private List<List<ItemStack>> cellOreMembers;
+    private TableTip.Content[] cellOreTips;
 
     ValidItemsScreen(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit) {
         this(parent, title, stacks, taskId, canSubmit, null, null);
@@ -99,6 +103,22 @@ final class ValidItemsScreen extends GuiScreen {
         return screen;
     }
 
+    /**
+     * Like {@link #forEntries}, for a list that holds ore entries: {@code oreNames} has the ore dictionary name of each cell
+     * that is one, null for the others, and {@code oreMembers} the items of that name. An ore cell shows its items one after
+     * the other, and its tooltip lists them.
+     */
+    static ValidItemsScreen forEntries(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit,
+            long[] required, java.util.function.IntToLongFunction haveOf, List<String> oreNames, List<List<ItemStack>> oreMembers) {
+        ValidItemsScreen screen = forEntries(parent, title, stacks, taskId, canSubmit, required, haveOf);
+        if (oreNames.stream().anyMatch(java.util.Objects::nonNull)) {
+            screen.cellOreNames = oreNames;
+            screen.cellOreMembers = oreMembers;
+            screen.cellOreTips = new TableTip.Content[oreNames.size()];
+        }
+        return screen;
+    }
+
     static ValidItemsScreen forCopying(GuiScreen parent, String title, List<ItemStack> stacks, java.util.function.IntConsumer picker) {
         return new ValidItemsScreen(parent, title, stacks, "", false, picker, null);
     }
@@ -126,8 +146,20 @@ final class ValidItemsScreen extends GuiScreen {
         return oreNames != null;
     }
 
+    /** Whether a tooltip with a focus is in use: the ore window, or an Item List window with ore entries. */
+    private boolean tips() {
+        return ore() || cellOreNames != null;
+    }
+
+    private boolean oreCell(int index) {
+        return cellOreNames != null && index >= 0 && cellOreNames.get(index) != null;
+    }
+
     /** The sprite of a cell: the name's items one after the other in an ore window. */
     private ItemStack spriteOf(int index) {
+        if (cellOreNames != null && cellOreNames.get(index) != null) {
+            return OreSelectorScreen.spriteOf(cellOreMembers.get(index), cellOreNames.get(index));
+        }
         if (!ore() || oreMembers.get(index).isEmpty()) {
             return stacks.get(index);
         }
@@ -232,7 +264,14 @@ final class ValidItemsScreen extends GuiScreen {
             float s = ICON / 16f;
             GlStateManager.translate(x + (CELL - ICON) / 2f, y + (CELL - ICON) / 2f, 0);
             GlStateManager.scale(s, s, 1f);
-            itemRender.renderItemAndEffectIntoGUI(spriteOf(i), 0, 0);
+            ItemStack sprite = spriteOf(i);
+            if (QuestText.isMissing(sprite)) {
+                RenderHelper.disableStandardItemLighting();
+                QuestArt.missingno(0, 0, 16);
+                RenderHelper.enableGUIStandardItemLighting();
+            } else {
+                itemRender.renderItemAndEffectIntoGUI(sprite, 0, 0);
+            }
             GlStateManager.popMatrix();
             if (full(i)) {
                 // The mark goes over the sprite, so it is drawn with the lighting off.
@@ -269,6 +308,25 @@ final class ValidItemsScreen extends GuiScreen {
                 tip = oreTips[hoveredIndex];
             }
             oreFocus.draw(fontRenderer, tip, mouseX, mouseY, width, height);
+        } else if (cellOreNames != null && (oreCell(hoveredIndex) || oreFocus.focused())) {
+            TableTip.Content tip = null;
+            if (oreCell(hoveredIndex)) {
+                if (cellOreTips[hoveredIndex] == null) {
+                    cellOreTips[hoveredIndex] = TableTip.ore(cellOreNames.get(hoveredIndex), cellOreMembers.get(hoveredIndex), 14,
+                            "...%d More. Press Shift to Inspect");
+                }
+                long need = required[hoveredIndex];
+                long have = Math.min(need, haveOf.applyAsLong(hoveredIndex));
+                List<String> foot = new java.util.ArrayList<>();
+                foot.add("\u00a72" + have + " / " + need + (full(hoveredIndex) ? " \u2714" : ""));
+                if (canSubmit && !full(hoveredIndex)) {
+                    foot.add("\u00a7eClick to hand in this entry");
+                }
+                TableTip.Content base = cellOreTips[hoveredIndex];
+                tip = new TableTip.Content(base.head(), base.body(), base.entry(), base.rewards(), base.icons(), foot, base.limit(),
+                        base.more(), base.stacks());
+            }
+            oreFocus.draw(fontRenderer, tip, mouseX, mouseY, width, height);
         } else if (hoveredIndex >= 0 && choosing()) {
             drawHoveringText(labels.get(hoveredIndex), mouseX, mouseY);
         } else if (entries() && hoveredIndex >= 0) {
@@ -290,7 +348,7 @@ final class ValidItemsScreen extends GuiScreen {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int button) throws IOException {
-        if (ore() && oreFocus.press(mouseX, mouseY, button)) {
+        if (tips() && oreFocus.press(mouseX, mouseY, button)) {
             return;
         }
         if (button != 0) {
@@ -362,7 +420,7 @@ final class ValidItemsScreen extends GuiScreen {
 
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int button, long timeSinceLastClick) {
-        if (ore() && oreFocus.drag(mouseY)) {
+        if (tips() && oreFocus.drag(mouseY)) {
             return;
         }
         if (barDragging) {
@@ -377,7 +435,7 @@ final class ValidItemsScreen extends GuiScreen {
 
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int state) {
-        if (ore() && oreFocus.release()) {
+        if (tips() && oreFocus.release()) {
             return;
         }
         barDragging = false;
@@ -393,11 +451,11 @@ final class ValidItemsScreen extends GuiScreen {
 
     @Override
     protected void keyTyped(char typed, int keyCode) throws IOException {
-        if (ore() && keyCode == Keyboard.KEY_ESCAPE && oreFocus.focused()) {
+        if (tips() && keyCode == Keyboard.KEY_ESCAPE && oreFocus.focused()) {
             oreFocus.cancel();
             return;
         }
-        if (ore() && oreFocus.key(keyCode)) {
+        if (tips() && oreFocus.key(keyCode)) {
             return;
         }
         if (keyCode == Keyboard.KEY_ESCAPE) {
@@ -427,7 +485,7 @@ final class ValidItemsScreen extends GuiScreen {
     public void handleMouseInput() throws IOException {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        if (wheel != 0 && !(ore() && oreFocus.wheel(wheel))) {
+        if (wheel != 0 && !(tips() && oreFocus.wheel(wheel))) {
             scroll -= Integer.signum(wheel) * com.levviata.reflib.gui.Metrics.WHEEL_STEP;
         }
     }
