@@ -364,18 +364,13 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     }
 
     @Override
-    protected boolean previewIsSlot() {
-        return images || !(fluidMode && selectedFluid != null && fluidTexture(selectedFluid) != null);
-    }
-
-    @Override
     protected void drawPreview(Rect p) {
         if (images) {
             if (selectedImage != null) {
                 drawImage(selectedImage, p.x() + 2, p.y() + 2, 28);
             }
         } else if (fluidMode && selectedFluid != null && fluidTexture(selectedFluid) != null) {
-            drawFluid(mc, selectedFluid, p.x() + 1, p.y() + 1, 30);
+            drawFluid(mc, selectedFluid, p.x() + 2, p.y() + 2, 28);
         } else {
             renderItemBig(p, selectedItem);
         }
