@@ -634,6 +634,10 @@ abstract class SettingsScreen extends GuiScreen {
             Ui.drawTooltip(fr, List.of("§7[⇧ + Enter]"), mouseX, mouseY, vw(), vh());
         } else if (cancel.contains(mouseX, mouseY)) {
             Ui.drawTooltip(fr, List.of("§7[ESC]"), mouseX, mouseY, vw(), vh());
+        } else if (undo.contains(mouseX, mouseY)) {
+            Ui.drawTooltip(fr, List.of("Undo", "§7[Ctrl + Z]"), mouseX, mouseY, vw(), vh());
+        } else if (redo.contains(mouseX, mouseY)) {
+            Ui.drawTooltip(fr, List.of("Redo", "§7[Ctrl + Y]"), mouseX, mouseY, vw(), vh());
         }
     }
 

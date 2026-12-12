@@ -235,12 +235,12 @@ final class TableEdits {
         return true;
     }
 
-    /** Handles Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z for the reward table screens; true when the key was one of them. */
-    static boolean historyKey(int keyCode, boolean ctrl, boolean shift) {
+    /** Handles Ctrl + Z and Ctrl + Y for the reward table screens; true when the key was one of them. */
+    static boolean historyKey(int keyCode, boolean ctrl) {
         if (!ctrl) {
             return false;
         }
-        if (keyCode == org.lwjgl.input.Keyboard.KEY_Y || keyCode == org.lwjgl.input.Keyboard.KEY_Z && shift) {
+        if (keyCode == org.lwjgl.input.Keyboard.KEY_Y) {
             redoLocal();
             return true;
         }

@@ -489,9 +489,9 @@ final class RewardTablesScreen extends GuiScreen {
         hits.add(new Object[] {undo, (Runnable) TableEdits::undoLocal});
         hits.add(new Object[] {redo, (Runnable) TableEdits::redoLocal});
         if (undo.contains(mouseX, mouseY)) {
-            return List.of("Undo", "§7[Ctrl+Z]");
+            return List.of("Undo", "§7[Ctrl + Z]");
         }
-        return redo.contains(mouseX, mouseY) ? List.of("Redo", "§7[Ctrl+Y]") : null;
+        return redo.contains(mouseX, mouseY) ? List.of("Redo", "§7[Ctrl + Y]") : null;
     }
 
     static void drawField(FontRenderer fr, Rect r, TextEditor edit) {
@@ -663,7 +663,7 @@ final class RewardTablesScreen extends GuiScreen {
         if (tableTip.key(keyCode)) {
             return;
         }
-        if (editingId.isEmpty() && TableEdits.historyKey(keyCode, isCtrlKeyDown(), isShiftKeyDown())) {
+        if (editingId.isEmpty() && TableEdits.historyKey(keyCode, isCtrlKeyDown())) {
             return;
         }
         if (!editingId.isEmpty()) {
@@ -1466,7 +1466,7 @@ final class RewardTablesScreen extends GuiScreen {
                 }
                 return;
             }
-            if (field == Field.NONE && TableEdits.historyKey(keyCode, isCtrlKeyDown(), isShiftKeyDown())) {
+            if (field == Field.NONE && TableEdits.historyKey(keyCode, isCtrlKeyDown())) {
                 return;
             }
             if (field != Field.NONE) {
