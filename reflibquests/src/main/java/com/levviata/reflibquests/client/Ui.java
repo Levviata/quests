@@ -464,6 +464,12 @@ final class Ui {
     static void field(Rect r, TextEditor edit, boolean focused, String placeholder) {
         com.levviata.reflib.gui.Palette p = palette();
         com.levviata.reflib.gui.Draw.fieldBox(r, p, focused);
+        fieldText(r, edit, focused, placeholder);
+    }
+
+    /** The text, selection and caret of {@link #field}, for a field that draws its own box. */
+    static void fieldText(Rect r, TextEditor edit, boolean focused, String placeholder) {
+        com.levviata.reflib.gui.Palette p = palette();
         net.minecraft.client.gui.FontRenderer fr = net.minecraft.client.Minecraft.getMinecraft().fontRenderer;
         String text = edit.text();
         int x = r.x() + 4;

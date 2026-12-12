@@ -1170,12 +1170,12 @@ final class RewardTablesScreen extends GuiScreen {
             Rect chance = new Rect(del.x() - 4 - 42, row.y() + 5, 42, 15);
             Ui.closeButton(del, del.contains(mouseX, mouseY) && list.contains(mouseX, mouseY));
             if (field == Field.ENTRY_WEIGHT && editing.equals(rid)) {
-                drawField(fr, chance, edit);
+                drawChanceBox(chance);
+                Ui.fieldText(chance, edit, true, null);
                 fieldRect = clip(chance, list);
             } else {
                 boolean hover = chance.contains(mouseX, mouseY) && list.contains(mouseX, mouseY);
-                Glass.stretch(chance, Glass.pane(Glass.PLAIN), Theme.color(Tok.FIELD_FILL));
-                Ui.outline(chance, Theme.color(Tok.BOX_BORDER));
+                drawChanceBox(chance);
                 if (hover) {
                     com.levviata.reflib.gui.Draw.hoverOverlay(chance);
                 }
@@ -1189,6 +1189,14 @@ final class RewardTablesScreen extends GuiScreen {
                     editEntryWeight(rid);
                 }
             }});
+        }
+
+        /** The sunken box behind an entry's chance: the box border, then a light top and left and a dark bottom and right. */
+        private static void drawChanceBox(Rect r) {
+            Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + r.height(), Theme.color(Tok.WEIGHT_FILL));
+            Ui.outline(r, Theme.color(Tok.BOX_BORDER));
+            Ui.bevel(new Rect(r.x() + 1, r.y() + 1, r.width() - 2, r.height() - 2), Theme.color(Tok.WEIGHT_RIM_LIGHT),
+                    Theme.color(Tok.WEIGHT_RIM_DARK));
         }
 
         private void drawDragged(FontRenderer fr, RewardTable table, int mouseX, int mouseY) {

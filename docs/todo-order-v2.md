@@ -9,7 +9,6 @@ Send a patch per entry. If usage is going to ran out, send the patch.
 When an entry is done, remove their whole row from the document.
 
 ---
-46. change the glass pane of the table edit screen to a total black background with light top left shading and dark bottom right. See JEI interface
 11. when copying a task, the context menu of the task does not show an option to paste it, neither does the context menu of the quest book (right click empty space on the quest book) show any option to paste. *(was #17)*
 10. rewards can't be copied or pasted, make them be able to be copied and pasted *(was #18)*
 9. children linked quests cannot be moved. note: the children have their own position. the father's position is not moved when a children is moved *(was #19)*
