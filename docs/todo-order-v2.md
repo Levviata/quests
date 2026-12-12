@@ -8,21 +8,7 @@ Send a patch per entry. If usage is going to ran out, send the patch.
 
 ---
 
-43. "Take a Copy of the Item" should be "Copy this Task" *(was #16)*
-42. the title of the valid items menu should be "Valid Items" not "Item that works for [...]". *(was #25)*
-41. pin and unpin tooltip of the chapter panel is incorrect. the tooltip should be "Pin" and "Unpin" like the quest panel's pin button *(was #9)*
-40. remove the "" in the entity type value in the kill task *(was #31)*
-39. empty reward tables should have the title of "Empty table" instead of "Any of these items" *(was #27)*
-38. Edit File menu's accept and cancel button doesnt have any hover tooltip *(was #35)*
-37. make the valid items menu have a minimum width to contain the title and the buttons. *(was #24)*
-36. the quest icon of a Forge energy task is the old redstone block icon, it should use the new icon *(was #23)*
-35. the Convert to Ore Dictionary option needs to be below the title -> section -> here, right now its inside the group of the title. *(was #4)*
-34. even out the padding of the Paste Quest and Paste Quest Link plus the sectioner that the context menu has when those options are available. *(was #20)*
-33. single item task entries cannot be converted to ore dictionary because the Convert to Ore Dictionary option is not available in their context menu *(was #8)*
-32. the gradle.properties is missing the semVer/version for some odd reason. Who knows where "v0.0.1" comes from... Comes from cleanroom gradle, fix version *(was build and releases)*
-31. make the location task take the player's current dimension on creation *(was #26)*
 30. the info box icon should be filled with a blue hue and it's rims should be a darker blue, get the tonals from the info box's info icon, the tonals should be distinct enough to be seen from low resolution *(was #7)*
-29. make the header text "None" of the image selector use the same header as the text. also make the preview box dissapear when nothing is selected *(was #33)*
 28. make the fluid selector preview box have a inventory styled box (check out the item selector, i want the preview box like that) *(was #29)*
 27. in the Item Data menu, change the copy behaviour of: ID, copy will give "modid:itemid" instead of "ID: modid:itemid"; Count, on copy will give the count number only; Metadata, on copy will only give the metadata number; Display Name, on copy it will only give the string; NBT, will give the nbt only; capabiltiies, on copy will only give the capabilities. make the Copy button follow the new behaviour as well, give the player valid item data so that they are able to copy and paste into the /give command *(was #34)*
 26. When setting the custom title of a reward table the custom title doesnt override the table's title, making the custom title useless. *(was #15)*
