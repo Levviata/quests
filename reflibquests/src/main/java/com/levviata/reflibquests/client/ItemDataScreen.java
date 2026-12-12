@@ -20,7 +20,7 @@ import org.lwjgl.input.Keyboard;
 import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.model.ItemCaps;
 
-/** Everything the item selector's preview holds: id, count, metadata, display name, NBT and capabilities. Read only; Copy puts it on the clipboard. */
+/** Everything the item selector's preview holds: id, count, metadata, display name, NBT and capabilities. Read only; a click on a row copies its value, Copy puts the item as a /give string on the clipboard. */
 @SideOnly(Side.CLIENT)
 final class ItemDataScreen extends GuiScreen {
 
@@ -28,7 +28,10 @@ final class ItemDataScreen extends GuiScreen {
     private static final int PAD = 8;
 
     private final GuiScreen parent;
-    private final List<String> plain = new ArrayList<>();
+    /** For each row, the bare value a click on it copies, or null when the row has none. */
+    private final List<String> copies = new ArrayList<>();
+    /** What the Copy button copies: the item as /give takes it. */
+    private final String giveString;
     private final List<String> shown = new ArrayList<>();
     private List<String> wrapped = List.of();
     /** For each wrapped line, the number of the row it belongs to, so a click on any line of a row copies that row. */
@@ -43,16 +46,24 @@ final class ItemDataScreen extends GuiScreen {
         NBTTagCompound tag = stack.hasTagCompound() ? stack.getTagCompound().copy() : new NBTTagCompound();
         NBTTagCompound caps = tag.hasKey(ItemCaps.KEY) ? tag.getCompoundTag(ItemCaps.KEY) : null;
         tag.removeTag(ItemCaps.KEY);
-        row("ID", String.valueOf(stack.getItem().getRegistryName()));
-        row("Count", String.valueOf(count));
-        row("Metadata", String.valueOf(stack.getMetadata()));
-        row("Display Name", stack.hasDisplayName() ? stack.getDisplayName() : "none");
-        row("NBT", tag.isEmpty() ? "none" : tag.toString());
-        row("Capabilities", caps == null || caps.isEmpty() ? "none" : caps.toString());
+        String id = String.valueOf(stack.getItem().getRegistryName());
+        String nbt = tag.isEmpty() ? "none" : tag.toString();
+        row("ID", id, id);
+        row("Count", String.valueOf(count), String.valueOf(count));
+        row("Metadata", String.valueOf(stack.getMetadata()), String.valueOf(stack.getMetadata()));
+        String name = stack.hasDisplayName() ? stack.getDisplayName() : "none";
+        row("Display Name", name, stack.hasDisplayName() ? name : null);
+        row("NBT", nbt, tag.isEmpty() ? null : nbt);
+        String capsText = caps == null || caps.isEmpty() ? "none" : caps.toString();
+        row("Capabilities", capsText, caps == null || caps.isEmpty() ? null : capsText);
+        // The string /give takes in 1.12.2: item, amount, data value, then the NBT tag. The capabilities live under the
+        // mod's own key and are not part of what /give reads, so they stay out of it.
+        giveString = id + " " + count + " " + stack.getMetadata() + (tag.isEmpty() ? "" : " " + tag);
     }
 
-    private void row(String label, String value) {
-        plain.add(label + ": " + value);
+    /** One row: the label and value as shown, and the bare value a click on the row copies, or null when the row has no value and a click copies nothing. */
+    private void row(String label, String value, String copy) {
+        copies.add(copy);
         shown.add("\u00a77" + label + ": \u00a7f" + value);
     }
 
@@ -151,9 +162,11 @@ final class ItemDataScreen extends GuiScreen {
         }
         int row = rowAt(win, mouseX, mouseY);
         if (copyR(win).contains(mouseX, mouseY)) {
-            copied(String.join("\n", plain));
+            copied(giveString);
         } else if (row >= 0) {
-            copied(plain.get(row));
+            if (copies.get(row) != null) {
+                copied(copies.get(row));
+            }
         } else if (closeR(win).contains(mouseX, mouseY) || !win.contains(mouseX, mouseY)) {
             mc.displayGuiScreen(parent);
         }

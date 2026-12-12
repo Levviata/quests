@@ -3349,7 +3349,8 @@ final class QuestBookWidget extends Widget {
     }
 
     private static TableTip.Content tableTip(RewardTable table, Reward rw) {
-        String head = table.title.isEmpty() ? QuestText.reward(rw) : RichText.toRainbowAware(table.title);
+        String custom = rw.params().getString("title", "");
+        String head = !custom.isEmpty() ? RichText.toRainbowAware(custom) : table.title.isEmpty() ? QuestText.reward(rw) : RichText.toRainbowAware(table.title);
         return TableTip.content(table, head, 14, "...%d More. Press Shift to Inspect");
     }
 
