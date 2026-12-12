@@ -173,7 +173,7 @@ final class ItemListScreen extends GuiScreen {
         if (over) {
             com.levviata.reflib.gui.Draw.hoverOverlay(row);
         }
-        Ui.separator(new Rect(row.x(), row.y() + row.height(), row.width(), 1));
+        Ui.entryLine(row.x(), row.y() + row.height(), row.width());
         ItemStack icon = stackOf(entry);
         RenderHelper.enableGUIStandardItemLighting();
         GlStateManager.pushMatrix();

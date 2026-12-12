@@ -9,11 +9,13 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.IntConsumer;
 
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.RenderHelper;
+import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
@@ -25,6 +27,8 @@ import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.model.Definitions.Chapter;
 import com.levviata.reflibquests.model.Definitions.Quest;
 import com.levviata.reflibquests.model.Definitions.Reward;
+import com.levviata.reflibquests.model.Definitions.RewardTable;
+import com.levviata.reflibquests.model.Definitions.WeightedReward;
 import com.levviata.reflibquests.model.ProgressEngine;
 import com.levviata.reflibquests.model.QuestBook;
 import com.levviata.reflibquests.model.TeamProgress;
@@ -36,7 +40,7 @@ final class RewardsScreen extends GuiScreen {
 
     private static final int ROW = 14;
 
-    private record Entry(Chapter chapter, Quest quest, List<Reward> rewards, boolean needsChoice) {}
+    private record Entry(Chapter chapter, Quest quest, List<Reward> rewards, List<Reward> choices) {}
 
     private final GuiScreen parent;
     private final List<Entry> entries = new ArrayList<>();
@@ -77,18 +81,18 @@ final class RewardsScreen extends GuiScreen {
                     continue;
                 }
                 List<Reward> ready = new ArrayList<>();
-                boolean choice = false;
+                List<Reward> choices = new ArrayList<>();
                 for (Reward r : q.rewards) {
                     if (engine.canClaim(p, me, r) && QuestText.grantable(book, r, 0)) {
                         if (r.type().equals("choice")) {
-                            choice = true;
+                            choices.add(r);
                         } else {
                             ready.add(r);
                         }
                     }
                 }
-                if (!ready.isEmpty() || choice) {
-                    entries.add(new Entry(c, q, ready, choice));
+                if (!ready.isEmpty() || !choices.isEmpty()) {
+                    entries.add(new Entry(c, q, ready, choices));
                 }
             }
         }
@@ -148,7 +152,7 @@ final class RewardsScreen extends GuiScreen {
                 Gui.drawRect(line.x(), line.y(), line.x() + line.width(), line.y() + line.height(), 0x33FFFFFF);
             }
             int iconRight = line.x() + line.width() - 4;
-            if (e.needsChoice()) {
+            if (!e.choices().isEmpty()) {
                 fr.drawString("choose", iconRight - fr.getStringWidth("choose"), y + 3, 0xFFAA00);
                 iconRight -= fr.getStringWidth("choose") + 4;
             }
@@ -216,9 +220,46 @@ final class RewardsScreen extends GuiScreen {
         for (Reward r : e.rewards()) {
             QuestNet.claim(r.id(), -1);
         }
-        if (e.needsChoice()) {
-            mc.displayGuiScreen(parent);
+        chooseNext(e.quest(), e.choices(), 0);
+    }
+
+    /**
+     * Opens the window of each choice reward in turn, starting at {@code from}. Claiming one opens the next; Back or Esc
+     * returns here and leaves the rest unclaimed.
+     */
+    private void chooseNext(Quest q, List<Reward> choices, int from) {
+        QuestBook book = ClientQuests.book();
+        if (book == null) {
+            return;
         }
+        for (int i = from; i < choices.size(); i++) {
+            String id = choices.get(i).id();
+            int next = i + 1;
+            ValidItemsScreen window = choiceWindow(this, book, q, choices.get(i), index -> {
+                QuestNet.claim(id, index);
+                chooseNext(q, choices, next);
+            });
+            if (window != null) {
+                mc.displayGuiScreen(window);
+                return;
+            }
+        }
+    }
+
+    /** The window that offers the entries of a choice reward, or null when its table has none. */
+    static ValidItemsScreen choiceWindow(GuiScreen parent, QuestBook book, Quest q, Reward rw, IntConsumer picker) {
+        RewardTable table = book.tables().get(QuestText.tableId(rw));
+        if (table == null || table.entries.isEmpty()) {
+            return null;
+        }
+        List<ItemStack> icons = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (WeightedReward wr : table.entries) {
+            ItemStack icon = rewardIcon(wr.reward());
+            icons.add(icon == null || icon.isEmpty() ? new ItemStack(Blocks.CHEST) : icon);
+            labels.add(QuestText.reward(wr.reward()));
+        }
+        return ValidItemsScreen.forChoosing(parent, QuestText.title(q), icons, labels, picker);
     }
 
     private void claimXp() {

@@ -132,6 +132,8 @@ final class QuestText {
         switch (r.type()) {
             case "item":
                 return !setOf(r.params().get("item")).isEmpty();
+            case "gamestage":
+                return com.levviata.reflibquests.game.Stages.available();
             case "random":
             case "loot":
             case "all_table":

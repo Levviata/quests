@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
@@ -715,9 +716,23 @@ final class QuestBookWidget extends Widget {
         }
     }
 
-    private record MenuItem(String label, String shortcut, String icon, boolean separator, Runnable action, List<String> tip) {
+    /** {@code options}, when not null, builds the submenu a Quick Edit row opens. */
+    private record MenuItem(String label, String shortcut, String icon, boolean separator, Runnable action, List<String> tip,
+            Supplier<List<MenuItem>> options) {
+        MenuItem(String label, String shortcut, String icon, boolean separator, Runnable action, List<String> tip) {
+            this(label, shortcut, icon, separator, action, tip, null);
+        }
+
         MenuItem(String label, String shortcut, String icon, boolean separator, Runnable action) {
             this(label, shortcut, icon, separator, action, List.of());
+        }
+
+        static MenuItem submenu(String label, Supplier<List<MenuItem>> options) {
+            return new MenuItem(label, "", "settings", false, () -> { }, List.of(), options);
+        }
+
+        MenuItem withSeparator() {
+            return new MenuItem(label, shortcut, icon, true, action, tip, options);
         }
 
         MenuItem(String label, Runnable action) {
@@ -728,6 +743,11 @@ final class QuestBookWidget extends Widget {
     private static List<MenuItem> menu = List.of();
     private static int menuX;
     private static int menuY;
+    /** The open Quick Edit menu, which stays open after a pick; only valid while it is {@link #menu}. */
+    private static List<MenuItem> quickMenu = List.of();
+    private static Supplier<List<MenuItem>> quickSource;
+    /** The book version {@link #quickMenu} was built from. */
+    private static int quickVersion;
     /** The menu row the keyboard has highlighted; only valid while {@link #menuCursorFor} is the open menu. */
     private static int menuCursor = -1;
     private static List<MenuItem> menuCursorFor = List.of();
@@ -1569,9 +1589,9 @@ final class QuestBookWidget extends Widget {
                             askText("Chapter Group", group.title, 120, name -> send("rename_group", args("id", gid, "title", name)));
                         }
                     }),
-                    new MenuItem("Quick Edit Properties...", "", "settings", false, () -> openMenu(lastMouseX, lastMouseY,
-                            new MenuItem("\"" + RichText.stripCodes(group.title) + "\"", "", "", false, null),
-                            new MenuItem("Hold in Chapter...", "", "", true, () -> chooseHoldingChapter(gid)))),
+                    new MenuItem("Quick Edit Properties...", "", "settings", false, () -> openQuick(lastMouseX, lastMouseY, () -> List.of(
+                            menuHeader(RichText.stripCodes(group.title)),
+                            MenuItem.submenu("Hold in Chapter...", () -> holdingChapterRows(gid)).withSeparator()))),
                     new MenuItem("Delete", "", "lib:remove", false, () -> send("delete_group", args("id", gid))),
                     new MenuItem("Complete Instantly", "", "lib:check", false, () -> {
                         QuestBook gb = ClientQuests.book();
@@ -1649,10 +1669,10 @@ final class QuestBookWidget extends Widget {
                         name -> send("create_group", args("title", name, "id", RewardTablesScreen.newId()))))));
     }
 
-    private void chooseHoldingChapter(String groupId) {
+    private List<MenuItem> holdingChapterRows(String groupId) {
         QuestBook book = ClientQuests.book();
         if (book == null) {
-            return;
+            return null;
         }
         List<MenuItem> items = new ArrayList<>();
         items.add(new MenuItem("(no chapter)", "", "", false, () -> send("set_group_chapter", args("id", groupId, "chapter", ""))));
@@ -1664,9 +1684,7 @@ final class QuestBookWidget extends Widget {
             items.add(new MenuItem(RichText.stripCodes(c.title.isEmpty() ? c.id : c.title), "", "", false,
                     () -> send("set_group_chapter", args("id", groupId, "chapter", cid))));
         }
-        menu = items;
-        menuX = lastMouseX;
-        menuY = lastMouseY;
+        return items;
     }
 
     private void chooseGroup(String chapterId) {
@@ -4419,29 +4437,102 @@ final class QuestBookWidget extends Widget {
     }
 
     private MenuItem quickChoice(Quest q, String label, String key, List<String> labels, List<String> values, String current) {
-        return new MenuItem(label, "", "settings", false, () -> {
-            List<MenuItem> options = new ArrayList<>();
-            options.add(new MenuItem(label, "", "", false, null));
-            for (int i = 0; i < labels.size(); i++) {
-                final String value = values.get(i);
-                options.add(new MenuItem(labels.get(i), "", value.equalsIgnoreCase(current) ? "lib:check" : "", i == 0,
-                        () -> send("set_prop", args("id", q.id, "key", key, "value", value))));
+        return MenuItem.submenu(label, () -> optionRows(label, "set_prop", q.id, key, labels, values, current));
+    }
+
+    /** The rows of a Quick Edit submenu, with the current value checked. */
+    private static List<MenuItem> optionRows(String label, String op, String id, String key, List<String> labels, List<String> values,
+            String current) {
+        List<MenuItem> options = new ArrayList<>();
+        options.add(menuHeader(label));
+        for (int i = 0; i < labels.size(); i++) {
+            final String value = values.get(i);
+            options.add(new MenuItem(labels.get(i), "", value.equalsIgnoreCase(current) ? "lib:check" : "", i == 0,
+                    () -> send(op, args("id", id, "key", key, "value", value))));
+        }
+        return options;
+    }
+
+    /** Opens a Quick Edit menu. {@code source} builds its rows again after each change, and returns null once its subject is gone. */
+    private static void openQuick(int x, int y, Supplier<List<MenuItem>> source) {
+        List<MenuItem> items = source.get();
+        if (items == null) {
+            return;
+        }
+        quickSource = source;
+        quickVersion = ClientQuests.bookVersion();
+        quickMenu = items;
+        menu = items;
+        menuX = x;
+        menuY = y;
+    }
+
+    /** Runs a picked row. A Quick Edit menu is put back afterwards; a row with a submenu opens it. */
+    private void runMenuItem(List<MenuItem> open, MenuItem m) {
+        boolean quick = open == quickMenu;
+        if (quick && m.options() != null) {
+            Supplier<List<MenuItem>> parent = quickSource;
+            String label = m.label();
+            openQuick(lastMouseX, lastMouseY, () -> {
+                List<MenuItem> rows = parent.get();
+                if (rows != null) {
+                    for (MenuItem row : rows) {
+                        if (row.options() != null && row.label().equals(label)) {
+                            return row.options().get();
+                        }
+                    }
+                }
+                return null;
+            });
+            return;
+        }
+        m.action().run();
+        if (quick && menu.isEmpty()) {
+            menu = open;
+        }
+    }
+
+    /** Builds the open Quick Edit menu again once the book changes, keeping its glass panes and highlighted row. */
+    private void refreshQuickMenu() {
+        if (menu.isEmpty() || menu != quickMenu || quickVersion == ClientQuests.bookVersion()) {
+            return;
+        }
+        quickVersion = ClientQuests.bookVersion();
+        List<MenuItem> items = quickSource.get();
+        if (items == null) {
+            menu = List.of();
+            return;
+        }
+        if (items.size() == menu.size()) {
+            if (menuGlassFor == menu) {
+                menuGlassFor = items;
             }
-            menu = options;
-            menuX = lastMouseX;
-            menuY = lastMouseY;
-        });
+            if (menuCursorFor == menu) {
+                menuCursorFor = items;
+            }
+        }
+        quickMenu = items;
+        menu = items;
     }
 
     private MenuItem quickTri(Quest q, String label, String key, Tristate now) {
         return quickChoice(q, label, key, TRI_LABELS, TRI_VALUES, now.name().toLowerCase(java.util.Locale.ROOT));
     }
 
-    private void quickProperties(Quest q, int x, int y) {
+    private void quickProperties(Quest target, int x, int y) {
+        String id = target.id;
+        openQuick(x, y, () -> {
+            QuestBook book = ClientQuests.book();
+            Quest now = book == null ? null : book.quest(id);
+            return now == null ? null : questRows(now);
+        });
+    }
+
+    private List<MenuItem> questRows(Quest q) {
         List<MenuItem> items = new ArrayList<>();
         items.add(new MenuItem(RichText.stripCodes(QuestText.titlePlain(q)), "", "", false, null));
         MenuItem first = quickSwitch(q, "Disable Completion Toast", "disable_toast", q.disableToast);
-        items.add(new MenuItem(first.label(), "", first.icon(), true, first.action()));
+        items.add(first.withSeparator());
         items.add(quickChoice(q, "Shape", "shape", SHAPE_LABELS_Q, SHAPE_VALUES_Q, q.shape.isEmpty() || q.shape.equals("default") ? "" : q.shape));
         List<String> presetLabels = new ArrayList<>();
         presetLabels.add("None");
@@ -4468,9 +4559,7 @@ final class QuestBookWidget extends Widget {
         items.add(quickChoice(q, "Progression Mode", "progression_mode", List.of("Default", "Linear", "Flexible"),
                 List.of("DEFAULT", "LINEAR", "FLEXIBLE"), q.progressionMode.name()));
         items.add(quickTri(q, "Sequential Task Completion", "sequential", q.requireSequentialTasks));
-        menu = items;
-        menuX = x;
-        menuY = y;
+        return items;
     }
 
     private static MenuItem menuHeader(String text) {
@@ -4591,21 +4680,19 @@ final class QuestBookWidget extends Widget {
     }
 
     private MenuItem quickList(String label, String sendOp, String id, String key, List<String> labels, List<String> values, String current) {
-        return new MenuItem(label, "", "settings", false, () -> {
-            List<MenuItem> options = new ArrayList<>();
-            options.add(new MenuItem(label, "", "", false, null));
-            for (int i = 0; i < labels.size(); i++) {
-                final String value = values.get(i);
-                options.add(new MenuItem(labels.get(i), "", value.equalsIgnoreCase(current) ? "lib:check" : "", i == 0,
-                        () -> send(sendOp, args("id", id, "key", key, "value", value))));
-            }
-            menu = options;
-            menuX = lastMouseX;
-            menuY = lastMouseY;
+        return MenuItem.submenu(label, () -> optionRows(label, sendOp, id, key, labels, values, current));
+    }
+
+    private void quickTask(Quest q, Task task) {
+        String id = task.id();
+        openQuick(lastMouseX, lastMouseY, () -> {
+            QuestBook book = ClientQuests.book();
+            Task now = book == null ? null : book.task(id);
+            return now == null ? null : taskRows(now);
         });
     }
 
-    private void quickTask(Quest q, Task t) {
+    private List<MenuItem> taskRows(Task t) {
         List<MenuItem> items = new ArrayList<>();
         items.add(menuHeader(RichText.stripCodes(QuestText.taskTitle(t))));
         boolean toastOff = t.params().getBool("disable_toast", false);
@@ -4631,9 +4718,7 @@ final class QuestBookWidget extends Widget {
             items.add(quickList("Consume Items", "set_task_prop", t.id(), "consume_items", TRI_LABELS, TRI_VALUES, triOf(t, "consume_items")));
             items.add(quickList("Only Detect From Crafting", "set_task_prop", t.id(), "only_from_crafting", TRI_LABELS, TRI_VALUES, triOf(t, "only_from_crafting")));
         }
-        menu = items;
-        menuX = lastMouseX;
-        menuY = lastMouseY;
+        return items;
     }
 
     private static String triOf(Task t, String key) {
@@ -4646,12 +4731,29 @@ final class QuestBookWidget extends Widget {
                 () -> send("set_reward_prop", args("id", rw.id(), "key", key, "value", String.valueOf(!on))));
     }
 
-    private void quickReward(Reward rw) {
+    private void quickReward(Reward reward) {
+        String id = reward.id();
+        openQuick(lastMouseX, lastMouseY, () -> {
+            QuestBook book = ClientQuests.book();
+            if (book != null) {
+                for (Quest q : book.allQuests()) {
+                    for (Reward now : q.rewards) {
+                        if (now.id().equals(id)) {
+                            return rewardRows(now);
+                        }
+                    }
+                }
+            }
+            return null;
+        });
+    }
+
+    private List<MenuItem> rewardRows(Reward rw) {
         List<MenuItem> items = new ArrayList<>();
         items.add(menuHeader(RichText.stripCodes(QuestText.reward(rw))));
         String team = !rw.params().has("team_reward") ? "default" : rw.params().getBool("team_reward", false) ? "true" : "false";
         MenuItem first = quickList("Per-Team Reward", "set_reward_prop", rw.id(), "team_reward", TRI_LABELS, TRI_VALUES, team);
-        items.add(new MenuItem(first.label(), "", first.icon(), true, first.action()));
+        items.add(first.withSeparator());
         List<String> labels = List.of("Default", "Disabled", "Enabled", "Enabled, No Toast", "Enabled, Invisible");
         List<String> values = List.of("default", "disabled", "enabled", "no_toast", "invisible");
         items.add(quickList("Auto-claim", "set_reward_prop", rw.id(), "auto", labels, values, rw.params().getString("auto", "default")));
@@ -4659,9 +4761,7 @@ final class QuestBookWidget extends Widget {
         items.add(rewardSwitch(rw, "Ignore reward blocking", "ignore_reward_blocking", false));
         items.add(rewardSwitch(rw, "No Blur on Reward Screen", "disable_reward_screen_blur", false));
         items.add(rewardSwitch(rw, "Only One", "only_one", false));
-        menu = items;
-        menuX = lastMouseX;
-        menuY = lastMouseY;
+        return items;
     }
 
     private static final Map<String, Object[]> CHAPTER_ICON_CACHE = new HashMap<>();
@@ -4758,11 +4858,20 @@ final class QuestBookWidget extends Widget {
                 () -> send("set_chapter_prop", args("id", c.id, "key", key, "value", String.valueOf(!on))));
     }
 
-    private void quickChapter(Chapter c) {
+    private void quickChapter(Chapter chapter) {
+        String id = chapter.id;
+        openQuick(lastMouseX, lastMouseY, () -> {
+            QuestBook book = ClientQuests.book();
+            Chapter now = book == null ? null : book.chapter(id);
+            return now == null ? null : chapterRows(now);
+        });
+    }
+
+    private List<MenuItem> chapterRows(Chapter c) {
         List<MenuItem> items = new ArrayList<>();
         items.add(menuHeader(RichText.stripCodes(c.title.isEmpty() ? c.id : c.title)));
         MenuItem first = chapterSwitch(c, "Disable Completion Toast", "disable_toast", c.disableToast);
-        items.add(new MenuItem(first.label(), "", first.icon(), true, first.action()));
+        items.add(first.withSeparator());
         items.add(chapterList(c, "Default Quest Shape", "shape", SHAPE_LABELS_Q, SHAPE_VALUES_Q,
                 c.defaultQuestShape.equals("default") ? "" : c.defaultQuestShape));
         items.add(chapterSwitch(c, "Always Invisible", "always_invisible", c.alwaysInvisible));
@@ -4777,24 +4886,11 @@ final class QuestBookWidget extends Widget {
         items.add(chapterList(c, "Item Tasks Consume Items by Default", "consume_items", TRI_LABELS, TRI_VALUES,
                 c.defaultConsumeItems.name().toLowerCase(java.util.Locale.ROOT)));
         items.add(chapterSwitch(c, "Sequential Task Completion", "sequential", c.requireSequentialTasks));
-        menu = items;
-        menuX = lastMouseX;
-        menuY = lastMouseY;
+        return items;
     }
 
     private MenuItem chapterList(Chapter c, String label, String key, List<String> labels, List<String> values, String current) {
-        return new MenuItem(label, "", "settings", false, () -> {
-            List<MenuItem> options = new ArrayList<>();
-            options.add(menuHeader(label));
-            for (int i = 0; i < labels.size(); i++) {
-                final String value = values.get(i);
-                options.add(new MenuItem(labels.get(i), "", value.equalsIgnoreCase(current) ? "lib:check" : "", i == 0,
-                        () -> send("set_chapter_prop", args("id", c.id, "key", key, "value", value))));
-            }
-            menu = options;
-            menuX = lastMouseX;
-            menuY = lastMouseY;
-        });
+        return MenuItem.submenu(label, () -> optionRows(label, "set_chapter_prop", c.id, key, labels, values, current));
     }
 
     private void questMenu(Quest target, int x, int y) {
@@ -4847,6 +4943,12 @@ final class QuestBookWidget extends Widget {
 
     private static MenuItem typeItem(String label, String icon, Runnable action) {
         return new MenuItem(label, "", icon, false, action);
+    }
+
+    /** The Stage row of the add menus: greyed out, and doing nothing, without Game Stages. */
+    private static MenuItem stageItem(Runnable action) {
+        return com.levviata.reflibquests.game.Stages.available() ? typeItem("Stage", "lib:controller", action)
+                : typeItem("Stage", "lib:controller@off", () -> { });
     }
 
     private static void askNumber(String title, int initial, java.util.function.IntConsumer created) {
@@ -4906,7 +5008,7 @@ final class QuestBookWidget extends Widget {
             typeItem("Observation", "item:painting", () -> add.accept(args("type", "observation", "params", args("observation_type", "block", "to_observe", "minecraft:stone", "timer", 0)))),
             typeItem("Visit Biome", "item:sapling", () -> add.accept(args("type", "biome", "params", args("biome", "minecraft:plains")))),
             typeItem("Find Structure", "item:paper", () -> add.accept(args("type", "structure", "params", args("structure", "minecraft:village")))),
-            typeItem("Stage", "lib:controller", () -> askText("Stage", "",
+            stageItem(() -> askText("Stage", "",
                     s -> add.accept(args("type", "gamestage", "params", args("stage", s))))),
             typeItem("Fluid", "task:tank", () -> mc().displayGuiScreen(SelectorScreen.fluids(mc().currentScreen, true,
                     (name, amount, nbt) -> add.accept(args("type", "fluid", "params", args("fluid", fluidSpec(name, amount, nbt))))))),
@@ -4931,7 +5033,7 @@ final class QuestBookWidget extends Widget {
                     n -> sendAdd("add_reward", args("id", owner, "type", "xp_levels", "params", args("xp_levels", n))))),
             typeItem("Advancement", "item:wheat", () -> sendAdd("add_reward", args("id", owner, "type", "advancement", "params", args("advancement", "minecraft:story/root")))),
             typeItem("Toast", "item:sign", () -> sendAdd("add_reward", args("id", owner, "type", "toast", "params", args("description", "Well done!")))),
-            typeItem("Stage", "lib:controller", () -> askText("Stage", "",
+            stageItem(() -> askText("Stage", "",
                     s -> sendAdd("add_reward", args("id", owner, "type", "gamestage", "params", args("stage", s))))),
         };
     }
@@ -5000,6 +5102,7 @@ final class QuestBookWidget extends Widget {
     private final Glass.Pick menuPane = new Glass.Pick();
 
     private void drawMenu(FontRenderer fr, int mouseX, int mouseY) {
+        refreshQuickMenu();
         if (menu.isEmpty()) {
             return;
         }
@@ -5377,20 +5480,11 @@ final class QuestBookWidget extends Widget {
     /** The buttons of a choice reward, by weight group and then the groupless entries. Returns where they end. */
     /** Opens the window that offers the entries of a choice reward: one is selected and then claimed. */
     private void openChoice(QuestBook book, Quest q, Reward rw) {
-        RewardTable table = book.tables().get(QuestText.tableId(rw));
-        if (table == null || table.entries.isEmpty()) {
-            return;
-        }
-        List<ItemStack> icons = new ArrayList<>();
-        List<String> labels = new ArrayList<>();
-        for (WeightedReward wr : table.entries) {
-            ItemStack icon = RewardsScreen.rewardIcon(wr.reward());
-            icons.add(icon == null || icon.isEmpty() ? new ItemStack(net.minecraft.init.Blocks.CHEST) : icon);
-            labels.add(QuestText.reward(wr.reward()));
-        }
         final String owner = rw.id();
-        mc().displayGuiScreen(ValidItemsScreen.forChoosing(mc().currentScreen, QuestText.title(q), icons, labels,
-                index -> QuestNet.claim(owner, index)));
+        ValidItemsScreen window = RewardsScreen.choiceWindow(mc().currentScreen, book, q, rw, index -> QuestNet.claim(owner, index));
+        if (window != null) {
+            mc().displayGuiScreen(window);
+        }
     }
 
     private int choiceButtons(FontRenderer fr, int x, int y, RewardTable table, String prefix, java.util.function.IntConsumer claim) {
@@ -5597,6 +5691,10 @@ final class QuestBookWidget extends Widget {
             List<MenuItem> open = menu;
             menu = List.of();
             Rect box = menuRect(open);
+            if (open == quickMenu && box.contains(mouseX, mouseY)) {
+                // Only a click outside, or Esc, closes a Quick Edit menu.
+                menu = open;
+            }
             if (box.contains(mouseX, mouseY) && button == 0) {
                 int y = box.y() + MENU_TOP;
                 for (MenuItem m : open) {
@@ -5606,7 +5704,8 @@ final class QuestBookWidget extends Widget {
                             if (!m.icon().endsWith("@off")) {
                                 playClick();
                             }
-                            m.action().run();
+                            menu = List.of();
+                            runMenuItem(open, m);
                         }
                         break;
                     }
@@ -6342,10 +6441,11 @@ final class QuestBookWidget extends Widget {
         }
         if (!menu.isEmpty() && (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER)
                 && menuCursorFor == menu && menuCursor >= 0 && menuCursor < menu.size()) {
-            MenuItem chosen = menu.get(menuCursor);
+            List<MenuItem> open = menu;
+            MenuItem chosen = open.get(menuCursor);
             menu = List.of();
             playClick();
-            chosen.action().run();
+            runMenuItem(open, chosen);
             return true;
         }
         if (!imgMode.isEmpty()) {

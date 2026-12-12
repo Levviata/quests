@@ -156,7 +156,7 @@ public final class TaskTracker {
                 case "gamestage": {
 
                     String stage = t.params().getString("stage", "");
-                    if (!stage.isEmpty() && player.getTags().contains(stage)) {
+                    if (!stage.isEmpty() && Stages.has(player, stage)) {
                         quests.setTaskProgress(player, t, 1);
                     }
                     break;

@@ -95,12 +95,7 @@ public final class RewardGranter {
                 if (stage.isEmpty()) {
                     return Result.FAILED;
                 }
-                if (p.getBool("remove", false)) {
-                    player.removeTag(stage);
-                } else {
-                    player.addTag(stage);
-                }
-                return Result.GRANTED;
+                return Stages.set(player, stage, p.getBool("remove", false)) ? Result.GRANTED : Result.FAILED;
             }
             case "custom":
                 return Result.GRANTED;

@@ -1040,6 +1040,16 @@ final class Ui {
         Gui.drawRect(r.x() + 1, r.y() + 1, r.x() + r.width() - 1, r.y() + r.height() - 1, chromed(Tok.SEPARATOR_FILL));
     }
 
+    /** The 1 pixel line under a list entry: the entry line texture, or a flat line without one. */
+    static void entryLine(int x, int y, int width) {
+        ResourceLocation tex = Theme.texture(Tok.ENTRY_LINE_TEXTURE);
+        if (tex != null) {
+            QuestArt.tile(tex, x, y, width, 1, 16, Theme.color(Tok.SEPARATOR_TINT));
+            return;
+        }
+        Gui.drawRect(x, y, x + width, y + 1, Theme.chrome(0xFF3A3F4B));
+    }
+
     /** A 1 pixel frame inside {@code r}: {@code light} on the top and left, {@code dark} on the bottom and right. */
     static void bevel(Rect r, int light, int dark) {
         Gui.drawRect(r.x(), r.y(), r.x() + r.width(), r.y() + 1, light);

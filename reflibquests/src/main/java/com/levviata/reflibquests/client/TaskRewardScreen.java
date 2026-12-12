@@ -341,9 +341,9 @@ final class TaskRewardScreen extends SettingsScreen {
             extra.put("stage", p.getString("stage", ""));
             extra.put("team_stage", p.getBool("team_stage", false) ? "true" : "false");
             initialExtra.putAll(extra);
-            text("Stage", () -> extra.get("stage"), v -> extra.put("stage", v)).tip("Stage the player needs. Here it's a player tag (/scoreboard players tag <player> add <stage>).");
+            text("Stage", () -> extra.get("stage"), v -> extra.put("stage", v)).tip("Game Stages stage the player needs.");
             choice("Team Stage", List.of("false", "true"), () -> extra.get("team_stage"), v -> extra.put("team_stage", v))
-                    .tip("Only kept for newer files. 1.12.2 checks the player's own tags.");
+                    .tip("Only kept for newer files. 1.12.2 checks the player's own stages.");
         }
         if (task != null && task.type().equals("interaction")) {
 
@@ -485,7 +485,7 @@ final class TaskRewardScreen extends SettingsScreen {
                 choice("Remove", List.of("false", "true"), () -> extra.get("remove"), v -> extra.put("remove", v))
                         .tip("Remove the stage instead of giving it.");
                 text("Stage", () -> extra.get("stage"), v -> extra.put("stage", v))
-                        .tip("A stage here is a player tag (the Stage task checks the same one).");
+                        .tip("Game Stages stage to give (the Stage task checks the same one).");
             } else if (rt.equals("toast")) {
                 extra.put("description", p.getString("description", ""));
                 text("Description", () -> extra.get("description"), v -> extra.put("description", v));

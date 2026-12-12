@@ -26,6 +26,7 @@ public enum Tok {
     MAP_TINT("reflib_map_tint", Kind.COLOR, "Panels", "Map background tint", "#FF57616E"),
     SEPARATOR_TEXTURE("reflib_separator_texture", Kind.TEXTURE, "Panels", "Category separator texture", "minecraft:textures/blocks/cobblestone.png"),
     SEPARATOR_TINT("reflib_separator_tint", Kind.COLOR, "Panels", "Category separator texture tint", "#FFA0A4AE"),
+    ENTRY_LINE_TEXTURE("reflib_entry_line_texture", Kind.TEXTURE, "Panels", "Line between list entries texture (reward tables, item list)", "minecraft:textures/blocks/cobblestone.png"),
     BORDER_TEXTURE("reflib_border_texture", Kind.TEXTURE, "Panels", "Window border texture (nine-slice, 3 pixel edge)", "minecraft:textures/gui/widgets.png"),
     BORDER_TINT("reflib_border_tint", Kind.COLOR, "Panels", "Window border texture tint", "#8CFFFFFF"),
     SLOT_TEXTURE("reflib_slot_texture", Kind.TEXTURE, "Panels", "Item slot texture (the chest screen's slot by default; used without a texture: a flat slot)", "minecraft:textures/gui/container/generic_54.png"),

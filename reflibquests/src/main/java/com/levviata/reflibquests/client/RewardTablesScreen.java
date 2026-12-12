@@ -402,7 +402,7 @@ final class RewardTablesScreen extends GuiScreen {
             } else if (over) {
                 com.levviata.reflib.gui.Draw.hoverOverlay(row);
             }
-            Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, Theme.chrome(0xFF3A3F4B));
+            Ui.entryLine(row.x(), row.y() + row.height(), row.width());
             RenderHelper.enableGUIStandardItemLighting();
             itemRender.renderItemAndEffectIntoGUI(iconOf(t), row.x() + 3, row.y() + 1);
             RenderHelper.disableStandardItemLighting();
@@ -1150,7 +1150,7 @@ final class RewardTablesScreen extends GuiScreen {
             if (over || target) {
                 Gui.drawRect(row.x(), row.y(), row.x() + row.width(), row.y() + row.height(), com.levviata.reflib.gui.Palette.HOVER_OVERLAY);
             }
-            Gui.drawRect(row.x(), row.y() + row.height(), row.x() + row.width(), row.y() + row.height() + 1, Theme.chrome(0xFF3A3F4B));
+            Ui.entryLine(row.x(), row.y() + row.height(), row.width());
             if (target && groupId.isEmpty()) {
                 Ui.outline(row, 0xFFFFFFFF);
             }
@@ -1237,6 +1237,7 @@ final class RewardTablesScreen extends GuiScreen {
             for (int i = 0; i < TYPES.length; i++) {
                 Rect r = new Rect(menu.x() + 1, menu.y() + 2 + i * 13, menu.width() - 2, 13);
                 String icon = TYPES[i][1];
+                boolean off = TYPES[i][0].equals("Stage") && !com.levviata.reflibquests.game.Stages.available();
                 if (icon.startsWith("item:")) {
                     net.minecraft.item.Item it = net.minecraft.item.Item.getByNameOrId(icon.substring(5));
                     if (it != null) {
@@ -1250,9 +1251,12 @@ final class RewardTablesScreen extends GuiScreen {
                         GlStateManager.disableLighting();
                     }
                 } else {
-                    Ui.icon(Ui.LIBRARY, "textures/icons/" + icon.substring(4) + ".png", r.x() + 5, r.y() + 2, 12, 12, 0xFFFFFFFF);
+                    Ui.icon(Ui.LIBRARY, "textures/icons/" + icon.substring(4) + ".png", r.x() + 5, r.y() + 2, 12, 12, off ? 0x66FFFFFF : 0xFFFFFFFF);
                 }
-                fr.drawStringWithShadow(TYPES[i][0], r.x() + 21, r.y() + 3, r.contains(mouseX, mouseY) ? 0xFFFF55 : 0xFFFFFF);
+                fr.drawStringWithShadow(TYPES[i][0], r.x() + 21, r.y() + 3, off ? 0x8A8D96 : r.contains(mouseX, mouseY) ? 0xFFFF55 : 0xFFFFFF);
+                if (off) {
+                    continue;
+                }
                 final int which = i;
                 hits.add(0, new Object[] {r, (Runnable) () -> {
                     menuOpen = false;

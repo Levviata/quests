@@ -625,7 +625,12 @@ abstract class SettingsScreen extends GuiScreen {
                     while (lines.size() > 1 && lines.get(lines.size() - 1).isEmpty()) {
                         lines.remove(lines.size() - 1);
                     }
-                    Ui.drawTooltip(fr, lines, mouseX, mouseY, vw(), vh());
+                    // Long lines wrap at half the screen width.
+                    List<String> wrapped = new ArrayList<>();
+                    for (String l : lines) {
+                        wrapped.addAll(fr.listFormattedStringToWidth(l, vw() / 2));
+                    }
+                    Ui.drawTooltip(fr, wrapped, mouseX, mouseY, vw(), vh());
                     break;
                 }
             }

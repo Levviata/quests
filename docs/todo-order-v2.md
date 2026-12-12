@@ -9,11 +9,6 @@ Send a patch per entry. If usage is going to ran out, send the patch.
 When an entry is done, remove their whole row from the document.
 
 ---
-20. collecting a choice reward from the reward screen (the one that opens when clicking the reward button) doesn't open the menu to choose the rewards, which in turn means it can't be cashed out. *(was #10)*
-19. make the Quick Edit Properties... context menu stay after choosing an option instead of closing it *(was #22)*
-18. Give info boxes' tooltip a new line after X words so that it doesnt clutter the whole screen. Propose a formula for X, mine is to dynamically give a new line to the tooltip on hover whenever the contents are over half the width of the scaled resolution *(was #5)*
-17. make the lines that separates entries in the reward edit table menu (and the inner menu) use cobblestone, check if the item list menu is also using cobblestone for their lines. add a entry to the theme so it can be changed. *(was #28)*
-16. make stage task use Game Stages API *(was #1)*
 15. update the quest description editor's Insert Quest Link's search Select Quest Object screen to be at par with the newer search screen *(was #3)*
 14. the version and display name of published jars are not correct. *(was build and releases)*
 13. minecraft:bust and other paintings dont display in the description of a quest when they are embedded as images *(was #14)*
