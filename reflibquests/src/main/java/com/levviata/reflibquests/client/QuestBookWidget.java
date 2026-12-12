@@ -4597,10 +4597,15 @@ final class QuestBookWidget extends Widget {
                 }
             }));
         }
-        if (t.type().equals("item")) {
-            items.add(new MenuItem("Copy this Task", "", "lib:add_gray", q.tasks.size() <= 1 && !ore, () -> grabCopy(q, t)));
+        // The task's id on the clipboard is what the paste entries look for
+        items.add(new MenuItem("Copy Task", "", "lib:add_gray", q.tasks.size() <= 1 && !ore,
+                () -> GuiScreen.setClipboardString(t.id())));
+        QuestBook book = ClientQuests.book();
+        String copied = book == null ? "" : clipboardTask(book);
+        if (!copied.isEmpty()) {
+            items.add(new MenuItem("Paste Task", "", "lib:add", false, () -> send("paste_task", args("id", q.id, "task", copied))));
         }
-        items.add(new MenuItem("Make Task Icon the Quest Icon", "", "settings", q.tasks.size() <= 1 && !t.type().equals("item"),
+        items.add(new MenuItem("Make Task Icon the Quest Icon", "", "settings", false,
                 () -> send("set_icon", args("kind", "quest", "id", q.id, "mode", "task", "task", t.id()))));
         items.add(new MenuItem("Edit", "", "settings", false, () -> mc().displayGuiScreen(new TaskRewardScreen(mc().currentScreen, t, null))));
         items.add(new MenuItem("Quick Edit Properties...", "", "settings", false, () -> quickTask(q, t)));
@@ -4631,30 +4636,6 @@ final class QuestBookWidget extends Widget {
         }
         mc().displayGuiScreen(ValidItemsScreen.forOreDictionary(mc().currentScreen, names, members,
                 index -> send("set_task_prop", args("id", t.id(), "key", "item_ore", "value", names.get(index)))));
-    }
-
-    private void grabCopy(Quest q, Task t) {
-        DataNode spec = t.params().get("item");
-        List<com.levviata.reflibquests.game.ItemResolver.Resolved> set = com.levviata.reflibquests.game.ItemSet.resolveAll(spec, ClientQuests.idMap());
-        boolean collection = com.levviata.reflibquests.game.ItemSet.isFilter(spec) || set.size() > 1;
-        if (!collection || set.isEmpty()) {
-            send("grab_item", args("id", t.id(), "index", 0));
-            return;
-        }
-        final List<ItemStack> shown = new ArrayList<>();
-        for (com.levviata.reflibquests.game.ItemResolver.Resolved res : set) {
-            shown.add(res.toStack(1));
-        }
-        String name = t.params().getString("title", "");
-        if (name.isEmpty()) {
-            name = com.levviata.reflibquests.game.ItemSet.suggestedName(spec);
-        }
-        final String shownName = name.isEmpty() ? QuestText.title(q) : RichText.toRainbowAware(name);
-        mc().displayGuiScreen(ValidItemsScreen.forCopying(mc().currentScreen, shownName, shown, index -> {
-            ItemStack chosen = shown.get(index);
-            String regName = chosen.getItem().getRegistryName() == null ? "" : chosen.getItem().getRegistryName().toString();
-            send("grab_item", args("id", t.id(), "index", index, "item", regName, "damage", chosen.getMetadata()));
-        }));
     }
 
     private void rewardMenu(Quest q, Reward rw) {

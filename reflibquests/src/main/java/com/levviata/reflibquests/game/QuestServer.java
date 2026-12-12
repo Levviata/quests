@@ -305,41 +305,6 @@ public final class QuestServer {
             ReflibQuestsMod.LOGGER.info("{} ran {} on reward {}", player.getName(), op, rewardId);
             return;
         }
-        if (op.equals("grab_item")) {
-            com.levviata.reflibquests.model.Definitions.Task grabbed = book.task(args.getString("id", ""));
-            com.levviata.reflib.api.data.DataNode spec = grabbed == null ? null : grabbed.params().get("item");
-            java.util.List<ItemResolver.Resolved> found = spec == null ? java.util.List.of() : ItemSet.resolveAll(spec, idMap);
-            if (found.isEmpty()) {
-                player.sendMessage(new TextComponentString("[Quests] That task has no item to copy."));
-                return;
-            }
-
-            int at = args.getInt("index", 0);
-            String wantId = args.getString("item", "");
-            ItemResolver.Resolved chosen = at >= 0 && at < found.size() ? found.get(at) : found.get(0);
-            if (!wantId.isEmpty()) {
-                int wantDamage = args.getInt("damage", 0);
-                ItemResolver.Resolved match = null;
-                for (ItemResolver.Resolved r : found) {
-                    String rid = r.toStack(1).getItem().getRegistryName() == null ? "" : r.toStack(1).getItem().getRegistryName().toString();
-                    if (rid.equals(wantId) && (r.toStack(1).getMetadata() == wantDamage || match == null)) {
-                        if (match == null || r.toStack(1).getMetadata() == wantDamage) {
-                            match = r;
-                        }
-                    }
-                }
-                if (match == null) {
-                    player.sendMessage(new TextComponentString("[Quests] That item is not one of the task's items."));
-                    return;
-                }
-                chosen = match;
-            }
-            net.minecraft.item.ItemStack copy = chosen.toStack(Math.max(1, chosen.count()));
-            if (!player.addItemStackToInventory(copy)) {
-                player.dropItem(copy, false);
-            }
-            return;
-        }
         if (op.equals("undo") || op.equals("redo")) {
             String what = op.equals("undo") ? history.undo(book) : history.redo(book);
             if (what == null) {

@@ -119,10 +119,6 @@ final class ValidItemsScreen extends GuiScreen {
         return screen;
     }
 
-    static ValidItemsScreen forCopying(GuiScreen parent, String title, List<ItemStack> stacks, java.util.function.IntConsumer picker) {
-        return new ValidItemsScreen(parent, title, stacks, "", false, picker, null);
-    }
-
     private ValidItemsScreen(GuiScreen parent, String title, List<ItemStack> stacks, String taskId, boolean canSubmit,
             java.util.function.IntConsumer picker, List<String> labels) {
         this.labels = labels;
@@ -171,7 +167,7 @@ final class ValidItemsScreen extends GuiScreen {
         return labels != null;
     }
 
-    /** Whether Back is the only button: the copying window has no Submit. */
+    /** Whether Back is the only button: the ore dictionary window has no Submit. */
     private boolean single() {
         return picker != null && !choosing();
     }
@@ -188,7 +184,7 @@ final class ValidItemsScreen extends GuiScreen {
 
     /** The window's title line. */
     private String head() {
-        return ore() ? "Which ore dictionary?" : choosing() ? "Choose one: " + title : picker != null ? "Copy which item? " + title : "Valid Items";
+        return ore() ? "Which ore dictionary?" : choosing() ? "Choose one: " + title : "Valid Items";
     }
 
     private Rect window() {

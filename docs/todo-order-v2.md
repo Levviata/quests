@@ -9,7 +9,6 @@ Send a patch per entry. If usage is going to ran out, send the patch.
 When an entry is done, remove their whole row from the document.
 
 ---
-11. when copying a task, the context menu of the task does not show an option to paste it, neither does the context menu of the quest book (right click empty space on the quest book) show any option to paste. *(was #17)*
 10. rewards can't be copied or pasted, make them be able to be copied and pasted *(was #18)*
 9. children linked quests cannot be moved. note: the children have their own position. the father's position is not moved when a children is moved *(was #19)*
 8. add a ID button for: dimension, entity, image, interaction and observation, advancement, structure selectors. the button will have "ID" as its icon and it will open a prompt (the same as in the NBT button in the item selector), the prompt will have nothing when it opens and when the player puts a valid ID the selector's choice will switch out to it. invalid IDs get the same message as in the item selector's Item Options' "ID" value. *(was #30)*
