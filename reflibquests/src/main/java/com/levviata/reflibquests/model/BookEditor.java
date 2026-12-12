@@ -824,14 +824,17 @@ public final class BookEditor {
     }
 
     /**
-     * Moves quests ("moves") and pictures ("images") in one go, each entry being {id, x, y}. A picture whose position is
-     * locked stays where it is without making the rest fail; only when nothing at all could move is the result INVALID.
+     * Moves quests ("moves"), pictures ("images") and quest links ("links") in one go, each entry being {id, x, y}. A
+     * picture whose position is locked stays where it is without making the rest fail; only when nothing at all could
+     * move is the result INVALID.
      */
     public Result moveItems(DataNode.Compound a) {
         List<DataNode> quests = a.getList("moves");
         List<DataNode> images = a.getList("images");
+        List<DataNode> links = a.getList("links");
         boolean free = a.getBool("free", false);
-        if (quests.size() + images.size() == 0 || quests.size() > MAX_PASTE || images.size() > MAX_PASTE) {
+        if (quests.size() + images.size() + links.size() == 0 || quests.size() > MAX_PASTE || images.size() > MAX_PASTE
+                || links.size() > MAX_PASTE) {
             return Result.INVALID;
         }
         for (DataNode n : quests) {
@@ -856,6 +859,17 @@ public final class BookEditor {
                 return Result.INVALID;
             }
         }
+        for (DataNode n : links) {
+            if (!(n instanceof DataNode.Compound m)) {
+                return Result.INVALID;
+            }
+            if (!linkExists(m.getString("id", ""))) {
+                return Result.NOT_FOUND;
+            }
+            if (!coordOk(m.getDouble("x", Double.NaN)) || !coordOk(m.getDouble("y", Double.NaN))) {
+                return Result.INVALID;
+            }
+        }
         int moved = 0;
         for (DataNode n : quests) {
             DataNode.Compound m = (DataNode.Compound) n;
@@ -869,21 +883,34 @@ public final class BookEditor {
                 moved++;
             }
         }
+        for (DataNode n : links) {
+            DataNode.Compound m = (DataNode.Compound) n;
+            if (moveLink(m.getString("id", ""), m.getDouble("x", Double.NaN), m.getDouble("y", Double.NaN), free) == Result.OK) {
+                moved++;
+            }
+        }
         return moved > 0 ? Result.OK : Result.INVALID;
     }
 
     /**
-     * Deletes quests ("ids") and pictures ("images") in one go. Pictures whose position is locked are kept. The result
+     * Deletes quests ("ids"), pictures ("images") and quest links ("links") in one go. Pictures whose position is locked are kept. The result
      * is INVALID when nothing was deleted only because everything left was locked.
      */
     public Result deleteItems(DataNode.Compound a) {
         List<DataNode> ids = a.getList("ids");
         List<DataNode> images = a.getList("images");
-        if (ids.size() + images.size() == 0 || ids.size() > 1000 || images.size() > 1000) {
+        List<DataNode> links = a.getList("links");
+        if (ids.size() + images.size() + links.size() == 0 || ids.size() > 1000 || images.size() > 1000 || links.size() > 1000) {
             return Result.INVALID;
         }
         boolean any = false;
         boolean kept = false;
+        // Links go first: deleting a link never touches its quest, and a quest deleted in the same go may take its links along.
+        for (DataNode n : links) {
+            if (n instanceof DataNode.Str s && deleteLink(s.value()) == Result.OK) {
+                any = true;
+            }
+        }
         for (DataNode n : ids) {
             if (n instanceof DataNode.Str s && deleteQuest(s.value()) == Result.OK) {
                 any = true;
@@ -1163,6 +1190,35 @@ public final class BookEditor {
         String id = newId();
         c.links.add(new Definitions.QuestLink(id, questId, snap(x), snap(y), DataNode.Compound.empty()));
         return id;
+    }
+
+    /** Moves a quest link on its own: the original quest it points to stays where it is. */
+    public Result moveLink(String id, double x, double y, boolean free) {
+        for (Chapter c : book.chapters()) {
+            for (int i = 0; i < c.links.size(); i++) {
+                Definitions.QuestLink l = c.links.get(i);
+                if (!l.id().equals(id)) {
+                    continue;
+                }
+                if (!coordOk(x) || !coordOk(y)) {
+                    return Result.INVALID;
+                }
+                c.links.set(i, new Definitions.QuestLink(l.id(), l.linkedQuest(), place(x, free), place(y, free), l.raw()));
+                return Result.OK;
+            }
+        }
+        return Result.NOT_FOUND;
+    }
+
+    private boolean linkExists(String id) {
+        for (Chapter c : book.chapters()) {
+            for (Definitions.QuestLink l : c.links) {
+                if (l.id().equals(id)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public Result deleteLink(String linkId) {

@@ -130,6 +130,8 @@ final class QuestEdits {
             case "create_link":
                 return ed.createLink(a.getString("chapter", ""), a.getString("quest", ""), a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN)) != null
                         ? null : "Can't link that quest there.";
+            case "move_link":
+                return fail(ed.moveLink(a.getString("id", ""), a.getDouble("x", Double.NaN), a.getDouble("y", Double.NaN), a.getBool("free", false)));
             case "delete_link":
                 return fail(ed.deleteLink(a.getString("id", "")));
             case "toggle_dep":

@@ -115,6 +115,11 @@ final class History {
                         addImageChapter(book, m.getString("id", ""), o);
                     }
                 }
+                for (DataNode n : a.getList("links")) {
+                    if (n instanceof DataNode.Compound m) {
+                        addLinkChapter(book, m.getString("id", ""), o);
+                    }
+                }
             }
             case "delete_items" -> {
                 Set<String> gone = new LinkedHashSet<>();
@@ -130,6 +135,11 @@ final class History {
                 for (DataNode n : a.getList("images")) {
                     if (n instanceof DataNode.Str sid) {
                         addImageChapter(book, sid.value(), o);
+                    }
+                }
+                for (DataNode n : a.getList("links")) {
+                    if (n instanceof DataNode.Str sid) {
+                        addLinkChapter(book, sid.value(), o);
                     }
                 }
                 addDependantChapters(book, gone, o);
@@ -197,13 +207,7 @@ final class History {
                 }
             }
             case "create_link", "create_image" -> o.chapterIds.add(a.getString("chapter", ""));
-            case "delete_link" -> {
-                for (Chapter c : book.chapters()) {
-                    if (c.links.stream().anyMatch(l -> l.id().equals(id))) {
-                        o.chapterIds.add(c.id);
-                    }
-                }
-            }
+            case "move_link", "delete_link" -> addLinkChapter(book, id, o);
             case "move_image", "delete_image", "set_image_props" -> {
                 for (Chapter c : book.chapters()) {
                     for (var img : c.images) {
@@ -255,6 +259,14 @@ final class History {
                 if (img.id().equals(imageId)) {
                     o.chapterIds.add(c.id);
                 }
+            }
+        }
+    }
+
+    private static void addLinkChapter(QuestBook book, String linkId, Open o) {
+        for (Chapter c : book.chapters()) {
+            if (c.links.stream().anyMatch(l -> l.id().equals(linkId))) {
+                o.chapterIds.add(c.id);
             }
         }
     }
@@ -402,9 +414,9 @@ final class History {
             case "delete_quests":
                 return "Deleted " + a.getList("ids").size() + " quests";
             case "move_items":
-                return "Moved " + items(a.getList("moves").size(), a.getList("images").size());
+                return "Moved " + items(a.getList("moves").size(), a.getList("images").size(), a.getList("links").size());
             case "delete_items":
-                return "Deleted " + items(a.getList("ids").size(), a.getList("images").size());
+                return "Deleted " + items(a.getList("ids").size(), a.getList("images").size(), a.getList("links").size());
             case "paste_items":
                 return "Pasted " + items(a.getList("ids").size(), a.getList("images").size());
             case "create_quest":
@@ -444,6 +456,8 @@ final class History {
                 return "Changed a picture";
             case "create_image":
                 return "Added a picture";
+            case "move_link":
+                return "Moved a link";
             case "create_link":
                 return "Linked a quest";
             case "delete_link":
@@ -454,9 +468,25 @@ final class History {
     }
 
     private static String items(int quests, int images) {
-        String q = quests + (quests == 1 ? " quest" : " quests");
-        String i = images + (images == 1 ? " picture" : " pictures");
-        return images == 0 ? q : quests == 0 ? i : q + " and " + i;
+        return items(quests, images, 0);
+    }
+
+    /** "3 quests and 2 links", with only the kinds that are present. */
+    private static String items(int quests, int images, int links) {
+        List<String> parts = new ArrayList<>();
+        if (quests > 0) {
+            parts.add(quests + (quests == 1 ? " quest" : " quests"));
+        }
+        if (images > 0) {
+            parts.add(images + (images == 1 ? " picture" : " pictures"));
+        }
+        if (links > 0) {
+            parts.add(links + (links == 1 ? " link" : " links"));
+        }
+        if (parts.isEmpty()) {
+            return "0 quests";
+        }
+        return String.join(" and ", parts);
     }
 
     static String pretty(String op) {

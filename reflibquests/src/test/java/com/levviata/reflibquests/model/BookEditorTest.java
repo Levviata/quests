@@ -561,6 +561,54 @@ class BookEditorTest {
     }
 
     @Test
+    void aQuestLinkMovesOnItsOwnWithoutMovingItsQuest() {
+        Quest q = ed.createQuest(chapter.id, 4, 4);
+        Chapter other = ed.createChapter("Other");
+        String link = ed.createLink(other.id, q.id, 1, 1);
+        assertEquals(OK, ed.moveLink(link, 7.3, -2.1, false));
+        assertEquals(7.5, other.links.get(0).x(), "a link snaps to the grid like a quest");
+        assertEquals(-2.0, other.links.get(0).y());
+        assertEquals(q.id, other.links.get(0).linkedQuest(), "the link still points to the same quest");
+        assertEquals(4.0, q.x, "the quest does not move when its link does");
+        assertEquals(4.0, q.y);
+        assertEquals(OK, ed.moveLink(link, 7.3, -2.1, true));
+        assertEquals(7.3, other.links.get(0).x(), "the free flag lifts the snap");
+        assertEquals(INVALID, ed.moveLink(link, Double.NaN, 0, false));
+        assertEquals(NOT_FOUND, ed.moveLink("nope", 0, 0, false));
+    }
+
+    @Test
+    void movingItemsTogetherTakesLinksToo() {
+        Quest q = ed.createQuest(chapter.id, 0, 0);
+        String link = ed.createLink(chapter.id, q.id, 2, 2);
+        DataNode.Compound a = DataNode.Compound.empty()
+                .with("moves", new DataNode.Lst(List.of(DataNode.Compound.empty().with("id", q.id).with("x", 1.0).with("y", 1.0))))
+                .with("links", new DataNode.Lst(List.of(DataNode.Compound.empty().with("id", link).with("x", 3.0).with("y", 3.0))));
+        assertEquals(OK, ed.moveItems(a));
+        assertEquals(1.0, q.x);
+        assertEquals(3.0, chapter.links.get(0).x(), "each item moves by its own position");
+        DataNode.Compound onlyLinks = DataNode.Compound.empty()
+                .with("links", new DataNode.Lst(List.of(DataNode.Compound.empty().with("id", link).with("x", 5.0).with("y", 5.0))));
+        assertEquals(OK, ed.moveItems(onlyLinks));
+        assertEquals(1.0, q.x, "moving only a link leaves the quest alone");
+        DataNode.Compound missing = DataNode.Compound.empty()
+                .with("links", new DataNode.Lst(List.of(DataNode.Compound.empty().with("id", "nope").with("x", 5.0).with("y", 5.0))));
+        assertEquals(NOT_FOUND, ed.moveItems(missing));
+    }
+
+    @Test
+    void deletingItemsTakesLinksAndKeepsTheirQuest() {
+        Quest q = ed.createQuest(chapter.id, 0, 0);
+        Chapter other = ed.createChapter("Other");
+        String link = ed.createLink(other.id, q.id, 1, 1);
+        DataNode.Compound onlyLink = DataNode.Compound.empty().with("links", new DataNode.Lst(List.of(new DataNode.Str(link))));
+        assertEquals(OK, ed.deleteItems(onlyLink));
+        assertTrue(other.links.isEmpty(), "the link is gone");
+        assertNotNull(book.quest(q.id), "the quest it pointed to stays");
+        assertEquals(NOT_FOUND, ed.deleteItems(onlyLink), "a link that is already gone is not found");
+    }
+
+    @Test
     void pictureKeysFromTheRealFilesAreKept() {
         Quest q = ed.createQuest(chapter.id, 0, 0);
         chapter.images.add(new Definitions.ChapterImage("IMG2", DataNode.Compound.empty().with("image", "minecraft:x").with("x", 0.0).with("y", 0.0)));

@@ -297,6 +297,21 @@ final class ChangeLog {
         return images == 0 ? q : quests == 0 ? i : q + " and " + i;
     }
 
+    /** "3 quests and 2 links", with only the kinds that are present. */
+    private static String items(int quests, int images, int links) {
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        if (quests > 0) {
+            parts.add(quests + (quests == 1 ? " quest" : " quests"));
+        }
+        if (images > 0) {
+            parts.add(images + (images == 1 ? " image" : " images"));
+        }
+        if (links > 0) {
+            parts.add(links + (links == 1 ? " link" : " links"));
+        }
+        return parts.isEmpty() ? "0 quests" : String.join(" and ", parts);
+    }
+
     private static Desc describe(String op, DataNode.Compound a) {
         QuestBook book = ClientQuests.book();
         String id = a.getString("id", "");
@@ -316,9 +331,13 @@ final class ChangeLog {
             case "delete_quests":
                 return new Desc("Delete", "Quest", a.getList("ids").size() + " quests");
             case "move_items":
-                return new Desc("Move", a.getList("moves").isEmpty() ? "Image" : "Quest", items(a.getList("moves").size(), a.getList("images").size()));
+                return new Desc("Move", a.getList("moves").isEmpty() && a.getList("links").isEmpty() ? "Image"
+                        : a.getList("moves").isEmpty() && a.getList("images").isEmpty() ? "Quest Link" : "Quest",
+                        items(a.getList("moves").size(), a.getList("images").size(), a.getList("links").size()));
             case "delete_items":
-                return new Desc("Delete", a.getList("ids").isEmpty() ? "Image" : "Quest", items(a.getList("ids").size(), a.getList("images").size()));
+                return new Desc("Delete", a.getList("ids").isEmpty() && a.getList("links").isEmpty() ? "Image"
+                        : a.getList("ids").isEmpty() && a.getList("images").isEmpty() ? "Quest Link" : "Quest",
+                        items(a.getList("ids").size(), a.getList("images").size(), a.getList("links").size()));
             case "paste_items":
                 return new Desc("Create", a.getList("ids").isEmpty() ? "Image" : "Quest", items(a.getList("ids").size(), a.getList("images").size()));
             case "create_quest":
@@ -390,6 +409,8 @@ final class ChangeLog {
                 return new Desc("Create", "Image", "");
             case "create_link":
                 return new Desc("Create", "Quest Link", "");
+            case "move_link":
+                return new Desc("Move", "Quest Link", "");
             case "delete_link":
                 return new Desc("Delete", "Quest Link", "");
             case "create_table":

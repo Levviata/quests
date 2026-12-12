@@ -80,8 +80,12 @@ final class QuestBookWidget extends Widget {
 
     private static final java.util.Set<String> SELECTION = new java.util.LinkedHashSet<>();
     private static final java.util.Set<String> IMAGE_SELECTION = new java.util.LinkedHashSet<>();
+    /** The selected quest links, by link id: a link is selected on its own, apart from the quest it points to. */
+    private static final java.util.Set<String> LINK_SELECTION = new java.util.LinkedHashSet<>();
     private static final List<String> COPIED = new ArrayList<>();
     private static final List<String> COPIED_IMAGES = new ArrayList<>();
+    /** The copied quest links, by link id: they paste as links to their quest, laid out by their own positions. */
+    private static final List<String> COPIED_LINKS = new ArrayList<>();
     private static String selectionChapter = "";
 
     /** The selection was made by "See all Dependencies" outside edit mode, the only way to select there. */
@@ -103,6 +107,7 @@ final class QuestBookWidget extends Widget {
         if (!chapter.id.equals(selectionChapter)) {
             SELECTION.clear();
             IMAGE_SELECTION.clear();
+            LINK_SELECTION.clear();
             viewSelection = false;
             selectionChapter = chapter.id;
         }
@@ -235,19 +240,24 @@ final class QuestBookWidget extends Widget {
     /** The other quests and pictures that move along with the picked-up one. Locked pictures are never in here. */
     private final List<Quest> moveGroup = new ArrayList<>();
     private final List<String> moveImages = new ArrayList<>();
+    /** The link that was picked up to be moved (its link id), or empty when the picked-up item is a quest or a picture. */
+    private String movingLink = "";
+    /** The other selected links that move along with the picked-up item, by link id. */
+    private final List<String> moveLinks = new ArrayList<>();
 
     /** A paste being placed: the copies wait for a click while a preview follows the cursor. */
     private boolean pasting;
     private String pasteChapter = "";
     private final List<String> pasteQuests = new ArrayList<>();
     private final List<String> pastePictures = new ArrayList<>();
+    private final List<String> pasteLinks = new ArrayList<>();
     private boolean pasteLink;
     private boolean pasteDeps = true;
     private double pasteMinX;
     private double pasteMinY;
 
     private boolean moving() {
-        return movingQuest != null || !movingImage.isEmpty() || pasting;
+        return movingQuest != null || !movingImage.isEmpty() || !movingLink.isEmpty() || pasting;
     }
 
     private static String lockedMoveText(int locked) {
@@ -272,6 +282,7 @@ final class QuestBookWidget extends Widget {
         playClick();
         movingQuest = q;
         movingImage = "";
+        movingLink = "";
         anchorX = q.x;
         anchorY = q.y;
         ghostX = q.x;
@@ -279,6 +290,44 @@ final class QuestBookWidget extends Widget {
         ghostFree = false;
         pressedOnMap = false;
         collectMoveGroup(SELECTION.contains(q.id));
+    }
+
+    /** Picks a quest link up: only the link moves, the quest it points to stays where it is. */
+    private void startLinkMove(Quest node) {
+        String linkId = linkIds.get(node);
+        if (linkId == null) {
+            return;
+        }
+        playClick();
+        movingQuest = null;
+        movingImage = "";
+        movingLink = linkId;
+        anchorX = node.x;
+        anchorY = node.y;
+        ghostX = node.x;
+        ghostY = node.y;
+        ghostFree = false;
+        pressedOnMap = false;
+        collectMoveGroup(LINK_SELECTION.contains(linkId));
+    }
+
+    /** The node a link is drawn as on the map right now, or null when it is not shown. */
+    private Quest linkNode(String linkId) {
+        for (Map.Entry<Quest, String> e : linkIds.entrySet()) {
+            if (e.getValue().equals(linkId)) {
+                return e.getKey();
+            }
+        }
+        return null;
+    }
+
+    private static Definitions.QuestLink linkById(Chapter chapter, String linkId) {
+        for (Definitions.QuestLink l : chapter.links) {
+            if (l.id().equals(linkId)) {
+                return l;
+            }
+        }
+        return null;
     }
 
     /**
@@ -294,6 +343,7 @@ final class QuestBookWidget extends Widget {
             return false;
         }
         movingQuest = null;
+        movingLink = "";
         movingImage = target.id();
         anchorX = target.raw().getDouble("x", 0);
         anchorY = target.raw().getDouble("y", 0);
@@ -308,10 +358,16 @@ final class QuestBookWidget extends Widget {
     private void collectMoveGroup(boolean anchorSelected) {
         moveGroup.clear();
         moveImages.clear();
+        moveLinks.clear();
         QuestBook book = ClientQuests.book();
         Chapter chapter = book == null ? null : currentChapter(book);
-        if (chapter == null || !anchorSelected || SELECTION.size() + IMAGE_SELECTION.size() <= 1) {
+        if (chapter == null || !anchorSelected || SELECTION.size() + IMAGE_SELECTION.size() + LINK_SELECTION.size() <= 1) {
             return;
+        }
+        for (Definitions.QuestLink l : chapter.links) {
+            if (LINK_SELECTION.contains(l.id()) && !l.id().equals(movingLink)) {
+                moveLinks.add(l.id());
+            }
         }
         for (Quest other : chapter.quests) {
             if (SELECTION.contains(other.id) && other != movingQuest) {
@@ -350,14 +406,18 @@ final class QuestBookWidget extends Widget {
         }
         Quest q = movingQuest;
         String imageId = movingImage;
+        String linkId = movingLink;
         boolean free = ghostFree;
         List<Quest> group = new ArrayList<>(moveGroup);
         List<String> others = new ArrayList<>(moveImages);
+        List<String> otherLinks = new ArrayList<>(moveLinks);
         movingQuest = null;
         movingImage = "";
+        movingLink = "";
         moveGroup.clear();
         moveImages.clear();
-        if (q == null && imageId.isEmpty()) {
+        moveLinks.clear();
+        if (q == null && imageId.isEmpty() && linkId.isEmpty()) {
             return;
         }
         if (!keep) {
@@ -379,6 +439,18 @@ final class QuestBookWidget extends Widget {
         for (Quest other : group) {
             questMoves.add(placed(other.id, other.x + dx, other.y + dy));
         }
+        List<DataNode> linkMoves = new ArrayList<>();
+        List<String> linkList = new ArrayList<>();
+        if (!linkId.isEmpty()) {
+            linkList.add(linkId);
+        }
+        linkList.addAll(otherLinks);
+        for (String id : linkList) {
+            Definitions.QuestLink l = chapter == null ? null : linkById(chapter, id);
+            if (l != null) {
+                linkMoves.add(placed(id, l.x() + dx, l.y() + dy));
+            }
+        }
         List<String> pictures = new ArrayList<>();
         if (!imageId.isEmpty()) {
             pictures.add(imageId);
@@ -390,22 +462,40 @@ final class QuestBookWidget extends Widget {
                 imageMoves.add(placed(id, img.raw().getDouble("x", 0) + dx, img.raw().getDouble("y", 0) + dy));
             }
         }
-        if (group.isEmpty() && others.isEmpty() && q != null) {
+        if (group.isEmpty() && others.isEmpty() && otherLinks.isEmpty() && q != null) {
             send("move_quest", args("id", q.id, "x", q.x + dx, "y", q.y + dy, "free", free));
-        } else if (group.isEmpty() && others.isEmpty() && imageMoves.size() == 1) {
+        } else if (group.isEmpty() && others.isEmpty() && otherLinks.isEmpty() && imageMoves.size() == 1 && linkMoves.isEmpty()) {
             DataNode.Compound m = (DataNode.Compound) imageMoves.get(0);
             send("move_image", args("id", m.getString("id", ""), "x", m.getDouble("x", 0), "y", m.getDouble("y", 0), "free", free));
-        } else if (!questMoves.isEmpty() || !imageMoves.isEmpty()) {
-            send("move_items", DataNode.Compound.empty().with("moves", new DataNode.Lst(questMoves)).with("images", new DataNode.Lst(imageMoves)).with("free", free));
+        } else if (group.isEmpty() && others.isEmpty() && otherLinks.isEmpty() && q == null && imageId.isEmpty() && linkMoves.size() == 1) {
+            DataNode.Compound m = (DataNode.Compound) linkMoves.get(0);
+            send("move_link", args("id", m.getString("id", ""), "x", m.getDouble("x", 0), "y", m.getDouble("y", 0), "free", free));
+        } else if (!questMoves.isEmpty() || !imageMoves.isEmpty() || !linkMoves.isEmpty()) {
+            send("move_items", DataNode.Compound.empty().with("moves", new DataNode.Lst(questMoves)).with("images", new DataNode.Lst(imageMoves))
+                    .with("links", new DataNode.Lst(linkMoves)).with("free", free));
         }
         SELECTION.clear();
         IMAGE_SELECTION.clear();
+        LINK_SELECTION.clear();
     }
 
     private static double[] copiedCorner(QuestBook book, List<String> quests, List<String> pictures) {
+        return copiedCorner(book, quests, pictures, List.of());
+    }
+
+    /** The top-left corner of the copied group; a link counts by its own position, not by its quest's. */
+    private static double[] copiedCorner(QuestBook book, List<String> quests, List<String> pictures, List<String> links) {
         double minX = Double.MAX_VALUE;
         double minY = Double.MAX_VALUE;
         boolean any = false;
+        for (String id : links) {
+            Definitions.QuestLink src = findLink(book, id);
+            if (src != null) {
+                minX = Math.min(minX, src.x());
+                minY = Math.min(minY, src.y());
+                any = true;
+            }
+        }
         for (String id : quests) {
             Quest src = book.quest(id);
             if (src != null) {
@@ -425,6 +515,21 @@ final class QuestBookWidget extends Widget {
         return any ? new double[] {minX, minY} : null;
     }
 
+    private static Definitions.QuestLink findLink(QuestBook book, String id) {
+        for (Chapter c : book.chapters()) {
+            for (Definitions.QuestLink l : c.links) {
+                if (l.id().equals(id)) {
+                    return l;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasCopied() {
+        return !COPIED.isEmpty() || !COPIED_IMAGES.isEmpty() || !COPIED_LINKS.isEmpty();
+    }
+
     private static Definitions.ChapterImage findImage(QuestBook book, String id) {
         for (Chapter c : book.chapters()) {
             for (Definitions.ChapterImage img : c.images) {
@@ -437,10 +542,17 @@ final class QuestBookWidget extends Widget {
     }
 
     /** Puts copies of the given quests and pictures on the chapter, the group's top-left corner on (x, y). */
-    private static void sendPaste(Chapter chapter, QuestBook book, List<String> quests, List<String> pictures, boolean link, boolean deps, double x, double y) {
-        double[] corner = copiedCorner(book, quests, pictures);
+    private static void sendPaste(Chapter chapter, QuestBook book, List<String> quests, List<String> pictures, List<String> links, boolean link, boolean deps, double x, double y) {
+        double[] corner = copiedCorner(book, quests, pictures, links);
         if (corner == null) {
             return;
+        }
+        // Copied links paste as links to their quest, keeping their own place in the group.
+        for (String id : links) {
+            Definitions.QuestLink src = findLink(book, id);
+            if (src != null) {
+                send("create_link", args("chapter", chapter.id, "quest", src.linkedQuest(), "x", x + (src.x() - corner[0]), "y", y + (src.y() - corner[1])));
+            }
         }
         List<DataNode> imageIds = new ArrayList<>();
         pictures.forEach(id -> imageIds.add(new DataNode.Str(id)));
@@ -459,9 +571,13 @@ final class QuestBookWidget extends Widget {
             }
             return;
         }
+        double[] copyCorner = copiedCorner(book, quests, pictures);
+        if (copyCorner == null) {
+            return;
+        }
         List<DataNode> questIds = new ArrayList<>();
         quests.forEach(id -> questIds.add(new DataNode.Str(id)));
-        send("paste_items", args("chapter", chapter.id, "x", x, "y", y, "deps", deps)
+        send("paste_items", args("chapter", chapter.id, "x", x + (copyCorner[0] - corner[0]), "y", y + (copyCorner[1] - corner[1]), "deps", deps)
                 .with("ids", new DataNode.Lst(questIds)).with("images", new DataNode.Lst(imageIds)));
     }
 
@@ -473,18 +589,20 @@ final class QuestBookWidget extends Widget {
             return;
         }
         playClick();
-        sendPaste(chapter, book, new ArrayList<>(pasteQuests), new ArrayList<>(pastePictures), pasteLink, pasteDeps, ghostX, ghostY);
+        sendPaste(chapter, book, new ArrayList<>(pasteQuests), new ArrayList<>(pastePictures), new ArrayList<>(pasteLinks), pasteLink, pasteDeps, ghostX, ghostY);
     }
 
     /** A paste with a locked picture in it is placed by clicking, so its copies, unlocked until then, can be lined up first. */
     private void startPaste(Chapter chapter, QuestBook book, boolean link, boolean deps) {
-        double[] corner = copiedCorner(book, COPIED, COPIED_IMAGES);
+        double[] corner = copiedCorner(book, COPIED, COPIED_IMAGES, COPIED_LINKS);
         if (corner == null) {
             return;
         }
         pasteChapter = chapter.id;
         pasteQuests.clear();
         pastePictures.clear();
+        pasteLinks.clear();
+        COPIED_LINKS.stream().filter(id -> findLink(book, id) != null).forEach(pasteLinks::add);
         COPIED.stream().filter(id -> book.quest(id) != null).forEach(pasteQuests::add);
         COPIED_IMAGES.stream().filter(id -> findImage(book, id) != null).forEach(pastePictures::add);
         pasteLink = link;
@@ -493,8 +611,10 @@ final class QuestBookWidget extends Widget {
         pasteMinY = corner[1];
         movingQuest = null;
         movingImage = "";
+        movingLink = "";
         moveGroup.clear();
         moveImages.clear();
+        moveLinks.clear();
         pasting = true;
         updateGhost();
     }
@@ -515,7 +635,7 @@ final class QuestBookWidget extends Widget {
             return;
         }
         ViewTransform v = viewFor(chapter, mapRect());
-        sendPaste(chapter, book, new ArrayList<>(COPIED), new ArrayList<>(COPIED_IMAGES), link, deps,
+        sendPaste(chapter, book, new ArrayList<>(COPIED), new ArrayList<>(COPIED_IMAGES), new ArrayList<>(COPIED_LINKS), link, deps,
                 snapUnits(v.worldX(mouseX) / GRID), snapUnits(v.worldY(mouseY) / GRID));
     }
 
@@ -534,7 +654,7 @@ final class QuestBookWidget extends Widget {
 
     /** True when the system clipboard, not the internal copy (Ctrl+C), is the latest thing copied. */
     private static boolean clipboardWins() {
-        boolean internal = !COPIED.isEmpty() || !COPIED_IMAGES.isEmpty();
+        boolean internal = hasCopied();
         return !internal || !clipboardText().equals(clipAtCopy == null ? "" : clipAtCopy);
     }
 
@@ -558,7 +678,7 @@ final class QuestBookWidget extends Widget {
 
     private void pasteQuestId(Chapter chapter, QuestBook book, String questId, boolean link, boolean deps, int mouseX, int mouseY) {
         ViewTransform v = viewFor(chapter, mapRect());
-        sendPaste(chapter, book, new ArrayList<>(List.of(questId)), new ArrayList<>(), link, deps,
+        sendPaste(chapter, book, new ArrayList<>(List.of(questId)), new ArrayList<>(), new ArrayList<>(), link, deps,
                 snapUnits(v.worldX(mouseX) / GRID), snapUnits(v.worldY(mouseY) / GRID));
     }
 
@@ -608,18 +728,25 @@ final class QuestBookWidget extends Widget {
     private MenuItem[] pasteEntries(QuestBook book, Chapter chapter, int mouseX, int mouseY) {
         List<MenuItem> out = new ArrayList<>();
         String clipQuest = clipboardQuest(book);
-        boolean internal = clipQuest.isEmpty() && !clipboardWins() && !COPIED.isEmpty();
+        boolean internal = clipQuest.isEmpty() && !clipboardWins() && (!COPIED.isEmpty() || !COPIED_LINKS.isEmpty());
         if (!clipQuest.isEmpty() || internal) {
             List<String> ids = internal ? new ArrayList<>(COPIED) : List.of(clipQuest);
             List<String> tip = List.of();
-            Quest first = ids.size() == 1 ? book.quest(ids.get(0)) : null;
+            Quest first = ids.size() == 1 && COPIED_LINKS.isEmpty() ? book.quest(ids.get(0)) : null;
+            if (internal && ids.isEmpty() && COPIED_LINKS.size() == 1) {
+                Definitions.QuestLink copiedLink = findLink(book, COPIED_LINKS.get(0));
+                first = copiedLink == null ? null : book.quest(copiedLink.linkedQuest());
+            }
+            boolean questsCopied = !internal || !COPIED.isEmpty();
             if (first != null) {
                 tip = List.of("§f\"" + RichText.stripCodes(QuestText.titlePlain(first)) + "\"", "§8" + first.id);
             }
             boolean hasDeps = ids.stream().map(book::quest).anyMatch(q -> q != null && !q.dependencies.isEmpty());
-            out.add(new MenuItem("Paste Quest", "", "lib:add", true,
-                    () -> pasteFromMenu(chapter, book, clipQuest, internal, false, true, mouseX, mouseY), tip));
-            if (hasDeps) {
+            if (questsCopied) {
+                out.add(new MenuItem("Paste Quest", "", "lib:add", true,
+                        () -> pasteFromMenu(chapter, book, clipQuest, internal, false, true, mouseX, mouseY), tip));
+            }
+            if (questsCopied && hasDeps) {
                 out.add(new MenuItem("Paste Quest (no dependencies)", "", "paste:nodeps", false,
                         () -> pasteFromMenu(chapter, book, clipQuest, internal, false, false, mouseX, mouseY)));
             }
@@ -687,12 +814,35 @@ final class QuestBookWidget extends Widget {
                     out.add(q);
                 }
             }
+            for (String id : pasteLinks) {
+                Definitions.QuestLink l = findLink(book, id);
+                Quest orig = l == null ? null : book.quest(l.linkedQuest());
+                if (orig != null) {
+                    // The preview of a link sits where the link is, not where its quest is.
+                    Quest at = com.levviata.reflibquests.model.DeepCopy.quest(orig, orig.id);
+                    at.x = l.x();
+                    at.y = l.y();
+                    out.add(at);
+                }
+            }
             return out;
         }
         if (movingQuest != null && chapter.quests.contains(movingQuest)) {
             out.add(movingQuest);
         }
         moveGroup.stream().filter(chapter.quests::contains).forEach(out::add);
+        if (!movingLink.isEmpty()) {
+            Quest anchor = linkNode(movingLink);
+            if (anchor != null) {
+                out.add(anchor);
+            }
+        }
+        for (String id : moveLinks) {
+            Quest node = linkNode(id);
+            if (node != null) {
+                out.add(node);
+            }
+        }
         return out;
     }
 
@@ -1076,6 +1226,7 @@ final class QuestBookWidget extends Widget {
                 selectionChapter = pickChapter.id;
                 SELECTION.clear();
                 IMAGE_SELECTION.clear();
+                LINK_SELECTION.clear();
                 SHORTCUT_PICK.clear();
                 SHORTCUT_PICK.add(pick.id);
                 SELECTION.add(pick.id);
@@ -1879,11 +2030,15 @@ final class QuestBookWidget extends Widget {
                     edge = Theme.color(themeKey, edge, q);
                 }
 
-                boolean beingMoved = movingQuest != null && movingQuest.id.equals(q.id) || moveGroup.contains(q);
-                boolean picked = SELECTION.contains(q.id) && (isEditing() ? !(linkIds.containsKey(q) && SELECTION.equals(SHORTCUT_PICK))
-                        : viewSelection && !linkIds.containsKey(q));
+                String nodeLinkId = linkIds.get(q);
+                // A link is its own item: it shares the quest's id, but is selected and moved apart from the quest.
+                boolean beingMoved = nodeLinkId != null ? nodeLinkId.equals(movingLink) || moveLinks.contains(nodeLinkId)
+                        : movingQuest != null && movingQuest.id.equals(q.id) || moveGroup.contains(q);
+                boolean picked = nodeLinkId != null ? isEditing() && LINK_SELECTION.contains(nodeLinkId)
+                        : SELECTION.contains(q.id) && (isEditing() || viewSelection);
+                boolean nodeHover = nodeLinkId != null ? nodeLinkId.equals(hoverLink) : q.id.equals(hoverQuest) && hoverLink.isEmpty();
                 boolean marked = selected || picked || beingMoved;
-                if (!marked && q.id.equals(hoverQuest)) {
+                if (!marked && nodeHover) {
                     body = lighten(body, 0.24f);
                     edge = lighten(edge, 0.24f);
                 }
@@ -1904,7 +2059,7 @@ final class QuestBookWidget extends Widget {
                 }
                 if (marked) {
                     // Held at its brightest under the mouse, pulsing otherwise. The badges are drawn over it.
-                    drawSelectionWash(shape, x, y, s, !beingMoved && q.id.equals(hoverQuest) ? 1f : questPulse());
+                    drawSelectionWash(shape, x, y, s, !beingMoved && nodeHover ? 1f : questPulse());
                 }
 
                 if (lockedByDeps && s >= 14 && book.settings.getBool("show_lock_icons", ClientPrefs.showLockIcon) && !q.hideLockIcon) {
@@ -2530,6 +2685,8 @@ final class QuestBookWidget extends Widget {
     }
 
     private static String hoverQuest = "";
+    /** The link id of the link under the mouse, or empty: a link shares its quest's id, so hoverQuest alone cannot tell them apart. */
+    private static String hoverLink = "";
     private static String hoverImage = "";
     private static long hoverImageSince;
     /** The picture that was picked up to be moved, or empty when the picked-up item is a quest (see movingQuest). */
@@ -4132,6 +4289,7 @@ final class QuestBookWidget extends Widget {
         selectionChapter = chapter.id;
         SELECTION.clear();
         IMAGE_SELECTION.clear();
+        LINK_SELECTION.clear();
         SHORTCUT_PICK.clear();
         List<Quest> picked = deps.stream().filter(d -> book.chapterOf(d.id).id.equals(chapter.id)).toList();
         picked.forEach(d -> SHORTCUT_PICK.add(d.id));
@@ -5329,7 +5487,7 @@ final class QuestBookWidget extends Widget {
      * means "skip dependencies" for a paste.
      */
     private boolean freeMove() {
-        return (movingQuest != null || !movingImage.isEmpty()) && !pasting && GuiScreen.isShiftKeyDown();
+        return (movingQuest != null || !movingImage.isEmpty() || !movingLink.isEmpty()) && !pasting && GuiScreen.isShiftKeyDown();
     }
 
     private void pickImageAt(int mouseX, int mouseY) {
@@ -5606,6 +5764,7 @@ final class QuestBookWidget extends Widget {
         List<MenuItem> items = new ArrayList<>();
         items.add(menuHeader(RichText.stripCodes(QuestText.titlePlain(link))));
         items.add(new MenuItem("Edit Linked Quest", "", "settings", true, () -> focusQuest(link.id)));
+        items.add(new MenuItem("Move", "", "lib:up", false, () -> startLinkMove(link)));
         items.add(new MenuItem("Delete", "", "lib:remove", false, () -> send("delete_link", args("id", linkId))));
         items.add(new MenuItem("Copy ID", "", "lib:info", false, () -> GuiScreen.setClipboardString(linkId)));
         menu = items;
@@ -5811,7 +5970,9 @@ final class QuestBookWidget extends Widget {
             }
 
             if (button == 2 && hit != null) {
-                if (!linkIds.containsKey(hit)) {
+                if (linkIds.containsKey(hit)) {
+                    startLinkMove(hit);
+                } else {
                     startQuestMove(hit);
                 }
                 return true;
@@ -5849,7 +6010,13 @@ final class QuestBookWidget extends Widget {
 
                 COPIED.clear();
                 COPIED_IMAGES.clear();
-                COPIED.add(hit.id);
+                COPIED_LINKS.clear();
+                String hitLink = linkIds.get(hit);
+                if (hitLink != null) {
+                    COPIED_LINKS.add(hitLink);
+                } else {
+                    COPIED.add(hit.id);
+                }
                 noteInternalCopy();
                 mc().getToastGui().add(new QuestToast("Copied object:", QuestText.titlePlain(hit), null, true));
                 return true;
@@ -5909,6 +6076,7 @@ final class QuestBookWidget extends Widget {
     private void copyImage(Definitions.ChapterImage image) {
         COPIED.clear();
         COPIED_IMAGES.clear();
+        COPIED_LINKS.clear();
         COPIED_IMAGES.add(image.id());
         noteInternalCopy();
         String title = RichText.stripCodes(image.raw().getString("title", "")).strip();
@@ -5970,6 +6138,7 @@ final class QuestBookWidget extends Widget {
                 if (!toggle) {
                     SELECTION.clear();
                     IMAGE_SELECTION.clear();
+                    LINK_SELECTION.clear();
                 }
                 for (Definitions.ChapterImage img : chapter.images) {
                     double[] g = imageGeo(img, v);
@@ -5990,6 +6159,18 @@ final class QuestBookWidget extends Widget {
                             SELECTION.remove(q.id);
                         } else if (!toggle) {
                             SELECTION.add(q.id);
+                        }
+                    }
+                }
+                for (Quest node : linkNodes) {
+                    String nodeId = linkIds.get(node);
+                    double qx = v.screenX(node.x * GRID);
+                    double qy = v.screenY(node.y * GRID);
+                    if (nodeId != null && qx >= x0 && qx <= x1 && qy >= y0 && qy <= y1) {
+                        if (toggle && !LINK_SELECTION.add(nodeId)) {
+                            LINK_SELECTION.remove(nodeId);
+                        } else if (!toggle) {
+                            LINK_SELECTION.add(nodeId);
                         }
                     }
                 }
@@ -6024,7 +6205,12 @@ final class QuestBookWidget extends Widget {
                 clearViewSelection();
             }
             if (isEditing() && GuiScreen.isCtrlKeyDown() && q != null) {
-                if (!SELECTION.remove(q.id)) {
+                String clickedLink = linkIds.get(q);
+                if (clickedLink != null) {
+                    if (!LINK_SELECTION.remove(clickedLink)) {
+                        LINK_SELECTION.add(clickedLink);
+                    }
+                } else if (!SELECTION.remove(q.id)) {
                     SELECTION.add(q.id);
                 }
                 return true;
@@ -6041,6 +6227,7 @@ final class QuestBookWidget extends Widget {
                     } else {
                         SELECTION.clear();
                         IMAGE_SELECTION.clear();
+                        LINK_SELECTION.clear();
                         IMAGE_SELECTION.add(clicked.id());
                     }
                     selectedQuest = "";
@@ -6120,6 +6307,7 @@ final class QuestBookWidget extends Widget {
     private List<String> computeTooltip(int mouseX, int mouseY) {
         Quest hovered = questAt(mouseX, mouseY);
         hoverQuest = hovered == null ? "" : hovered.id;
+        hoverLink = hovered == null ? "" : linkIds.getOrDefault(hovered, "");
         QuestBook book = ClientQuests.book();
         TeamProgress p = ClientQuests.progress();
         ProgressEngine engine = ClientQuests.engine();
@@ -6283,18 +6471,22 @@ final class QuestBookWidget extends Widget {
         boolean ctrl = GuiScreen.isCtrlKeyDown();
         SELECTION.removeIf(id -> chapter.quests.stream().noneMatch(q -> q.id.equals(id)) && book.quest(id) == null);
         IMAGE_SELECTION.removeIf(id -> chapter.images.stream().noneMatch(img -> img.id().equals(id)));
+        LINK_SELECTION.removeIf(id -> chapter.links.stream().noneMatch(l -> l.id().equals(id)));
         boolean anySelected = !SELECTION.isEmpty() || !IMAGE_SELECTION.isEmpty();
+        boolean anyLinkSelected = !LINK_SELECTION.isEmpty();
         if (ctrl && keyCode == Keyboard.KEY_A) {
             chapter.quests.forEach(q -> SELECTION.add(q.id));
             chapter.images.forEach(img -> IMAGE_SELECTION.add(img.id()));
+            chapter.links.forEach(l -> LINK_SELECTION.add(l.id()));
             return true;
         }
-        if (anySelected && (keyCode == Keyboard.KEY_ESCAPE || ctrl && keyCode == Keyboard.KEY_D)) {
+        if ((anySelected || anyLinkSelected) && (keyCode == Keyboard.KEY_ESCAPE || ctrl && keyCode == Keyboard.KEY_D)) {
             SELECTION.clear();
             IMAGE_SELECTION.clear();
+            LINK_SELECTION.clear();
             return true;
         }
-        if (anySelected && (keyCode == Keyboard.KEY_LEFT || keyCode == Keyboard.KEY_RIGHT
+        if ((anySelected || anyLinkSelected) && (keyCode == Keyboard.KEY_LEFT || keyCode == Keyboard.KEY_RIGHT
                 || keyCode == Keyboard.KEY_UP || keyCode == Keyboard.KEY_DOWN)) {
 
             double stepX = keyCode == Keyboard.KEY_LEFT ? -gridStep() : keyCode == Keyboard.KEY_RIGHT ? gridStep() : 0;
@@ -6321,39 +6513,50 @@ final class QuestBookWidget extends Widget {
             if (locked > 0) {
                 ChangeLog.add(lockedMoveText(locked), "", "");
             }
-            if (imageMoves.isEmpty() && !moves.isEmpty()) {
+            List<DataNode> linkMoves = new ArrayList<>();
+            for (Definitions.QuestLink l : chapter.links) {
+                if (LINK_SELECTION.contains(l.id())) {
+                    linkMoves.add(placed(l.id(), l.x() + stepX, l.y() + stepY));
+                }
+            }
+            if (imageMoves.isEmpty() && linkMoves.isEmpty() && !moves.isEmpty()) {
                 send("move_quests", DataNode.Compound.empty().with("moves", new DataNode.Lst(moves)));
-            } else if (!imageMoves.isEmpty()) {
-                send("move_items", DataNode.Compound.empty().with("moves", new DataNode.Lst(moves)).with("images", new DataNode.Lst(imageMoves)));
+            } else if (!imageMoves.isEmpty() || !linkMoves.isEmpty()) {
+                send("move_items", DataNode.Compound.empty().with("moves", new DataNode.Lst(moves)).with("images", new DataNode.Lst(imageMoves))
+                        .with("links", new DataNode.Lst(linkMoves)));
             }
             return true;
         }
         if (ctrl && keyCode == Keyboard.KEY_C) {
             COPIED.clear();
             COPIED_IMAGES.clear();
-            if (anySelected) {
+            COPIED_LINKS.clear();
+            if (anySelected || anyLinkSelected) {
                 COPIED.addAll(SELECTION);
                 COPIED_IMAGES.addAll(IMAGE_SELECTION);
+                COPIED_LINKS.addAll(LINK_SELECTION);
+            } else if (!hoverLink.isEmpty()) {
+                COPIED_LINKS.add(hoverLink);
             } else if (!hoverQuest.isEmpty()) {
                 COPIED.add(hoverQuest);
             } else if (!hoverImage.isEmpty()) {
                 COPIED_IMAGES.add(hoverImage);
             }
             noteInternalCopy();
-            return !COPIED.isEmpty() || !COPIED_IMAGES.isEmpty();
+            return hasCopied();
         }
         if (ctrl && keyCode == Keyboard.KEY_V && !clipboardQuest(book).isEmpty()) {
             boolean altDown = Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU);
             pasteQuestId(chapter, book, clipboardQuest(book), altDown, !GuiScreen.isShiftKeyDown(), lastMouseX, lastMouseY);
             return true;
         }
-        if (ctrl && keyCode == Keyboard.KEY_V && (!COPIED.isEmpty() || !COPIED_IMAGES.isEmpty())
+        if (ctrl && keyCode == Keyboard.KEY_V && hasCopied()
                 && (Keyboard.isKeyDown(Keyboard.KEY_LMENU) || Keyboard.isKeyDown(Keyboard.KEY_RMENU))) {
 
             pasteCopied(chapter, book, true);
             return true;
         }
-        if (ctrl && keyCode == Keyboard.KEY_V && (!COPIED.isEmpty() || !COPIED_IMAGES.isEmpty())) {
+        if (ctrl && keyCode == Keyboard.KEY_V && hasCopied()) {
             pasteCopied(chapter, book, false);
             return true;
         }
@@ -6371,11 +6574,15 @@ final class QuestBookWidget extends Widget {
             send("save_now", DataNode.Compound.empty());
             return true;
         }
-        if (keyCode == Keyboard.KEY_DELETE && (anySelected || !hoverQuest.isEmpty() || !hoverImage.isEmpty())) {
+        if (keyCode == Keyboard.KEY_DELETE && (anySelected || anyLinkSelected || !hoverQuest.isEmpty() || !hoverImage.isEmpty())) {
             final List<String> doomed = new ArrayList<>(SELECTION);
             final List<String> doomedImages = new ArrayList<>(IMAGE_SELECTION);
-            if (doomed.isEmpty() && doomedImages.isEmpty()) {
-                if (!hoverQuest.isEmpty()) {
+            final List<String> doomedLinks = new ArrayList<>(LINK_SELECTION);
+            if (doomed.isEmpty() && doomedImages.isEmpty() && doomedLinks.isEmpty()) {
+                if (!hoverLink.isEmpty()) {
+                    // Only the link goes, never the quest it points to.
+                    doomedLinks.add(hoverLink);
+                } else if (!hoverQuest.isEmpty()) {
                     doomed.add(hoverQuest);
                 } else {
                     doomedImages.add(hoverImage);
@@ -6396,7 +6603,7 @@ final class QuestBookWidget extends Widget {
                 }
             }
             final int locked = lockedCount;
-            if (doomed.isEmpty() && deletable.isEmpty()) {
+            if (doomed.isEmpty() && deletable.isEmpty() && doomedLinks.isEmpty()) {
                 if (locked > 0) {
                     ChangeLog.add(lockedDeleteText(locked), "", "");
                 }
@@ -6405,26 +6612,40 @@ final class QuestBookWidget extends Widget {
             Runnable doDelete = () -> {
                 List<DataNode> doomedIds = new ArrayList<>();
                 doomed.forEach(id -> doomedIds.add(new DataNode.Str(id)));
-                if (deletable.isEmpty()) {
+                if (doomedLinks.size() == 1 && doomed.isEmpty() && deletable.isEmpty()) {
+                    send("delete_link", args("id", doomedLinks.get(0)));
+                } else if (deletable.isEmpty() && doomedLinks.isEmpty()) {
                     send("delete_quests", DataNode.Compound.empty().with("ids", new DataNode.Lst(doomedIds)));
                 } else {
                     List<DataNode> imageIds = new ArrayList<>();
                     deletable.forEach(id -> imageIds.add(new DataNode.Str(id)));
-                    send("delete_items", DataNode.Compound.empty().with("ids", new DataNode.Lst(doomedIds)).with("images", new DataNode.Lst(imageIds)));
+                    List<DataNode> linkIdList = new ArrayList<>();
+                    doomedLinks.forEach(id -> linkIdList.add(new DataNode.Str(id)));
+                    send("delete_items", DataNode.Compound.empty().with("ids", new DataNode.Lst(doomedIds)).with("images", new DataNode.Lst(imageIds))
+                            .with("links", new DataNode.Lst(linkIdList)));
                 }
                 if (locked > 0) {
                     ChangeLog.add(lockedDeleteText(locked), "", "");
                 }
                 SELECTION.clear();
                 IMAGE_SELECTION.clear();
+                LINK_SELECTION.clear();
                 selectedQuest = "";
             };
             if (GuiScreen.isShiftKeyDown()) {
                 doDelete.run();
             } else {
-                String what = (doomed.isEmpty() ? "" : doomed.size() + " quest" + (doomed.size() == 1 ? "" : "s"))
-                        + (doomed.isEmpty() || deletable.isEmpty() ? "" : " and ")
-                        + (deletable.isEmpty() ? "" : deletable.size() + " image" + (deletable.size() == 1 ? "" : "s"));
+                List<String> parts = new ArrayList<>();
+                if (!doomed.isEmpty()) {
+                    parts.add(doomed.size() + " quest" + (doomed.size() == 1 ? "" : "s"));
+                }
+                if (!deletable.isEmpty()) {
+                    parts.add(deletable.size() + " image" + (deletable.size() == 1 ? "" : "s"));
+                }
+                if (!doomedLinks.isEmpty()) {
+                    parts.add(doomedLinks.size() + " link" + (doomedLinks.size() == 1 ? "" : "s"));
+                }
+                String what = String.join(" and ", parts);
                 confirmModal("Delete " + what + "?", true, doDelete);
             }
             return true;
