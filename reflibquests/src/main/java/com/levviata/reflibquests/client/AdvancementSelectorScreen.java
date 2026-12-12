@@ -120,6 +120,30 @@ final class AdvancementSelectorScreen extends SelectorBase<AdvancementSelectorSc
     }
 
     @Override
+    protected boolean takesId() {
+        return true;
+    }
+
+    @Override
+    protected boolean pickId(String typed) {
+        for (int which : new int[] {mode, mode == ALL ? RECIPE : ALL}) {
+            List<Cell> known = listed(which);
+            // The extra cell of a stored value the server doesn't have is not a valid ID.
+            known.removeIf(c -> ClientAdvancements.get(c.id()) == null);
+            Cell found = findId(known, Cell::id, typed);
+            if (found != null) {
+                if (which != mode) {
+                    mode = which;
+                    scroll = 0;
+                }
+                selected = found.id();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     protected String sortName() {
         return "advancements";
     }

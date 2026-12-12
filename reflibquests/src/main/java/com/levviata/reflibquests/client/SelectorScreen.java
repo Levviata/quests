@@ -295,6 +295,21 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
     }
 
     @Override
+    protected boolean takesId() {
+        return images;
+    }
+
+    @Override
+    protected boolean pickId(String typed) {
+        ImageCatalog.Entry found = findId(ImageCatalog.all(), ImageCatalog.Entry::id, typed);
+        if (found == null) {
+            return false;
+        }
+        selectedImage = found;
+        return true;
+    }
+
+    @Override
     protected String sortName() {
         return fluidMode ? "fluids" : images ? "images" : "items";
     }
@@ -581,7 +596,7 @@ final class SelectorScreen extends SelectorBase<SelectorScreen.Cell> {
                 ? shown.getCompoundTag(com.levviata.reflibquests.model.ItemCaps.KEY) : null;
         shown.removeTag(com.levviata.reflibquests.model.ItemCaps.KEY);
         String initial = fluidMode ? (selectedNbt.isEmpty() ? "{}" : selectedNbt) : shown.isEmpty() ? "{}" : shown.toString();
-        mc.displayGuiScreen(new QuickNbtScreen(this, initial, tag -> {
+        mc.displayGuiScreen(QuickPromptScreen.nbt(this, initial, tag -> {
             String text = tag.isEmpty() ? "" : tag.toString();
             if (fluidMode) {
                 selectedNbt = text;

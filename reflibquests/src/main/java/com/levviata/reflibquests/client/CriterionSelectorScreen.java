@@ -98,6 +98,27 @@ final class CriterionSelectorScreen extends SelectorBase<String> {
     }
 
     @Override
+    protected boolean takesId() {
+        return true;
+    }
+
+    @Override
+    protected boolean pickId(String typed) {
+        List<String> all = criteria();
+        List<String> found = new ArrayList<>();
+        for (String word : typed.split("\\s+")) {
+            String name = findId(all, java.util.function.Function.identity(), word);
+            if (name == null) {
+                return false;
+            }
+            found.add(name);
+        }
+        selected.clear();
+        selected.addAll(found);
+        return true;
+    }
+
+    @Override
     protected String sortName() {
         return "criteria";
     }

@@ -203,6 +203,30 @@ final class RegistrySelectorScreen extends SelectorBase<RegistrySelectorScreen.C
     }
 
     @Override
+    protected boolean takesId() {
+        return true;
+    }
+
+    @Override
+    protected boolean pickId(String typed) {
+        // The current List Mode first, then the others; the entity-only selector has just its own.
+        int modes = MatchKind.values().length;
+        for (int i = 0; i < (locked ? 1 : modes); i++) {
+            int which = (mode + i) % modes;
+            Cell found = findId(list(which), Cell::id, typed);
+            if (found != null) {
+                if (which != mode) {
+                    mode = which;
+                    scroll = 0;
+                }
+                selected[which] = found;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     protected String sortName() {
         return "blocks_entities";
     }

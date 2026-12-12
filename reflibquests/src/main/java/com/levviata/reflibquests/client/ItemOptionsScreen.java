@@ -60,11 +60,11 @@ final class ItemOptionsScreen extends SettingsScreen {
         });
         capsRow.defaults("");
         capsRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
-                new QuickNbtScreen(this, values.get("caps").isBlank() ? "{}" : values.get("caps"),
+                QuickPromptScreen.nbt(this, values.get("caps").isBlank() ? "{}" : values.get("caps"),
                         tag -> done.accept(tag.isEmpty() ? "" : tag.toString())));
     }
 
-    private static final String ID_NOT_FOUND = "Registry name (ID) not found, old ID will be saved instead";
+    static final String ID_NOT_FOUND = "Registry name (ID) not found, old ID will be saved instead";
 
     /** True when {@code id} names a registered item. */
     private static boolean idFound(String id) {

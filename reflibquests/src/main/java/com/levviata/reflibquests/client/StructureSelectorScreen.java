@@ -83,6 +83,22 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
     }
 
     @Override
+    protected boolean takesId() {
+        return true;
+    }
+
+    @Override
+    protected boolean pickId(String typed) {
+        for (Cell c : all) {
+            if (c != unknown && (sameId(typed, c.id()) || c.structure().aliases().stream().anyMatch(a -> sameId(typed, a)))) {
+                selected = c;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     protected String sortName() {
         return "structures";
     }

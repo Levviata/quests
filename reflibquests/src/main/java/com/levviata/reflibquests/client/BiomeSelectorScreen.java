@@ -84,6 +84,23 @@ final class BiomeSelectorScreen extends SelectorBase<BiomeSelectorScreen.Cell> {
     }
 
     @Override
+    protected boolean takesId() {
+        return true;
+    }
+
+    @Override
+    protected boolean pickId(String typed) {
+        List<Cell> known = new ArrayList<>(all);
+        known.remove(unknown);
+        Cell found = findId(known, Cell::id, typed);
+        if (found == null) {
+            return false;
+        }
+        selected = found;
+        return true;
+    }
+
+    @Override
     protected String sortName() {
         return "biomes";
     }

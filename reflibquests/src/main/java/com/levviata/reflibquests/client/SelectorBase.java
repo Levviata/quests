@@ -149,6 +149,39 @@ abstract class SelectorBase<C> extends GuiScreen {
 
     // ------------------------------------------------------------------ optional hooks
 
+    /** Whether this selector has the ID button. */
+    protected boolean takesId() {
+        return false;
+    }
+
+    /**
+     * Selects what {@code typed} (stripped, not empty) names, switching the List Mode if it takes that. Returns false, and
+     * changes nothing, when it names nothing in the lists.
+     */
+    protected boolean pickId(String typed) {
+        return false;
+    }
+
+    /** Whether typed text names {@code id}: capitals don't matter and {@code minecraft:} may be left out. */
+    static boolean sameId(String typed, String id) {
+        return typed.equalsIgnoreCase(id) || ("minecraft:" + typed).equalsIgnoreCase(id);
+    }
+
+    /** The cell {@code typed} names: one written exactly like that first, else by {@link #sameId}; null when none. */
+    static <T> T findId(List<T> cells, java.util.function.Function<T, String> id, String typed) {
+        for (T cell : cells) {
+            if (typed.equals(id.apply(cell))) {
+                return cell;
+            }
+        }
+        for (T cell : cells) {
+            if (sameId(typed, id.apply(cell))) {
+                return cell;
+            }
+        }
+        return null;
+    }
+
     /** Number of List Modes; clicking the mode button cycles through them when more than one. */
     protected int modeCount() {
         return 1;
@@ -236,6 +269,15 @@ abstract class SelectorBase<C> extends GuiScreen {
 
     private Rect sortModR() {
         return new Rect(SORT_MOD.x(), SORT_MOD.y() - lift(), SORT_MOD.width(), SORT_MOD.height());
+    }
+
+    /** Right of the preview box; without one, in the place of the Sort by Mod button. */
+    private Rect idR() {
+        if (lift() != 0) {
+            return sortModR();
+        }
+        return new Rect(PREVIEW.x() + PREVIEW.width() + 4, PREVIEW.y() + (PREVIEW.height() - MODE.height()) / 2,
+                MODE.width(), MODE.height());
     }
 
     protected final Rect frameR() {
@@ -476,6 +518,13 @@ abstract class SelectorBase<C> extends GuiScreen {
         drawModeIcon(mb);
         field(at(win, searchR()), search, searchFocused, "Search...");
         drawSortButtons(win, mouseX, mouseY);
+        boolean hoverId = false;
+        if (takesId()) {
+            Rect id = at(win, idR());
+            hoverId = id.contains(mouseX, mouseY);
+            button(id, hoverId);
+            drawButtonText(id, "ID");
+        }
 
         Rect frame = at(win, frameR());
         Ui.content(new Rect(frame.x() + 1, frame.y() + 1, frame.width() - 2, frame.height() - 2));
@@ -524,6 +573,8 @@ abstract class SelectorBase<C> extends GuiScreen {
             drawHoveringText("§7[ESC]", mouseX, mouseY);
         } else if (drawExtraTooltip(mouseX, mouseY)) {
             return;
+        } else if (hoverId) {
+            drawHoveringText("ID", mouseX, mouseY);
         } else if (hoverMode) {
             drawHoveringText(java.util.List.of("List Mode", "§7" + modeName() + " §8[" + totalCount() + "]"), mouseX, mouseY);
         } else if (hoverSort) {
@@ -549,6 +600,8 @@ abstract class SelectorBase<C> extends GuiScreen {
             accept();
         } else if (at(win, cancelR()).contains(mouseX, mouseY)) {
             mc.displayGuiScreen(parent);
+        } else if (takesId() && at(win, idR()).contains(mouseX, mouseY)) {
+            mc.displayGuiScreen(QuickPromptScreen.id(this, this::pickId));
         } else if (clickExtras(win, mouseX, mouseY)) {
             return;
         } else if (at(win, modeR()).contains(mouseX, mouseY)) {

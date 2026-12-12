@@ -310,7 +310,7 @@ final class TaskRewardScreen extends SettingsScreen {
                     .tip("Only fluids with this data count. Click to edit. Empty accepts any.");
             fluidNbtRow.plain = true;
             fluidNbtRow.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
-                    new QuickNbtScreen(net.minecraft.client.Minecraft.getMinecraft().currentScreen,
+                    QuickPromptScreen.nbt(net.minecraft.client.Minecraft.getMinecraft().currentScreen,
                             extra.get("fluid_nbt").isEmpty() ? "{}" : extra.get("fluid_nbt"),
                             tag -> done.accept(tag.isEmpty() ? "" : tag.toString())));
             nbtMode(p, "Ignore: the fluid's data is not checked. Match: it must be exactly the task's data (no data when the task has none). Contain: it must contain the task's data.");
@@ -614,7 +614,7 @@ final class TaskRewardScreen extends SettingsScreen {
                 .tip("Only targets whose NBT data matches count, written as {...}. Empty accepts any.");
         row.plain = true;
         row.pick = done -> net.minecraft.client.Minecraft.getMinecraft().displayGuiScreen(
-                new QuickNbtScreen(net.minecraft.client.Minecraft.getMinecraft().currentScreen,
+                QuickPromptScreen.nbt(net.minecraft.client.Minecraft.getMinecraft().currentScreen,
                         extra.get(key).isEmpty() ? "{}" : extra.get(key),
                         tag -> done.accept(tag.isEmpty() ? "" : tag.toString())));
         nbtMode(p, "Ignore: Properties is not checked. Match: each tag named in Properties must be exactly equal. "

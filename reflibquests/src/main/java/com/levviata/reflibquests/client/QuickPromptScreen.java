@@ -6,7 +6,10 @@
 package com.levviata.reflibquests.client;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.nbt.JsonToNBT;
@@ -21,18 +24,50 @@ import com.levviata.reflib.gui.Rect;
 import com.levviata.reflibquests.theme.Tok;
 
 @SideOnly(Side.CLIENT)
-final class QuickNbtScreen extends GuiScreen {
+/** The one-line popup with accept and cancel buttons, for typing NBT or an ID. */
+final class QuickPromptScreen extends GuiScreen {
 
     private final GuiScreen parent;
-    private final Consumer<NBTTagCompound> accepted;
+    /** Why the typed text can't be used, or null when it can. */
+    private final Function<String, String> check;
+    /** Uses text that passed the check, after the parent is back. */
+    private final Consumer<String> apply;
     private final TextEditor edit;
     private String error = "";
 
-    QuickNbtScreen(GuiScreen parent, String initial, Consumer<NBTTagCompound> accepted) {
+    private QuickPromptScreen(GuiScreen parent, String initial, Function<String, String> check, Consumer<String> apply) {
         this.parent = parent;
-        this.accepted = accepted;
+        this.check = check;
+        this.apply = apply;
         this.edit = new TextEditor(initial, 4000);
         this.edit.selectAll();
+    }
+
+    static QuickPromptScreen nbt(GuiScreen parent, String initial, Consumer<NBTTagCompound> accepted) {
+        return new QuickPromptScreen(parent, initial, text -> {
+            try {
+                parse(text);
+                return null;
+            } catch (NBTException ex) {
+                return "Not valid NBT: " + ex.getMessage();
+            }
+        }, text -> {
+            try {
+                accepted.accept(parse(text));
+            } catch (NBTException ex) {
+                throw new IllegalStateException(ex);
+            }
+        });
+    }
+
+    private static NBTTagCompound parse(String text) throws NBTException {
+        return text.isEmpty() ? new NBTTagCompound() : JsonToNBT.getTagFromJson(text);
+    }
+
+    /** Starts empty, and accepting it empty changes nothing. {@code found} selects the ID and says whether it exists. */
+    static QuickPromptScreen id(GuiScreen parent, Predicate<String> found) {
+        return new QuickPromptScreen(parent, "",
+                text -> text.isEmpty() || found.test(text) ? null : ItemOptionsScreen.ID_NOT_FOUND, text -> {});
     }
 
     @Override
@@ -56,7 +91,12 @@ final class QuickNbtScreen extends GuiScreen {
         int w = Math.min(width - 20, (int) (width * 0.57));
         int x = Math.max(10, (int) (width * 0.15));
         int y = Math.min(height - 60, (int) (height * 0.68));
-        return new Rect(x, y, w, 45);
+        return new Rect(x, y, w, 45 + (errorLines(w).size() - 1) * fontRenderer.FONT_HEIGHT);
+    }
+
+    /** The error wrapped to the popup, which grows downwards to hold it. Never empty. */
+    private List<String> errorLines(int boxWidth) {
+        return fontRenderer.listFormattedStringToWidth(error, boxWidth - 28);
     }
 
     private Rect ok(Rect b) {
@@ -76,7 +116,10 @@ final class QuickNbtScreen extends GuiScreen {
         Rect line = new Rect(b.x() + 4, b.y() + 5, b.width() - 28, 12);
         RewardTablesScreen.drawFieldText(fontRenderer, line, edit);
         if (!error.isEmpty()) {
-            fontRenderer.drawStringWithShadow(fontRenderer.trimStringToWidth(error, b.width() - 28), b.x() + 5, b.y() + b.height() - 12, 0xFF5555);
+            List<String> lines = errorLines(b.width());
+            for (int i = 0; i < lines.size(); i++) {
+                fontRenderer.drawStringWithShadow(lines.get(i), b.x() + 5, b.y() + 33 + i * fontRenderer.FONT_HEIGHT, 0xFF5555);
+            }
         }
         Rect ok = ok(b);
         Rect no = no(b);
@@ -91,12 +134,12 @@ final class QuickNbtScreen extends GuiScreen {
 
     private void accept() {
         String text = edit.text().strip();
-        try {
-            NBTTagCompound tag = text.isEmpty() ? new NBTTagCompound() : JsonToNBT.getTagFromJson(text);
+        String problem = check.apply(text);
+        if (problem == null) {
             mc.displayGuiScreen(parent);
-            accepted.accept(tag);
-        } catch (NBTException ex) {
-            error = "Not valid NBT: " + ex.getMessage();
+            apply.accept(text);
+        } else {
+            error = problem;
         }
     }
 
