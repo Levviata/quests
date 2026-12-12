@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 
 import com.levviata.reflib.api.data.DataFiles;
 import com.levviata.reflib.api.data.DataNode;
+import com.levviata.reflibquests.model.BookEditor;
 import com.levviata.reflibquests.model.Definitions.Chapter;
 import com.levviata.reflibquests.model.Definitions.ChapterGroup;
 import com.levviata.reflibquests.model.Definitions.DependencyMode;
@@ -134,7 +135,8 @@ public final class UpstreamExporter {
         o = o.with("id", q.id).with("x", q.x).with("y", q.y);
         o = setOrRemove(o, "shape", q.shape.isEmpty() || q.shape.equals("default") ? null : new DataNode.Str(q.shape));
         o = setOrRemove(o, "size", q.size == 1.0 ? null : new DataNode.Dbl(q.size));
-        o = setOrRemove(o, "icon", q.icon.entries().isEmpty() ? null : q.icon);
+        DataNode.Compound icon = q.iconTask() == null ? q.icon : BookEditor.itemIconFor(q.iconTask());
+        o = setOrRemove(o, "icon", icon.entries().isEmpty() || icon.entries().containsKey("task") ? null : icon);
         List<DataNode> deps = new ArrayList<>();
         for (String d : q.dependencies) {
             deps.add(new DataNode.Str(d));

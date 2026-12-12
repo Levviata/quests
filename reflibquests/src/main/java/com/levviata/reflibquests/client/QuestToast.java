@@ -34,6 +34,10 @@ final class QuestToast implements IToast {
     @Nullable
     net.minecraftforge.fluids.Fluid fluid;
 
+    /** The task a quest's icon is linked to; drawn in place of {@link #icon} when set. */
+    @Nullable
+    com.levviata.reflibquests.model.Definitions.Task task;
+
     private final boolean info;
 
     int titleColor = 0xFFFF55;
@@ -104,7 +108,11 @@ final class QuestToast implements IToast {
             fr.drawStringWithShadow(lines.get(i), 30, ty, alpha << 24 | rgb);
             ty += 10;
         }
-        if (QuestArt.taskFluid(fluid, 8, (h - 16) / 2, 16)) {
+        if (task != null) {
+            GlStateManager.color(1f, 1f, 1f, 1f);
+            QuestBookWidget.drawTaskLook(task, 8, (h - 16) / 2, 16);
+            GlStateManager.disableBlend();
+        } else if (QuestArt.taskFluid(fluid, 8, (h - 16) / 2, 16)) {
             GlStateManager.disableBlend();
         } else if (icon != null && !icon.isEmpty()) {
             RenderHelper.enableGUIStandardItemLighting();

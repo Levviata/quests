@@ -53,6 +53,9 @@ final class IconPicker {
         if (current == null || current.entries().isEmpty()) {
             return "None";
         }
+        if (current.entries().containsKey("task")) {
+            return "Task Icon";
+        }
         String image = current.getString("image", "");
         if (!image.isEmpty()) {
             return image;

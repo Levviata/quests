@@ -3043,9 +3043,41 @@ final class QuestBookWidget extends Widget {
         return out;
     }
 
-    private void drawQuestIcon(Quest q, float x, float y, float size, boolean done) {
+    /** Draws what the task's slot shows (without its count and type badge) in a square of {@code size} pixels. */
+    static void drawTaskLook(Task t, float x, float y, float size) {
+        net.minecraftforge.fluids.Fluid fluid = QuestText.flatIconOf(t);
+        if (fluid != null && fluid.getStill() != null) {
+            if (!QuestArt.taskFluid(fluid, x, y, size)) {
+                ImageCatalog.draw(mc(), fluid.getStill().getNamespace() + ":textures/" + fluid.getStill().getPath() + ".png", x, y, size, fluid.getColor());
+                if (fluid != QuestText.ENERGY_ICON) {
+                    QuestArt.tank(x, y, size);
+                }
+            }
+            return;
+        }
+        ItemStack stack = QuestText.linkedStack(t);
+        if (stack != null) {
+            drawItem(stack, x, y, size / 16f);
+        } else if (t.type().equals("custom")) {
+            Ui.icon(Ui.LIBRARY, "textures/icons/color_hsb.png", x, y, size, size, 0xFFFFFFFF);
+        } else if (t.type().equals("gamestage") && t.params().getCompound("icon").entries().isEmpty()) {
+            Ui.icon(Ui.LIBRARY, "textures/icons/controller.png", x, y, size, size, 0xFFFFFFFF);
+        } else if (t.type().equals("checkmark")) {
+            TeamProgress p = ClientQuests.progress();
+            Ui.mapCheck(x, y, size, p != null && QuestRules.taskDone(p, t));
+        } else {
+            Ui.missingItem(x, y, size);
+        }
+    }
 
-        if (!q.icon.entries().isEmpty()) {
+    private void drawQuestIcon(Quest q, float x, float y, float size, boolean done) {
+        Task linked = q.iconTask();
+        if (linked != null) {
+            drawTaskLook(linked, x, y, size);
+            return;
+        }
+
+        if (!q.icon.entries().isEmpty() && !q.icon.entries().containsKey("task")) {
             ItemStack s = QuestText.stackOf(q.icon);
             if (s != null && !s.isEmpty()) {
                 drawItem(s, x, y, size / 16f);

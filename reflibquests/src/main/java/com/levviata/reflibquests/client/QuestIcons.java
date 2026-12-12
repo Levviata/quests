@@ -24,6 +24,10 @@ final class QuestIcons {
     /** Draws the icon of {@code q} with its top left corner at (x, y), {@code scale} times the 16 pixels of an item. */
     static void draw(Quest q, int x, int y, float scale) {
         Minecraft mc = Minecraft.getMinecraft();
+        if (q.iconTask() != null) {
+            QuestBookWidget.drawTaskLook(q.iconTask(), x, y, 16 * scale);
+            return;
+        }
         Fluid fluid = QuestText.iconFluid(q);
         if (fluid != null && QuestArt.taskFluid(fluid, x, y, 16 * scale)) {
             return;

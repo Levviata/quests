@@ -742,7 +742,11 @@ public final class BookEditor {
             List<Task> tasks = new ArrayList<>(cp.tasks);
             cp.tasks.clear();
             for (Task t : tasks) {
-                cp.tasks.add(new Task(newId(), t.type(), t.params()));
+                String id = newId();
+                if (cp.icon.getString("task", "").equals(t.id())) {
+                    cp.icon = DataNode.Compound.empty().with("task", id);
+                }
+                cp.tasks.add(new Task(id, t.type(), t.params()));
             }
             List<Reward> rewards = new ArrayList<>(cp.rewards);
             cp.rewards.clear();
@@ -1562,59 +1566,54 @@ public final class BookEditor {
         return Result.NOT_FOUND;
     }
 
+    /** Links the quest's icon to the task, so the quest keeps showing whatever the task shows. */
     public Result setIconFromTask(String questId, String taskId) {
         Quest q = book.quest(questId);
-        if (q == null) {
+        if (q == null || q.tasks.stream().noneMatch(t -> t.id().equals(taskId))) {
             return Result.NOT_FOUND;
         }
-        for (Task t : q.tasks) {
-            if (t.id().equals(taskId)) {
-                DataNode item = t.params().get("item");
-                if (item instanceof DataNode.Compound c) {
-                    q.icon = c.without("count");
-                    return Result.OK;
-                }
-                if (item instanceof DataNode.Str s) {
-                    q.icon = DataNode.Compound.empty().with("id", s.value());
-                    return Result.OK;
-                }
+        q.icon = DataNode.Compound.empty().with("task", taskId);
+        return Result.OK;
+    }
 
-                DataNode.Compound own = t.params().getCompound("icon");
-                if (!own.entries().isEmpty()) {
-                    q.icon = own;
-                    return Result.OK;
-                }
-                String id;
-                switch (t.type()) {
-                    case "xp" -> id = "minecraft:experience_bottle";
-                    case "dimension" -> id = "minecraft:ender_eye";
-                    case "stat" -> id = "minecraft:iron_sword";
-                    case "location" -> id = "minecraft:compass";
-                    case "advancement" -> id = t.params().getString("advancement", "").endsWith("/root") ? "minecraft:grass" : "minecraft:wheat";
-                    case "biome" -> id = "minecraft:sapling";
-                    case "structure" -> id = "minecraft:paper";
-                    case "fluid" -> id = "minecraft:bucket";
-                    case "gamestage" -> id = "minecraft:lever";
-                    case "interaction" -> id = "minecraft:diamond_pickaxe";
-                    case "forge_energy" -> id = "minecraft:redstone_block";
-                    case "kill" -> {
-                        String entity = t.params().getString("entity", "");
-                        if (entity.isEmpty()) {
-                            return Result.INVALID;
-                        }
-                        q.icon = DataNode.Compound.empty().with("id", "minecraft:spawn_egg").with("tag", DataNode.Compound.empty()
-                                .with("EntityTag", DataNode.Compound.empty().with("id", entity.contains(":") ? entity : "minecraft:" + entity)));
-                        return Result.OK;
-                    }
-                    default -> {
-                        return Result.INVALID;
-                    }
-                }
-                q.icon = DataNode.Compound.empty().with("id", id);
-                return Result.OK;
-            }
+    /** The closest item to a task's icon, for formats that can't link a quest icon to a task; empty when there is none. */
+    public static DataNode.Compound itemIconFor(Task t) {
+        DataNode.Compound own = t.params().getCompound("icon");
+        if (!own.entries().isEmpty()) {
+            return own;
         }
-        return Result.NOT_FOUND;
+        DataNode item = t.params().get("item");
+        if (item instanceof DataNode.Compound c) {
+            return c.without("count");
+        }
+        if (item instanceof DataNode.Str s) {
+            return DataNode.Compound.empty().with("id", s.value());
+        }
+        String id = switch (t.type()) {
+            case "xp" -> "minecraft:experience_bottle";
+            case "dimension" -> "minecraft:ender_eye";
+            case "stat" -> "minecraft:iron_sword";
+            case "location" -> "minecraft:compass";
+            case "advancement" -> t.params().getString("advancement", "").endsWith("/root") ? "minecraft:grass" : "minecraft:wheat";
+            case "biome" -> "minecraft:sapling";
+            case "structure" -> "minecraft:paper";
+            case "fluid" -> "minecraft:bucket";
+            case "gamestage" -> "minecraft:lever";
+            case "interaction" -> "minecraft:diamond_pickaxe";
+            case "forge_energy" -> "minecraft:redstone_block";
+            case "kill" -> t.params().getString("entity", "").isEmpty() ? "" : "minecraft:spawn_egg";
+            default -> "";
+        };
+        if (id.isEmpty()) {
+            return DataNode.Compound.empty();
+        }
+        DataNode.Compound spec = DataNode.Compound.empty().with("id", id);
+        if (t.type().equals("kill")) {
+            String entity = t.params().getString("entity", "");
+            spec = spec.with("tag", DataNode.Compound.empty()
+                    .with("EntityTag", DataNode.Compound.empty().with("id", entity.contains(":") ? entity : "minecraft:" + entity)));
+        }
+        return spec;
     }
 
     public Result removeTask(String taskId) {
@@ -1623,6 +1622,9 @@ public final class BookEditor {
             return Result.NOT_FOUND;
         }
         q.tasks.removeIf(t -> t.id().equals(taskId));
+        if (q.icon.getString("task", "").equals(taskId)) {
+            q.icon = DataNode.Compound.empty();
+        }
         book.reindex();
         return Result.OK;
     }

@@ -523,6 +523,10 @@ final class QuestText {
 
     @Nullable
     static net.minecraftforge.fluids.Fluid iconFluid(Quest q) {
+        Task linked = q.iconTask();
+        if (linked != null) {
+            return flatIconOf(linked);
+        }
         if (!q.icon.entries().isEmpty() && stackOf(q.icon) != null) {
             return null;
         }
@@ -537,6 +541,10 @@ final class QuestText {
 
     @Nullable
     static ItemStack iconOf(Quest q) {
+        Task linked = q.iconTask();
+        if (linked != null) {
+            return linkedStack(linked);
+        }
         if (!q.icon.entries().isEmpty()) {
             ItemStack s = stackOf(q.icon);
             if (s != null) {
@@ -558,6 +566,19 @@ final class QuestText {
             }
         }
         return null;
+    }
+
+    /** The item a task's slot shows, or null when the slot draws a fluid or a texture instead. */
+    @Nullable
+    static ItemStack linkedStack(Task t) {
+        ItemStack own = SlotIcons.own(t.params());
+        if (own != null) {
+            return own;
+        }
+        if (t.type().equals("checkmark")) {
+            return null;
+        }
+        return t.type().equals("item") ? stackOf(t.params().get("item")) : taskIcon(t);
     }
 
     static String task(Task t) {

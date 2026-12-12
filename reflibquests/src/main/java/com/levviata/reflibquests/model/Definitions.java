@@ -262,6 +262,19 @@ public final class Definitions {
 
         public DataNode.Compound raw = DataNode.Compound.empty();
 
+        /** The task whose icon this quest shows, or null when the quest's icon is not linked to one of its tasks. */
+        public Task iconTask() {
+            String id = icon.getString("task", "");
+            if (!id.isEmpty()) {
+                for (Task t : tasks) {
+                    if (t.id().equals(id)) {
+                        return t;
+                    }
+                }
+            }
+            return null;
+        }
+
         public Quest(String id) {
             if (id == null || id.isBlank()) {
                 throw new IllegalArgumentException("quest id must not be blank");

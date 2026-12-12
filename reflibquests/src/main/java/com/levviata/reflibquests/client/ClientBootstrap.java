@@ -194,12 +194,15 @@ public final class ClientBootstrap {
             } else if (CHAPTERS_SEEN.add(ch.id) && !quiet && !ch.disableToast && !book.settings.getBool("disable_toast", false)) {
                 net.minecraft.item.ItemStack chIcon = ch.icon.entries().isEmpty() ? null : QuestText.stackOf(ch.icon);
                 net.minecraftforge.fluids.Fluid chFluid = null;
+                com.levviata.reflibquests.model.Definitions.Task chTask = null;
                 if (chIcon == null && !ch.quests.isEmpty()) {
                     chIcon = QuestText.iconOf(ch.quests.get(0));
                     chFluid = QuestText.iconFluid(ch.quests.get(0));
+                    chTask = ch.quests.get(0).iconTask();
                 }
                 QuestToast chapterToast = new QuestToast("Chapter completed!", com.levviata.reflibquests.text.RichText.stripCodes(ch.title.isEmpty() ? ch.id : ch.title), chIcon);
                 chapterToast.fluid = chFluid;
+                chapterToast.task = chTask;
                 chapterToast.titleColor = 0xFF55FF;
                 notifyPlayer(mc, ClientPrefs.completionNotification, chapterToast, "Chapter completed: " + com.levviata.reflibquests.text.RichText.stripCodes(ch.title));
                 if (ClientPrefs.completionSounds && !ClientPrefs.completionNotification.equals("None")) {
@@ -215,6 +218,7 @@ public final class ClientBootstrap {
             if (p.isCompleted(q.id) && DONE_SEEN.add(q.id) && !quiet && !q.disableToast && (toastChapter == null || !toastChapter.disableToast) && !book.settings.getBool("disable_toast", false)) {
                 QuestToast questToast = new QuestToast("Quest completed!", QuestText.title(q), QuestText.iconOf(q));
                 questToast.fluid = QuestText.iconFluid(q);
+                questToast.task = q.iconTask();
                 notifyPlayer(mc, ClientPrefs.completionNotification, questToast,
                         "Quest completed: " + QuestText.titlePlain(q));
                 if (ClientPrefs.completionSounds && !ClientPrefs.completionNotification.equals("None") && QuestToast.live <= 1) {

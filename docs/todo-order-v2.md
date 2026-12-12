@@ -9,8 +9,6 @@ Send a patch per entry. If usage is going to ran out, send the patch.
 When an entry is done, remove their whole row from the document.
 
 ---
-25. when adding a quest with the option Add Dependency, the Dependency option doesn't have the quest that was added as depedency. Probably an oversight from the new Dependency option implementation because Add Dependency was implemented before it.< *(was #13)*
-24. "Make Task Icon the Quest Icon" doesn't take into account the real icon of the task neither does it use FTB assets *(was #21)*
 23. when no text is written in the search bar, no quests appear, only the chapter headers. Expected behaviour is quests always appear when browsing without needing to search the exact name of X quest for X to appear, all are displayed *(was #2)*
 22. check if the grid that appears when moving an object (quest, image, etc.) is actually using the grid scale option. *(was #11)*
 21. when bezier editing, the dependant quest hides the bezier point behind the dependant quest's icon *(was #12)*
