@@ -25,6 +25,10 @@ import com.levviata.reflibquests.net.QuestNet;
 final class ValidItemsScreen extends GuiScreen {
 
     private static final int CELL = 36;
+    /** The side of a drawn item: the sprite at twice its size. */
+    private static final int ICON = 32;
+    /** The room between two items. The same room is left around the whole grid, on every side. */
+    private static final int GAP = CELL - ICON;
     private static final int MAX_COLUMNS = 5;
     private static final int PAD = 5;
     private static final int TITLE = 21;
@@ -157,9 +161,10 @@ final class ValidItemsScreen extends GuiScreen {
 
     private Rect window() {
         int buttons = single() ? buttonMin() + 2 * PAD : 2 * buttonMin() + 4 + 2 * PAD;
-        int w = Math.max(buttons, columns() * CELL + 2 * PAD + 2 + com.levviata.reflib.gui.Metrics.SCROLL_W);
+        int w = Math.max(buttons, columns() * CELL + GAP + 2 * PAD + com.levviata.reflib.gui.Metrics.SCROLL_W);
         w = Math.max(w, Math.min(width - 20, Ui.width(fontRenderer, head()) + 10 + 2 * PAD));
-        int h = Math.min(height - 20, 213);
+        int rows = Math.max(1, (stacks.size() + columns() - 1) / columns());
+        int h = Math.min(Math.min(height - 20, 213), rows * CELL + GAP + TITLE + 2 * PAD + BUTTON_H + 4);
         return new Rect((width - w) / 2, (height - h) / 2, w, h);
     }
 
@@ -198,7 +203,7 @@ final class ValidItemsScreen extends GuiScreen {
         Rect grid = grid(win);
         Ui.content(grid);
         int rows = (stacks.size() + columns() - 1) / columns();
-        int maxScroll = Math.max(0, rows * CELL - grid.height());
+        int maxScroll = Math.max(0, rows * CELL + GAP - grid.height());
         scroll = Math.max(0, Math.min(maxScroll, scroll));
         maxScrollNow = maxScroll;
         ItemStack hovered = ItemStack.EMPTY;
@@ -207,7 +212,7 @@ final class ValidItemsScreen extends GuiScreen {
         RenderHelper.enableGUIStandardItemLighting();
         for (int i = 0; i < stacks.size(); i++) {
             int x = cellX(grid, i % columns());
-            int y = grid.y() + (i / columns()) * CELL - scroll;
+            int y = grid.y() + GAP / 2 + (i / columns()) * CELL - scroll;
             if (y + CELL < grid.y() || y > grid.y() + grid.height()) {
                 continue;
             }
@@ -224,8 +229,8 @@ final class ValidItemsScreen extends GuiScreen {
             }
 
             GlStateManager.pushMatrix();
-            float s = 2.0f;
-            GlStateManager.translate(x + (CELL - 16 * s) / 2f, y + (CELL - 16 * s) / 2f, 0);
+            float s = ICON / 16f;
+            GlStateManager.translate(x + (CELL - ICON) / 2f, y + (CELL - ICON) / 2f, 0);
             GlStateManager.scale(s, s, 1f);
             itemRender.renderItemAndEffectIntoGUI(spriteOf(i), 0, 0);
             GlStateManager.popMatrix();
@@ -241,7 +246,7 @@ final class ValidItemsScreen extends GuiScreen {
         RenderHelper.disableStandardItemLighting();
         ScaledScissor.off();
         com.levviata.reflib.gui.Draw.scrollbar(barRect(grid), scroll, grid.height(),
-                rows * CELL, Ui.palette(), false);
+                rows * CELL + GAP, Ui.palette(), false);
         if (stacks.isEmpty()) {
             com.levviata.reflib.gui.Draw.emptyState(grid, "Nothing to show.", Ui.palette());
         }
@@ -304,10 +309,10 @@ final class ValidItemsScreen extends GuiScreen {
             QuestNet.submit(taskId);
             mc.displayGuiScreen(parent);
         } else if (grid.contains(mouseX, mouseY)) {
-            int col = (mouseX - cellX(grid, 0)) / CELL;
-            int row = (mouseY - grid.y() + scroll) / CELL;
+            int col = Math.floorDiv(mouseX - cellX(grid, 0), CELL);
+            int row = Math.floorDiv(mouseY - grid.y() - GAP / 2 + scroll, CELL);
             int index = row * columns() + col;
-            boolean valid = col >= 0 && col < columns() && index >= 0 && index < stacks.size();
+            boolean valid = col >= 0 && col < columns() && row >= 0 && index >= 0 && index < stacks.size();
             if (maxScrollNow > 0) {
                 // Dragging the grid scrolls it; the item is only used if the button comes up without a drag.
                 gridDrag.press(mouseY);
@@ -412,7 +417,7 @@ final class ValidItemsScreen extends GuiScreen {
                 cursor = cursor < 0 ? 0 : Math.max(0, Math.min(stacks.size() - 1, cursor + step));
                 int top = cursor / columns() * CELL;
                 int view = grid(window()).height();
-                scroll = Math.max(Math.min(scroll, top), top + CELL - view);
+                scroll = Math.max(Math.min(scroll, top), top + CELL + GAP - view);
                 scroll = Math.max(0, Math.min(maxScrollNow, scroll));
             }
         }

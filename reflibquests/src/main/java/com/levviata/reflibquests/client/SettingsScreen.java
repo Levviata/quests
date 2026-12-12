@@ -631,9 +631,9 @@ abstract class SettingsScreen extends GuiScreen {
             }
         }
         if (accept.contains(mouseX, mouseY)) {
-            Ui.drawTooltip(fr, List.of("Accept", "§7§oEnter"), mouseX, mouseY, vw(), vh());
+            Ui.drawTooltip(fr, List.of("§7[⇧ + Enter]"), mouseX, mouseY, vw(), vh());
         } else if (cancel.contains(mouseX, mouseY)) {
-            Ui.drawTooltip(fr, List.of("Cancel", "§7§oEsc"), mouseX, mouseY, vw(), vh());
+            Ui.drawTooltip(fr, List.of("§7[ESC]"), mouseX, mouseY, vw(), vh());
         }
     }
 
@@ -907,7 +907,7 @@ abstract class SettingsScreen extends GuiScreen {
             redo();
         } else if (keyCode == Keyboard.KEY_ESCAPE) {
             cancel();
-        } else if (keyCode == Keyboard.KEY_RETURN) {
+        } else if ((keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) && GuiScreen.isShiftKeyDown()) {
             accept();
         }
     }

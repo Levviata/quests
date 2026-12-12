@@ -4449,11 +4449,13 @@ final class QuestBookWidget extends Widget {
         int at = q.tasks.indexOf(t);
         List<MenuItem> items = new ArrayList<>();
         items.add(menuHeader(RichText.stripCodes(QuestText.taskTitle(t))));
-        if (t.type().equals("item") && !com.levviata.reflibquests.model.OreLists.namesOf(t.params().get("item")).isEmpty()) {
+        // The separator under the title goes before the first option; the Convert option takes it when it is shown
+        boolean ore = t.type().equals("item") && !com.levviata.reflibquests.model.OreLists.namesOf(t.params().get("item")).isEmpty();
+        if (ore) {
             items.add(new MenuItem("Convert to Ore Dictionary item", "", "lib:undo", true, () -> chooseOre(t)));
         }
         if (q.tasks.size() > 1) {
-            items.add(new MenuItem("Move Left", "", "lib:left", true, () -> {
+            items.add(new MenuItem("Move Left", "", "lib:left", !ore, () -> {
                 if (at > 0) {
                     send("move_task", args("id", t.id(), "by", -1));
                 }
@@ -4465,7 +4467,7 @@ final class QuestBookWidget extends Widget {
             }));
         }
         if (t.type().equals("item")) {
-            items.add(new MenuItem("Copy this Task", "", "lib:add_gray", q.tasks.size() <= 1, () -> grabCopy(q, t)));
+            items.add(new MenuItem("Copy this Task", "", "lib:add_gray", q.tasks.size() <= 1 && !ore, () -> grabCopy(q, t)));
         }
         items.add(new MenuItem("Make Task Icon the Quest Icon", "", "settings", q.tasks.size() <= 1 && !t.type().equals("item"),
                 () -> send("set_icon", args("kind", "quest", "id", q.id, "mode", "task", "task", t.id()))));
@@ -4929,7 +4931,7 @@ final class QuestBookWidget extends Widget {
     private Rect menuRect(List<MenuItem> items) {
         FontRenderer fr = mc().fontRenderer;
         int w = 40;
-        int h = 2 * MENU_TOP;
+        int h = MENU_TOP + MENU_BOTTOM;
         for (MenuItem m : items) {
             int icon = m.icon().isEmpty() && m.action() != null ? 0 : 16;
             int shortcut = m.shortcut().isEmpty() ? 0 : fr.getStringWidth(m.shortcut()) + 10;
@@ -4943,14 +4945,18 @@ final class QuestBookWidget extends Widget {
 
     private static final int MENU_ROW = 13;
     /**
-     * The band a separator takes: the 3 pixel line sits in the middle of it with the same room above and below, so with the
-     * pixel each row keeps free around its icon the gap is 3 pixels on both sides of the line.
+     * The rows draw their text 4 pixels under the row's top and leave 2 under it, so the text is not centered in its row. The
+     * band a separator takes makes up for it: 3 pixels above the 3 pixel line and 1 below it leave 5 pixels between the text
+     * above and the line, and 5 between the line and the text below.
      */
-    private static final int MENU_SEP = 7;
+    private static final int MENU_SEP_ABOVE = 3;
+    private static final int MENU_SEP = MENU_SEP_ABOVE + 3 + 1;
     /** The hotbar frame takes 3 pixels inside the menu; the rows start 3 pixels in from the sides. */
     private static final int MENU_SIDE = Ui.FRAME;
     /** The first row starts one pixel below the frame, and the last row ends one pixel above it. */
     private static final int MENU_TOP = Ui.FRAME + 1;
+    /** The room under the last row: its text leaves 2 pixels under it, so 2 more than above the first row give 5 on both ends. */
+    private static final int MENU_BOTTOM = MENU_TOP + 2;
 
     /** The random glass pane behind the open menu, rolled each time a menu opens. */
     private final List<Glass.Pick> menuGlass = new ArrayList<>();
@@ -4988,7 +4994,7 @@ final class QuestBookWidget extends Widget {
         int y = box.y() + MENU_TOP;
         for (MenuItem m : menu) {
             if (m.separator()) {
-                Ui.hotbarLine(box.x() + MENU_SIDE, y + (MENU_SEP - 3) / 2 - 1, box.width() - 2 * MENU_SIDE, 0.55f);
+                Ui.hotbarLine(box.x() + MENU_SIDE, y + MENU_SEP_ABOVE - 1, box.width() - 2 * MENU_SIDE, 0.55f);
                 y += MENU_SEP;
             }
             Rect row = new Rect(box.x() + MENU_SIDE, y, box.width() - 2 * MENU_SIDE, MENU_ROW);
