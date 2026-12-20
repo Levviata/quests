@@ -40,7 +40,7 @@ public final class QuestCommand extends CommandBase {
     private static final List<String> PLAYER = List.of("list", "info", "check", "submit", "claim", "claimall", "open_book");
     private static final List<String> ADMIN = List.of("complete", "reset", "reload", "lock", "blockrewards", "problems", "export", "delete_empty_reward_tables", "generate_chapter",
             "export_reward_table_to_chest", "import_reward_table_from_chest", "bq_export", "bq_import",
-            "editing_mode", "pause_progression", "change_progress", "clear_item_display_cache", "held_rewards");
+            "editing_mode", "pause_progression", "change_progress", "clear_item_display_cache", "held_rewards", "test_structures");
     /** The name {@code generate_chapter from_entire_creative_list} had before it had a form for each source; it still works, and is not listed. */
     private static final String OLD_GENERATE = "generate_chapter_with_all_items_in_game";
     private static final List<String> GENERATE_SOURCES = List.of("from_entire_creative_list", "from_player_inventory", "from_inventory");
@@ -62,7 +62,7 @@ public final class QuestCommand extends CommandBase {
                 + " generate_chapter <from_entire_creative_list|from_player_inventory|from_inventory [x y z]>,"
                 + " export_reward_table_to_chest <table> [x y z], import_reward_table_from_chest <name> [x y z],"
                 + " editing_mode|pause_progression [true|false] [player], change_progress <reset|reset_deps|complete|complete_deps> [player|*] [id],"
-                + " clear_item_display_cache, held_rewards <list|give|discard> [player])";
+                + " clear_item_display_cache, held_rewards <list|give|discard> [player], test_structures [stop|radius_in_chunks] [modid...])";
     }
 
     @Override
@@ -405,6 +405,29 @@ public final class QuestCommand extends CommandBase {
         done(sender, "Chapter generated", made + " item quests");
     }
 
+    private void testStructures(MinecraftServer server, QuestServer qs, ICommandSender sender, String[] args) throws CommandException {
+        EntityPlayerMP player = getCommandSenderAsPlayer(sender);
+        if (args.length > 1 && args[1].equalsIgnoreCase("stop")) {
+            String refused = StructureCompatTest.stop(server);
+            say(sender, refused == null ? "Structure test stopped" : refused);
+            return;
+        }
+        int radius = 40;
+        int from = 1;
+        if (args.length > 1 && args[1].chars().allMatch(Character::isDigit) && !args[1].isEmpty()) {
+            radius = Math.max(4, Math.min(200, Integer.parseInt(args[1])));
+            from = 2;
+        }
+        java.util.Set<String> mods = new java.util.HashSet<>();
+        for (int i = from; i < args.length; i++) {
+            mods.add(args[i].toLowerCase(Locale.ROOT));
+        }
+        String refused = StructureCompatTest.start(server, qs, player, radius, mods);
+        if (refused != null) {
+            throw new CommandException(refused);
+        }
+    }
+
     private static void say(ICommandSender sender, String text) {
         sender.sendMessage(new TextComponentString(text));
     }
@@ -437,6 +460,9 @@ public final class QuestCommand extends CommandBase {
                 return;
             case "held_rewards":
                 heldRewards(server, qs, sender, args);
+                return;
+            case "test_structures":
+                testStructures(server, qs, sender, args);
                 return;
             case "clear_item_display_cache":
                 for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {

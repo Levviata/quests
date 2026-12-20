@@ -23,7 +23,7 @@ import org.apache.logging.log4j.Logger;
 @IFMLLoadingPlugin.Name("ReflibQuestsCore")
 @IFMLLoadingPlugin.MCVersion("1.12.2")
 @IFMLLoadingPlugin.TransformerExclusions("com.levviata.reflibquests.core")
-public class StandaloneJarGuard implements IFMLLoadingPlugin {
+public class StandaloneJarGuard implements IFMLLoadingPlugin, zone.rong.mixinbooter.IEarlyMixinLoader {
 
     private static final Logger LOGGER = LogManager.getLogger("reflibquests/core");
 
@@ -60,5 +60,10 @@ public class StandaloneJarGuard implements IFMLLoadingPlugin {
     @Override
     public String getAccessTransformerClass() {
         return null;
+    }
+
+    @Override
+    public List<String> getMixinConfigs() {
+        return List.of("mixins.reflibquests.json");
     }
 }

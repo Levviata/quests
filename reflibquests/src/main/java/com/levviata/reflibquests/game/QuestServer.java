@@ -774,6 +774,47 @@ public final class QuestServer {
         return count;
     }
 
+    public java.util.Map<String, String[]> generateStructureTests(java.util.List<String> ids) {
+        java.util.Map<String, String[]> out = new java.util.LinkedHashMap<>();
+        if (ids.isEmpty()) {
+            return out;
+        }
+        com.levviata.reflibquests.model.BookEditor ed = new com.levviata.reflibquests.model.BookEditor(book, new java.util.Random());
+        com.levviata.reflibquests.model.Definitions.Chapter chapter = ed.createChapter("Structure compat test [" + ids.size() + " structures]");
+        if (chapter == null) {
+            return out;
+        }
+        chapter.icon = com.levviata.reflib.api.data.DataNode.Compound.empty().with("id", "minecraft:structure_block");
+        chapter.defaultQuestShape = "rsquare";
+        int col = 0;
+        int row = 0;
+        String namespace = null;
+        for (String id : ids) {
+            int colon = id.indexOf(':');
+            String ns = colon < 0 ? "" : id.substring(0, colon);
+            if (namespace != null && !namespace.equals(ns)) {
+                col = 0;
+                row += 2;
+            }
+            namespace = ns;
+            com.levviata.reflibquests.model.Definitions.Quest q = ed.createQuest(chapter.id, col, row);
+            if (q == null) {
+                continue;
+            }
+            q.x = col;
+            q.y = row;
+            col++;
+            q.title = id;
+            q.tasks.clear();
+            String task = ed.addTask(q.id, "structure", com.levviata.reflib.api.data.DataNode.Compound.empty().with("structure", id));
+            if (task != null) {
+                out.put(id, new String[] {q.id, task});
+            }
+        }
+        changed(true);
+        return out;
+    }
+
     private final History history = new History();
     private boolean bookBytesStale;
 

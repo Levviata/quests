@@ -52,6 +52,9 @@ public final class Structures {
         for (String name : ntmNames()) {
             out.add(ntm(name));
         }
+        for (String id : RecordedStructures.ids()) {
+            out.add(registered(id));
+        }
         for (String id : RegisteredStructures.byId().keySet()) {
             out.add(registered(id));
         }
@@ -91,6 +94,7 @@ public final class Structures {
             return vanilla;
         }
         String registered = value.toLowerCase(java.util.Locale.ROOT);
-        return RegisteredStructures.byId().containsKey(registered) ? Optional.of(registered(registered)) : Optional.empty();
+        return RecordedStructures.known(registered) || RegisteredStructures.byId().containsKey(registered)
+                ? Optional.of(registered(registered)) : Optional.empty();
     }
 }

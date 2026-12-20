@@ -41,6 +41,14 @@ public class ReflibQuestsMod {
     private int serverTicks;
 
     @SubscribeEvent
+    public void learnRecurrentComplex(net.minecraftforge.event.world.WorldEvent event) {
+        if ((event instanceof net.minecraftforge.event.world.WorldEvent.Load || event instanceof net.minecraftforge.event.world.WorldEvent.Save)
+                && event.getWorld() instanceof net.minecraft.world.WorldServer server && net.minecraftforge.fml.common.Loader.isModLoaded("reccomplex")) {
+            com.levviata.reflibquests.game.RecurrentComplexData.learn(server);
+        }
+    }
+
+    @SubscribeEvent
     public void registerItems(net.minecraftforge.event.RegistryEvent.Register<net.minecraft.item.Item> event) {
         event.getRegistry().register(QUEST_BOOK);
         event.getRegistry().register(LOOT_CRATE);
@@ -171,6 +179,7 @@ public class ReflibQuestsMod {
         QuestServer qs = QuestServer.get();
         if (qs != null && event.phase == TickEvent.Phase.END) {
             qs.tick(++serverTicks);
+            com.levviata.reflibquests.game.StructureCompatTest.tick(net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance());
         }
     }
 

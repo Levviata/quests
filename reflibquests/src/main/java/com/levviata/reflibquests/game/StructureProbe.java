@@ -6,6 +6,8 @@
 package com.levviata.reflibquests.game;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -17,6 +19,7 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.gen.structure.MapGenStructureData;
 
+import com.levviata.reflibquests.io.RecordedStructures;
 import com.levviata.reflibquests.io.RegisteredStructures;
 import com.levviata.reflibquests.io.Structures;
 
@@ -39,12 +42,28 @@ final class StructureProbe {
     /** True when the id names a structure this can check: a vanilla one, or any {@code hbm:} name. */
     static boolean known(String id) {
         return !TaskTracker.structureName(id).isEmpty() || id.startsWith(Structures.NTM_NAMESPACE) && id.length() > Structures.NTM_NAMESPACE.length()
-                || RegisteredStructures.startName(id).isPresent();
+                || RecordedStructures.known(id) || RegisteredStructures.startName(id).isPresent();
     }
 
     static boolean inside(WorldServer world, String id, BlockPos pos) {
         if (id.startsWith(Structures.NTM_NAMESPACE)) {
             return insideAny(world, NTM_DATA, id.substring(Structures.NTM_NAMESPACE.length()), "", pos);
+        }
+        if (RecurrentComplexData.owns(id)) {
+            for (int[] bb : RecurrentComplexData.boxes(world, id)) {
+                if (insideCircle(new int[] {bb[0], bb[2], bb[3], bb[5]}, pos.getX(), pos.getZ()) && insideHeights(new int[] {bb[1], bb[4]}, pos.getY())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (TaskTracker.structureName(id).isEmpty() && RecordedStructures.known(id)) {
+            for (int[] bb : StructureRecords.of(world).boxes(id.toLowerCase(java.util.Locale.ROOT))) {
+                if (insideCircle(new int[] {bb[0], bb[2], bb[3], bb[5]}, pos.getX(), pos.getZ()) && insideHeights(new int[] {bb[1], bb[4]}, pos.getY())) {
+                    return true;
+                }
+            }
+            return false;
         }
         Optional<String> start = RegisteredStructures.startName(id);
         if (TaskTracker.structureName(id).isEmpty() && start.isPresent()) {
@@ -61,6 +80,47 @@ final class StructureProbe {
         }
         String piece = Structures.find(id).map(Structures.Structure::templePiece).orElse("");
         return insideAny(world, data, "", piece, pos);
+    }
+
+    static List<int[]> boxes(WorldServer world, String id) {
+        List<int[]> out = new ArrayList<>();
+        if (id.startsWith(Structures.NTM_NAMESPACE)) {
+            return out;
+        }
+        if (RecurrentComplexData.owns(id)) {
+            return RecurrentComplexData.boxes(world, id);
+        }
+        if (TaskTracker.structureName(id).isEmpty() && RecordedStructures.known(id)) {
+            return new ArrayList<>(StructureRecords.of(world).boxes(id.toLowerCase(java.util.Locale.ROOT)));
+        }
+        Optional<String> start = RegisteredStructures.startName(id);
+        if (TaskTracker.structureName(id).isEmpty() && start.isPresent()) {
+            for (NBTTagCompound starts : SavedStructures.of(world)) {
+                startBoxes(starts, start.get(), "", out);
+            }
+            return out;
+        }
+        String data = TaskTracker.structureName(id);
+        if (!data.isEmpty() && world.getPerWorldStorage().getOrLoadData(MapGenStructureData.class, data) instanceof MapGenStructureData saved) {
+            String piece = Structures.find(id).map(Structures.Structure::templePiece).orElse("");
+            startBoxes(saved.getTagCompound(), "", piece, out);
+        }
+        return out;
+    }
+
+    private static void startBoxes(NBTTagCompound starts, String startId, String piece, List<int[]> out) {
+        for (String key : starts.getKeySet()) {
+            NBTTagCompound start = starts.getCompoundTag(key);
+            if (!startId.isEmpty() && !startId.equals(start.getString("id")) || start.hasKey("Valid") && !start.getBoolean("Valid")) {
+                continue;
+            }
+            NBTTagList children = start.getTagList("Children", 10);
+            int[] flat = boxOf(children, piece);
+            int[] heights = heightsOf(children, piece);
+            if (flat != null && heights != null) {
+                out.add(new int[] {flat[0], heights[0], flat[1], flat[2], heights[1], flat[3]});
+            }
+        }
     }
 
     /**

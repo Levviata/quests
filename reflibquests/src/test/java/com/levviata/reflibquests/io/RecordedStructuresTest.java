@@ -1,0 +1,39 @@
+/*
+ * Copyright (c) 2026 Levviata
+ * SPDX-License-Identifier: LGPL-2.1-only
+ */
+
+package com.levviata.reflibquests.io;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Set;
+import java.util.TreeSet;
+
+import org.junit.jupiter.api.Test;
+
+class RecordedStructuresTest {
+
+    @Test
+    void templateFilesBecomeIds() {
+        Set<String> out = new TreeSet<>();
+        RecordedStructures.addTemplate("assets/additionalstructures/structures/villager_house.nbt", out);
+        RecordedStructures.addTemplate("assets/somemod/structures/ruins/Big_Tower.nbt", out);
+        RecordedStructures.addTemplate("assets/minecraft/structures/igloo/igloo_top.nbt", out);
+        RecordedStructures.addTemplate("assets/iceandfire/structures/gorgon_temple.nbt", out);
+        RecordedStructures.addTemplate("assets/somemod/textures/structures/a.nbt", out);
+        RecordedStructures.addTemplate("assets/somemod/structures/readme.txt", out);
+        assertEquals(Set.of("additionalstructures:villager_house", "somemod:ruins/big_tower"), out);
+    }
+
+    @Test
+    void generatorsAndTemplatesAreToldApart() {
+        assertEquals("iceandfire:hydra_cave", RecordedStructures.generatorId("com.github.alexthe666.iceandfire.world.gen.WorldGenHydraCave"));
+        assertEquals("", RecordedStructures.generatorId("com.github.alexthe666.iceandfire.world.gen.WorldGenDreadSpike"));
+        assertTrue(RecordedStructures.templateRecorded("additionalstructures:camp"));
+        assertFalse(RecordedStructures.templateRecorded("minecraft:igloo/igloo_top"));
+        assertFalse(RecordedStructures.templateRecorded("mowziesmobs:anything"));
+    }
+}

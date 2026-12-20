@@ -63,7 +63,7 @@ final class SavedStructures {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, WorldSavedData> loaded(MapStorage storage) {
+    static Map<String, WorldSavedData> loaded(MapStorage storage) {
         try {
             if (loadedField == null) {
                 loadedField = ReflectionHelper.findField(MapStorage.class, "loadedDataMap", "field_75749_b");

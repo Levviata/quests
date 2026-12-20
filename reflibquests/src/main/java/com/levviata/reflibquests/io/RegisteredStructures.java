@@ -66,7 +66,7 @@ public final class RegisteredStructures {
                 continue;
             }
             String owner = ownerOf(e.getValue(), mods);
-            if (owner.equals(NTM_MOD)) {
+            if (owner.equals(NTM_MOD) || RecordedStructures.GENERATOR_MODS.contains(owner)) {
                 continue;
             }
             String name = e.getKey().toLowerCase(Locale.ROOT);
@@ -75,7 +75,7 @@ public final class RegisteredStructures {
         return Collections.unmodifiableMap(out);
     }
 
-    static String ownerOf(Class<?> start, List<ModContainer> mods) {
+    public static String ownerOf(Class<?> start, List<ModContainer> mods) {
         String name = start.getName();
         String pkg = name.substring(0, Math.max(0, name.lastIndexOf('.')));
         for (ModContainer m : mods) {
