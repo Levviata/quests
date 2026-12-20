@@ -10,9 +10,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.relauncher.Side;
 import net.minecraftforge.fml.relauncher.SideOnly;
 
@@ -137,7 +140,16 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
 
     @Override
     protected void drawCell(Cell cell, int cx, int cy) {
-        renderItem(cell.icon(), cx + 1, cy + 1);
+        ResourceLocation logo = cell == unknown ? null : ModLogos.of(CellSort.modOf(cell.id()));
+        if (logo == null) {
+            renderItem(cell.icon(), cx + 1, cy + 1);
+            return;
+        }
+        GlStateManager.disableLighting();
+        GlStateManager.enableBlend();
+        GlStateManager.color(1f, 1f, 1f, 1f);
+        mc.getTextureManager().bindTexture(logo);
+        Gui.drawScaledCustomSizeModalRect(cx + 1, cy + 1, 0, 0, ModLogos.SIZE, ModLogos.SIZE, 16, 16, ModLogos.SIZE, ModLogos.SIZE);
     }
 
     @Override
