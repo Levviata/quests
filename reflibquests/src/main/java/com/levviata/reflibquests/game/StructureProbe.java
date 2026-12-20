@@ -7,6 +7,7 @@ package com.levviata.reflibquests.game;
 
 import java.lang.reflect.Method;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.nbt.NBTTagCompound;
@@ -16,6 +17,7 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.gen.structure.MapGenStructureData;
 
+import com.levviata.reflibquests.io.RegisteredStructures;
 import com.levviata.reflibquests.io.Structures;
 
 /**
@@ -36,12 +38,22 @@ final class StructureProbe {
 
     /** True when the id names a structure this can check: a vanilla one, or any {@code hbm:} name. */
     static boolean known(String id) {
-        return !TaskTracker.structureName(id).isEmpty() || id.startsWith(Structures.NTM_NAMESPACE) && id.length() > Structures.NTM_NAMESPACE.length();
+        return !TaskTracker.structureName(id).isEmpty() || id.startsWith(Structures.NTM_NAMESPACE) && id.length() > Structures.NTM_NAMESPACE.length()
+                || RegisteredStructures.startName(id).isPresent();
     }
 
     static boolean inside(WorldServer world, String id, BlockPos pos) {
         if (id.startsWith(Structures.NTM_NAMESPACE)) {
             return insideAny(world, NTM_DATA, id.substring(Structures.NTM_NAMESPACE.length()), "", pos);
+        }
+        Optional<String> start = RegisteredStructures.startName(id);
+        if (TaskTracker.structureName(id).isEmpty() && start.isPresent()) {
+            for (NBTTagCompound starts : SavedStructures.of(world)) {
+                if (insideStarts(world, starts, start.get(), "", "", pos)) {
+                    return true;
+                }
+            }
+            return false;
         }
         String data = TaskTracker.structureName(id);
         if (data.isEmpty()) {
@@ -59,9 +71,15 @@ final class StructureProbe {
         if (!(world.getPerWorldStorage().getOrLoadData(MapGenStructureData.class, dataName) instanceof MapGenStructureData data)) {
             return false;
         }
-        NBTTagCompound starts = data.getTagCompound();
+        return insideStarts(world, data.getTagCompound(), "", ntmName, piece, pos);
+    }
+
+    private static boolean insideStarts(WorldServer world, NBTTagCompound starts, String startId, String ntmName, String piece, BlockPos pos) {
         for (String key : starts.getKeySet()) {
             NBTTagCompound start = starts.getCompoundTag(key);
+            if (!startId.isEmpty() && !startId.equals(start.getString("id"))) {
+                continue;
+            }
             // A village that never got more than two buildings is saved as not valid.
             if (start.hasKey("Valid") && !start.getBoolean("Valid")) {
                 continue;

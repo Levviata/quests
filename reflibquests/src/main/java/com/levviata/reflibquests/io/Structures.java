@@ -52,11 +52,18 @@ public final class Structures {
         for (String name : ntmNames()) {
             out.add(ntm(name));
         }
+        for (String id : RegisteredStructures.byId().keySet()) {
+            out.add(registered(id));
+        }
         return out;
     }
 
     private static Structure ntm(String name) {
         return new Structure(NTM_NAMESPACE + name, List.of(), NTM_ICON, "");
+    }
+
+    private static Structure registered(String id) {
+        return new Structure(id, List.of(), NTM_ICON, "");
     }
 
     /** The names NTM CE has registered (NBTStructure.listStructures), or none when it is not installed. */
@@ -79,6 +86,11 @@ public final class Structures {
             return Optional.of(ntm(value.substring(NTM_NAMESPACE.length())));
         }
         String id = value.contains(":") ? value : "minecraft:" + value;
-        return ALL.stream().filter(s -> s.id().equals(id) || s.aliases().contains(id)).findFirst();
+        Optional<Structure> vanilla = ALL.stream().filter(s -> s.id().equals(id) || s.aliases().contains(id)).findFirst();
+        if (vanilla.isPresent()) {
+            return vanilla;
+        }
+        String registered = value.toLowerCase(java.util.Locale.ROOT);
+        return RegisteredStructures.byId().containsKey(registered) ? Optional.of(registered(registered)) : Optional.empty();
     }
 }
