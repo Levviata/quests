@@ -477,7 +477,7 @@ public final class StructureCompatTest {
         double cy = b[1] + (b[4] - b[1]) / 2.0 + 0.5;
         double width = b[3] - b[0] + 1;
         double depth = b[5] - b[2] + 1;
-        double reach = Math.sqrt(width * width + depth * depth) / 2 + 16 + 16 * r.attempts;
+        double reach = Math.sqrt(width * width + depth * depth) / 2 + 16 + 24 * (r.attempts / 8);
         double[][] dirs = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {0.7071, 0.7071}, {-0.7071, 0.7071}, {0.7071, -0.7071}, {-0.7071, -0.7071}};
         double[] d = dirs[r.attempts % dirs.length];
         double sx = cx + d[0] * reach;
@@ -485,7 +485,7 @@ public final class StructureCompatTest {
         BlockPos start = new BlockPos(Math.floor(sx), Math.floor(cy), Math.floor(sz));
         boolean probe = StructureProbe.inside(w, t.id, start);
         boolean box = contains(b, start.getX(), start.getY(), start.getZ());
-        if ((probe || box) && r.attempts < 8) {
+        if ((probe || box) && r.attempts < 40) {
             r.attempts++;
             return;
         }
@@ -593,9 +593,17 @@ public final class StructureCompatTest {
                 + " start=(" + (int) r.startX + "," + (int) r.startY + "," + (int) r.startZ + ") startOutside(probe=" + !r.startProbe + ", box=" + !r.startBox + ")"
                 + " probeEntry=" + at(r.probeAt, r.probeTick) + " boxEntry=" + at(r.boxAt, r.boxTick)
                 + " taskTick=" + (r.taskTick < 0 ? "never" : String.valueOf(r.taskTick)) + " questComplete=" + questDone
-                + " endInBox=" + centerBox + edge;
+                + " endInBox=" + centerBox + edge + (t.result.equals("PASS") ? "" : live(qs, player, t));
         ReflibQuestsMod.LOGGER.info("[structure test] {} {} {}: {}", t.result, t.mod, t.id, t.proof);
         say(player, t.result + "  " + t.id + " (" + t.size + ")");
+    }
+
+    private static String live(QuestServer qs, EntityPlayerMP player, Target t) {
+        WorldServer w = (WorldServer) player.world;
+        com.levviata.reflibquests.model.Definitions.Quest quest = qs.book().quest(t.questId);
+        boolean can = quest != null && com.levviata.reflibquests.model.QuestRules.canProgress(qs.book(), qs.progressOf(player), quest);
+        return " live(probeNow=" + StructureProbe.inside(w, t.id, player.getPosition()) + ", boxes=" + StructureProbe.boxes(w, t.id).size()
+                + ", dim=" + w.provider.getDimension() + ", canProgress=" + can + ", paused=" + qs.isProgressionPaused(player.getUniqueID()) + ")";
     }
 
     private static String diagnose(MinecraftServer server, Run r, Target t) {
