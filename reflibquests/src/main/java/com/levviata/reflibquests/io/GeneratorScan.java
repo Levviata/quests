@@ -32,14 +32,22 @@ public final class GeneratorScan {
 
     static final Set<String> RESOURCE_WORDS = Set.of("ore", "ores", "vein", "veins", "tree", "trees", "flower", "flowers",
             "plant", "plants", "crop", "crops", "fruit", "fruits", "bush", "bushes", "berry", "berries", "rock", "rocks",
-            "soil", "mushroom", "mushrooms", "fluid", "fluids", "lake", "lakes", "grass", "clay", "gravel");
+            "soil", "mushroom", "mushrooms", "fluid", "fluids", "lake", "lakes", "grass", "clay", "gravel", "cactus", "cacti",
+            "sapling", "saplings", "leaves", "vine", "vines", "fern", "ferns", "kelp", "seagrass", "boulder", "boulders",
+            "stump", "stumps", "bamboo", "pumpkin", "melon", "oak", "fir", "pine", "birch", "spruce", "aspen", "palm", "cedar",
+            "willow", "maple", "cypress", "baobab", "mahogany", "redwood", "sequoia", "log", "logs", "leaf", "shroom", "sycamore");
 
     static final Set<String> ENDINGS = Set.of("tree", "trees", "bush", "bushes", "rock", "rocks", "soil", "plant", "plants",
             "flower", "flowers", "mushroom", "mushrooms", "vein", "veins", "berry", "berries", "grass", "gravel", "fruit",
-            "fruits", "crop", "crops");
+            "fruits", "crop", "crops", "cactus", "cacti", "sapling", "saplings", "pine", "birch", "spruce", "aspen", "palm", "cedar",
+            "willow", "maple", "cypress", "baobab", "mahogany", "redwood", "sequoia", "bamboo", "boulder", "boulders", "leaf",
+            "shroom", "sycamore");
+
+    static final Set<String> STEMS = Set.of("tree", "bush", "cactus", "mushroom", "flower", "sapling");
 
     static final Set<String> BUILDING_WORDS = Set.of("house", "hut", "village", "tower", "temple", "cabin", "ruin", "ruins",
-            "castle", "dungeon", "camp", "shrine", "altar", "fort", "base");
+            "castle", "dungeon", "camp", "shrine", "altar", "fort", "base", "manor", "mansion", "lodge", "hall", "palace",
+            "church", "farm");
 
     private static final Map<String, Boolean> TEMPLATE_VERDICTS = new ConcurrentHashMap<>();
 
@@ -66,11 +74,11 @@ public final class GeneratorScan {
         }
     }
 
-    public static Set<String> structureIds() {
+    public static Set<String> structureIds(boolean hideResources) {
         Set<String> out = new TreeSet<>();
         for (Class<?> generator : REGISTERED) {
             try {
-                if (!resourceName(generator.getSimpleName()) && looksLikeStructure(generator)) {
+                if ((!hideResources || !resourceName(generator.getSimpleName())) && looksLikeStructure(generator)) {
                     String id = StructureRecorder.generatorIdOf(generator);
                     if (!id.isEmpty()) {
                         out.add(id);
@@ -104,8 +112,25 @@ public final class GeneratorScan {
                     break;
                 }
             }
+            if (!resource && w.length() >= 7 && !w.contains("street") && !holdsBuilding(w)) {
+                for (String stem : STEMS) {
+                    if (w.contains(stem)) {
+                        resource = true;
+                        break;
+                    }
+                }
+            }
         }
         return resource;
+    }
+
+    private static boolean holdsBuilding(String word) {
+        for (String b : BUILDING_WORDS) {
+            if (b.length() >= 4 && word.contains(b)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean resourceName(String simpleName) {

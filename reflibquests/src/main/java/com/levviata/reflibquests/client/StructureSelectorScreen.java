@@ -40,32 +40,51 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
     private Cell selected;
     /** The extra cell of an unsupported stored value. */
     private Cell unknown;
+    private String current;
+    private Structures.Accuracy accuracy;
 
     private StructureSelectorScreen(GuiScreen parent, Consumer<String> picked) {
         super(parent);
         this.picked = picked;
-        for (Structures.Structure s : Structures.all()) {
+        ClientPrefs.ensureLoaded();
+        this.accuracy = Structures.Accuracy.of(ClientPrefs.structureAccuracy);
+    }
+
+    private void load() {
+        all.clear();
+        unknown = null;
+        selected = null;
+        for (Structures.Structure s : Structures.all(accuracy)) {
             all.add(new Cell(s, itemOf(s.icon())));
         }
+        if (current == null || current.isEmpty()) {
+            return;
+        }
+        Optional<Structures.Structure> known = Structures.find(current);
+        Cell match = null;
+        if (known.isPresent()) {
+            for (Cell c : all) {
+                if (c.structure().equals(known.get())) {
+                    match = c;
+                }
+            }
+        }
+        if (match == null) {
+            Structures.Structure st = known.orElseGet(() -> new Structures.Structure(current, List.of(), BiomeIcons.UNKNOWN, ""));
+            match = new Cell(st, itemOf(st.icon()));
+            all.add(match);
+            if (known.isEmpty()) {
+                unknown = match;
+            }
+        }
+        selected = match;
     }
 
     /** {@code current} is the stored value of the task: a listed name, an alias, empty, or something unsupported. */
     static StructureSelectorScreen create(GuiScreen parent, String current, Consumer<String> picked) {
         StructureSelectorScreen screen = new StructureSelectorScreen(parent, picked);
-        if (current != null && !current.isEmpty()) {
-            Optional<Structures.Structure> known = Structures.find(current);
-            if (known.isPresent()) {
-                for (Cell c : screen.all) {
-                    if (c.structure().equals(known.get())) {
-                        screen.selected = c;
-                    }
-                }
-            } else {
-                screen.selected = new Cell(new Structures.Structure(current, List.of(), BiomeIcons.UNKNOWN, ""), itemOf(BiomeIcons.UNKNOWN));
-                screen.unknown = screen.selected;
-                screen.all.add(screen.selected);
-            }
-        }
+        screen.current = current;
+        screen.load();
         return screen;
     }
 
@@ -99,6 +118,37 @@ final class StructureSelectorScreen extends SelectorBase<StructureSelectorScreen
             }
         }
         return false;
+    }
+
+    @Override
+    protected String dataKey() {
+        return super.dataKey() + "|" + accuracy;
+    }
+
+    @Override
+    protected String sortButtonLabel() {
+        return String.valueOf(accuracy.ordinal() + 1);
+    }
+
+    @Override
+    protected List<String> sortButtonTooltip() {
+        return switch (accuracy) {
+            case REGISTERED -> List.of("Accuracy §71/3", "§7Registered only", "§8Vanilla, NTM and the structures mods", "§8register with the game");
+            case GROUPED -> List.of("Accuracy §72/3", "§7Grouped", "§8Adds template folders and generators,", "§8with trees, ores and plants hidden");
+            case EVERYTHING -> List.of("Accuracy §73/3", "§7Everything", "§8Adds every template file and", "§8the hidden resource names");
+        };
+    }
+
+    @Override
+    protected void sortButtonClicked() {
+        if (selected != null) {
+            current = selected.id();
+        }
+        accuracy = accuracy.next();
+        ClientPrefs.structureAccuracy = accuracy.ordinal();
+        ClientPrefs.save();
+        load();
+        invalidate();
     }
 
     @Override

@@ -87,6 +87,34 @@ class GeneratorScanTest {
     }
 
     @Test
+    void jammedTogetherNamesAndSpeciesAreHidden() {
+        assertTrue(GeneratorScan.resourceTemplate("generictreehuge"));
+        assertTrue(GeneratorScan.resourceTemplate("deadtreelarge2"));
+        assertTrue(GeneratorScan.resourceTemplate("birchtreebig1"));
+        assertTrue(GeneratorScan.resourceTemplate("quakingaspen"));
+        assertTrue(GeneratorScan.resourceTemplate("lodgepolepine"));
+        assertTrue(GeneratorScan.resourceTemplate("fiberpalm"));
+        assertTrue(GeneratorScan.resourceTemplate("big_cactus"));
+        assertTrue(GeneratorScan.resourceTemplate("world_generator_trees"));
+        assertTrue(GeneratorScan.resourceTemplate("sakura_tree_generator"));
+        assertTrue(GeneratorScan.resourceTemplate("world_gen_custom_ores"));
+        assertTrue(GeneratorScan.resourceTemplate("bomd_ore_gen"));
+        assertTrue(GeneratorScan.resourceTemplate("jungle_log"));
+        assertTrue(GeneratorScan.resourceTemplate("deadleaf"));
+        assertTrue(GeneratorScan.resourceTemplate("ancient_glowshroom1"));
+        assertTrue(GeneratorScan.resourceTemplate("spoul_shroom"));
+        assertFalse(GeneratorScan.resourceTemplate("log_cabin"));
+        assertFalse(GeneratorScan.resourceTemplate("treehouse"));
+        assertFalse(GeneratorScan.resourceTemplate("treehousehuge"));
+        assertFalse(GeneratorScan.resourceTemplate("streetlamp"));
+        assertFalse(GeneratorScan.resourceTemplate("oak_manor"));
+        assertFalse(GeneratorScan.resourceTemplate("pine_lodge_tower"));
+        assertFalse(GeneratorScan.resourceTemplate("pyramidmazepath"));
+        assertFalse(GeneratorScan.resourceTemplate("brickhenge"));
+        assertFalse(GeneratorScan.resourceTemplate("world_gen_scattered_feature"));
+    }
+
+    @Test
     void helpersAreOnlyFollowedInsideTheModPackage() {
         assertEquals("com/bobmowzie/mowziesmobs/", GeneratorScan.prefix("com/bobmowzie/mowziesmobs/server/world/Foo"));
         assertEquals("a/b/", GeneratorScan.prefix("a/b/Foo"));

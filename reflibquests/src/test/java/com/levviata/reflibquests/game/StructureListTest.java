@@ -27,6 +27,18 @@ class StructureListTest {
     }
 
     @Test
+    void strictnessLevelsOnlyAddEntries() {
+        java.util.List<String> registered = Structures.all(Structures.Accuracy.REGISTERED).stream().map(Structures.Structure::id).toList();
+        java.util.List<String> grouped = Structures.all(Structures.Accuracy.GROUPED).stream().map(Structures.Structure::id).toList();
+        java.util.List<String> everything = Structures.all(Structures.Accuracy.EVERYTHING).stream().map(Structures.Structure::id).toList();
+        assertTrue(grouped.containsAll(registered));
+        assertTrue(everything.containsAll(grouped));
+        assertTrue(registered.contains("minecraft:village"));
+        assertEquals(registered.size(), new java.util.HashSet<>(registered).size());
+        assertEquals(Structures.Accuracy.REGISTERED, Structures.Accuracy.EVERYTHING.next());
+    }
+
+    @Test
     void aliasesLeadToTheListedName() {
         assertEquals("minecraft:nether_fortress", Structures.find("fortress").orElseThrow().id());
         assertEquals("minecraft:jungle_temple", Structures.find("minecraft:jungle_pyramid").orElseThrow().id());

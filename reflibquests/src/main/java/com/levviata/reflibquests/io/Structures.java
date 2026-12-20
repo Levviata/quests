@@ -48,15 +48,44 @@ public final class Structures {
 
     /** Every structure a task can pick: the vanilla ones, then those NTM CE has registered, if it is installed. */
     public static List<Structure> all() {
-        List<Structure> out = new java.util.ArrayList<>(ALL);
-        for (String name : ntmNames()) {
-            out.add(ntm(name));
+        return all(Accuracy.GROUPED);
+    }
+
+    public enum Accuracy {
+        REGISTERED, GROUPED, EVERYTHING;
+
+        public Accuracy next() {
+            return values()[(ordinal() + 1) % values().length];
         }
-        for (String id : RecordedStructures.ids()) {
-            out.add(registered(id));
+
+        public static Accuracy of(int index) {
+            return values()[Math.max(0, Math.min(values().length - 1, index))];
+        }
+    }
+
+    public static List<Structure> all(Accuracy accuracy) {
+        List<Structure> out = new java.util.ArrayList<>(ALL);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (Structure s : ALL) {
+            seen.add(s.id());
+        }
+        for (String name : ntmNames()) {
+            Structure s = ntm(name);
+            if (seen.add(s.id())) {
+                out.add(s);
+            }
         }
         for (String id : RegisteredStructures.byId().keySet()) {
-            out.add(registered(id));
+            if (seen.add(id)) {
+                out.add(registered(id));
+            }
+        }
+        if (accuracy != Accuracy.REGISTERED) {
+            for (String id : accuracy == Accuracy.EVERYTHING ? RecordedStructures.everyId() : RecordedStructures.ids()) {
+                if (seen.add(id)) {
+                    out.add(registered(id));
+                }
+            }
         }
         return out;
     }

@@ -42,6 +42,20 @@ class RecordedStructuresTest {
     }
 
     @Test
+    void theEverythingLevelKeepsEveryFileAndResourceName() {
+        Set<String> raw = new TreeSet<>();
+        RecordedStructures.addTemplate("assets/da/structures/nether_arena/arena_1.nbt", raw, true);
+        RecordedStructures.addTemplate("assets/da/structures/nether_arena/arena_2.nbt", raw, true);
+        RecordedStructures.addTemplate("assets/byg/structures/aspentree1.nbt", raw, true);
+        RecordedStructures.addTemplate("assets/minecraft/structures/igloo/igloo_top.nbt", raw, true);
+        assertEquals(Set.of("da:nether_arena/arena_1", "da:nether_arena/arena_2", "byg:aspentree1"), raw);
+        Set<String> grouped = new TreeSet<>();
+        RecordedStructures.addTemplate("assets/da/structures/nether_arena/arena_1.nbt", grouped);
+        RecordedStructures.addTemplate("assets/byg/structures/aspentree1.nbt", grouped);
+        assertEquals(Set.of("da:nether_arena"), grouped);
+    }
+
+    @Test
     void generatorsAndTemplatesAreToldApart() {
         assertEquals("iceandfire:hydra_cave", RecordedStructures.generatorId("com.github.alexthe666.iceandfire.world.gen.WorldGenHydraCave"));
         assertEquals("", RecordedStructures.generatorId("com.github.alexthe666.iceandfire.world.gen.WorldGenDreadSpike"));

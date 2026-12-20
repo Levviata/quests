@@ -201,6 +201,17 @@ abstract class SelectorBase<C> extends GuiScreen {
         return true;
     }
 
+    /** The text of a button that takes the place of the Sort by button, or null to keep Sort by. */
+    protected String sortButtonLabel() {
+        return null;
+    }
+
+    protected List<String> sortButtonTooltip() {
+        return List.of();
+    }
+
+    protected void sortButtonClicked() {}
+
     /** Changes when the unsearched cells do; override when they depend on more than the List Mode. */
     protected String dataKey() {
         return String.valueOf(mode);
@@ -324,13 +335,13 @@ abstract class SelectorBase<C> extends GuiScreen {
             severalMods = CellSort.severalMods(buildCells("").stream().map(this::sortKey).toList());
         }
         ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
-        String key = data + "|" + sort + "|" + search.text();
+        String key = data + "|" + sort + "|" + search.text() + "|" + sortButtonLabel();
         if (key.equals(shownFor)) {
             return shown;
         }
         shownFor = key;
         List<C> found = buildCells(search.text().toLowerCase(Locale.ROOT).strip());
-        shown = CellSort.sort(found, this::sortKey, sort.order(), sort.byMod() && severalMods);
+        shown = CellSort.sort(found, this::sortKey, sortButtonLabel() != null ? CellSort.Order.NONE : sort.order(), sort.byMod() && severalMods);
         scroll = 0;
         return shown;
     }
@@ -340,7 +351,8 @@ abstract class SelectorBase<C> extends GuiScreen {
         Rect sb = at(win, sortR());
         hoverSort = sb.contains(mouseX, mouseY);
         button(sb, hoverSort);
-        drawButtonText(sb, sort.order() == CellSort.Order.NONE ? "NaN" : sort.order() == CellSort.Order.AZ ? "A^" : "Z^");
+        drawButtonText(sb, sortButtonLabel() != null ? sortButtonLabel()
+                : sort.order() == CellSort.Order.NONE ? "NaN" : sort.order() == CellSort.Order.AZ ? "A^" : "Z^");
         hoverSortMod = false;
         if (severalMods) {
             Rect mb = at(win, sortModR());
@@ -578,7 +590,8 @@ abstract class SelectorBase<C> extends GuiScreen {
         } else if (hoverMode) {
             drawHoveringText(java.util.List.of("List Mode", "§7" + modeName() + " §8[" + totalCount() + "]"), mouseX, mouseY);
         } else if (hoverSort) {
-            drawHoveringText(java.util.List.of("Sort by", "§7" + orderName(ClientPrefs.sortOf(sortName()).order())), mouseX, mouseY);
+            drawHoveringText(sortButtonLabel() != null ? sortButtonTooltip()
+                    : java.util.List.of("Sort by", "§7" + orderName(ClientPrefs.sortOf(sortName()).order())), mouseX, mouseY);
         } else if (hoverSortMod) {
             drawHoveringText(java.util.List.of("Sort by Mod", ClientPrefs.sortOf(sortName()).byMod() ? "§7Mod ID" : "§7None"), mouseX, mouseY);
         } else if (hovered != null) {
@@ -612,8 +625,13 @@ abstract class SelectorBase<C> extends GuiScreen {
         } else if (at(win, searchR()).contains(mouseX, mouseY)) {
             searchFocused = true;
         } else if (at(win, sortR()).contains(mouseX, mouseY)) {
-            ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
-            ClientPrefs.setSort(sortName(), new ClientPrefs.SortChoice(sort.order().next(), sort.byMod()));
+            if (sortButtonLabel() != null) {
+                sortButtonClicked();
+                scroll = 0;
+            } else {
+                ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
+                ClientPrefs.setSort(sortName(), new ClientPrefs.SortChoice(sort.order().next(), sort.byMod()));
+            }
         } else if (severalMods && at(win, sortModR()).contains(mouseX, mouseY)) {
             ClientPrefs.SortChoice sort = ClientPrefs.sortOf(sortName());
             ClientPrefs.setSort(sortName(), new ClientPrefs.SortChoice(sort.order(), !sort.byMod()));

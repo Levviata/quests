@@ -66,6 +66,7 @@ final class ClientPrefs {
     static double historySeconds = 5.0;
     static double changelogScale = 0.75;
     static int maxLines = 10;
+    static int structureAccuracy = 1;
 
     private static final java.util.Map<Integer, double[]> BOOK_BUTTON = new java.util.TreeMap<>();
 
@@ -198,7 +199,7 @@ final class ClientPrefs {
                 .with("trackerVisibility", trackerVisibility).with("fallbackLocale", fallbackLocale)
                 .with("highlightMissing", highlightMissing).with("localeOverride", localeOverride)
                 .with("alwaysShowHistory", alwaysShowHistory).with("historySeconds", historySeconds)
-                .with("changelogScale", changelogScale).with("maxLines", maxLines)
+                .with("changelogScale", changelogScale).with("maxLines", maxLines).with("structureAccuracy", structureAccuracy)
                 .with("bookButtonFraction", bookButtonText()).with("selectorSort", sortText())
                 .with("themeName", themeName).with("autoWeightGroups", autoWeightGroups).with("collapsedWeightGroups", String.join(",", COLLAPSED_GROUPS));
     }
@@ -226,6 +227,7 @@ final class ClientPrefs {
         historySeconds = c.getDouble("historySeconds", 5.0);
         changelogScale = c.getDouble("changelogScale", 0.75);
         maxLines = c.getInt("maxLines", 10);
+        structureAccuracy = Math.max(0, Math.min(2, c.getInt("structureAccuracy", 1)));
         restoreBookButton(c.getString("bookButtonFraction", ""));
         restoreSorts(c.getString("selectorSort", ""));
         autoWeightGroups = c.getBool("autoWeightGroups", false);
