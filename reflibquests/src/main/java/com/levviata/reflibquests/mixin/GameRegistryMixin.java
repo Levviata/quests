@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.levviata.reflibquests.game.StructureRecorder;
+import com.levviata.reflibquests.io.GeneratorScan;
 
 @Mixin(value = GameRegistry.class, remap = false)
 public abstract class GameRegistryMixin {
@@ -25,6 +26,11 @@ public abstract class GameRegistryMixin {
     private static final String METHOD = "generateWorld(IILnet/minecraft/world/World;Lnet/minecraft/world/gen/IChunkGenerator;Lnet/minecraft/world/chunk/IChunkProvider;)V";
     private static final String CALL = "Lnet/minecraftforge/fml/common/IWorldGenerator;generate"
             + "(Ljava/util/Random;IILnet/minecraft/world/World;Lnet/minecraft/world/gen/IChunkGenerator;Lnet/minecraft/world/chunk/IChunkProvider;)V";
+
+    @Inject(method = "registerWorldGenerator(Lnet/minecraftforge/fml/common/IWorldGenerator;I)V", at = @At("HEAD"), require = 1)
+    private static void reflibquests$registered(IWorldGenerator generator, int weight, CallbackInfo ci) {
+        GeneratorScan.registered(generator);
+    }
 
     @ModifyVariable(method = METHOD, at = @At(value = "INVOKE", target = CALL, shift = At.Shift.BEFORE), ordinal = 0, require = 1)
     private static IWorldGenerator reflibquests$begin(IWorldGenerator generator, int chunkX, int chunkZ, World world,

@@ -25,7 +25,20 @@ class RecordedStructuresTest {
         RecordedStructures.addTemplate("assets/iceandfire/structures/gorgon_temple.nbt", out);
         RecordedStructures.addTemplate("assets/somemod/textures/structures/a.nbt", out);
         RecordedStructures.addTemplate("assets/somemod/structures/readme.txt", out);
-        assertEquals(Set.of("additionalstructures:villager_house", "somemod:ruins/big_tower"), out);
+        assertEquals(Set.of("additionalstructures:villager_house", "somemod:ruins"), out);
+    }
+
+    @Test
+    void piecesOfOneFolderShareOneId() {
+        Set<String> out = new TreeSet<>();
+        RecordedStructures.addTemplate("assets/da/structures/nether_arena/arena_1.nbt", out);
+        RecordedStructures.addTemplate("assets/da/structures/nether_arena/Arena_2.nbt", out);
+        RecordedStructures.addTemplate("assets/da/structures/nether_arena/deep/room.nbt", out);
+        RecordedStructures.addTemplate("assets/da/structures/trader/trader_1.nbt", out);
+        RecordedStructures.addTemplate("assets/da/structures/aspect_forge.nbt", out);
+        assertEquals(Set.of("da:nether_arena", "da:trader", "da:aspect_forge"), out);
+        assertEquals("da:nether_arena", RecordedStructures.group("da:nether_arena/deep/room"));
+        assertEquals("da:aspect_forge", RecordedStructures.group("da:aspect_forge"));
     }
 
     @Test

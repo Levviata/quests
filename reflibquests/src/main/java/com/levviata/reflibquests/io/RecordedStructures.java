@@ -70,7 +70,7 @@ public final class RecordedStructures {
             return false;
         }
         String ns = id.substring(0, colon);
-        return !ns.equals("minecraft") && !GENERATOR_MODS.contains(ns);
+        return !ns.equals("minecraft") && !GENERATOR_MODS.contains(ns) && !GeneratorScan.resourceTemplate(id.substring(colon + 1));
     }
 
     public static boolean known(String id) {
@@ -109,6 +109,7 @@ public final class RecordedStructures {
                 out.add(id);
             }
         }
+        out.addAll(GeneratorScan.structureIds());
         Set<File> seen = new HashSet<>();
         for (ModContainer m : Loader.instance().getActiveModList()) {
             File source = m.getSource();
@@ -156,7 +157,12 @@ public final class RecordedStructures {
         }
         String id = (parts[1] + ":" + parts[3].substring(0, parts[3].length() - ".nbt".length())).toLowerCase(Locale.ROOT);
         if (templateRecorded(id)) {
-            out.add(id);
+            out.add(group(id));
         }
+    }
+
+    public static String group(String id) {
+        int slash = id.indexOf('/', Math.max(0, id.indexOf(':')) + 1);
+        return slash < 0 ? id : id.substring(0, slash);
     }
 }

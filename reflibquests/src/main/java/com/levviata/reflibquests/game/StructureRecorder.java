@@ -80,7 +80,7 @@ public final class StructureRecorder {
     }
 
     public static void beginForgeGenerator(Class<?> generator, World world) {
-        String id = GENERATOR_IDS.computeIfAbsent(generator, StructureRecorder::generatorId);
+        String id = generatorIdOf(generator);
         push(!id.isEmpty() && world instanceof WorldServer ? new Frame(id, world, true) : NONE);
     }
 
@@ -92,7 +92,7 @@ public final class StructureRecorder {
         }
         String name = TEMPLATE_NAMES.get(template);
         if (name != null && RecordedStructures.templateRecorded(name) && world instanceof WorldServer) {
-            push(new Frame(name, world, false));
+            push(new Frame(RecordedStructures.group(name), world, false));
             return;
         }
         push(top != null && top.generic ? top : NONE);
@@ -170,6 +170,10 @@ public final class StructureRecorder {
             out.append(Character.toLowerCase(c));
         }
         return out.toString().replaceAll("[^a-z0-9_]", "_").replaceAll("_+", "_");
+    }
+
+    public static String generatorIdOf(Class<?> generator) {
+        return GENERATOR_IDS.computeIfAbsent(generator, StructureRecorder::generatorId);
     }
 
     private static String generatorId(Class<?> generator) {
